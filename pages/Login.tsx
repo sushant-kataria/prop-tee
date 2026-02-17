@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { hasAcceptedInvitation } from '../lib/invitations';
+import { trackEvent, identifyUser, setTag } from '../lib/clarity';
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -143,11 +144,14 @@ const Login: React.FC = () => {
       }
       
       console.log('✅ OTP sent successfully');
+      trackEvent('otp_sent');
+      setTag('login_role', targetRole);
       setMessage(`✓ Login code sent to ${cleanEmail}`);
       setShowOtpInput(true);
       
     } catch (err: any) {
       console.error('❌ Login error:', err);
+      trackEvent('login_failed');
       setError(err.message || 'Error sending login code. Please try again.');
       
       // Clear stored data on error
@@ -219,6 +223,8 @@ const Login: React.FC = () => {
         localStorage.setItem('pg_user_email', cleanEmail);
         localStorage.setItem('pg_auth_timestamp', String(Date.now()));
         
+        trackEvent('login_success');
+        identifyUser(user?.id || cleanEmail, 'tenant', cleanEmail);
         setMessage('✓ Login successful! Redirecting to tenant dashboard...');
         
         // Force redirect to tenant dashboard
@@ -232,6 +238,8 @@ const Login: React.FC = () => {
         localStorage.setItem('pg_user_role', 'owner');
         localStorage.setItem('pg_user_email', cleanEmail);
         
+        trackEvent('login_success');
+        identifyUser(cleanEmail, 'owner', cleanEmail);
         setMessage('✓ Login successful! Redirecting...');
         
         setTimeout(() => {
@@ -242,6 +250,7 @@ const Login: React.FC = () => {
       
     } catch (err: any) {
       console.error('❌ OTP verification error:', err);
+      trackEvent('otp_verification_failed');
       
       let errorMessage = err.message || 'Invalid verification code';
       
@@ -280,6 +289,8 @@ const Login: React.FC = () => {
         localStorage.setItem('pg_auth_timestamp', Date.now().toString());
         localStorage.setItem('pg_demo_mode', 'true');
         
+        trackEvent('demo_login_owner');
+        identifyUser('demo-owner', 'owner', 'demo.owner@ashirwadpg.com');
         setMessage('✓ Logged in as Demo Owner. Redirecting...');
         
         setTimeout(() => {
@@ -293,6 +304,8 @@ const Login: React.FC = () => {
         localStorage.setItem('pg_demo_mode', 'true');
         localStorage.setItem('pg_tenant_name', 'Demo Tenant');
         
+        trackEvent('demo_login_tenant');
+        identifyUser('demo-tenant', 'tenant', 'demo.tenant@ashirwadpg.com');
         setMessage('✓ Logged in as Demo Tenant. Redirecting...');
         
         setTimeout(() => {

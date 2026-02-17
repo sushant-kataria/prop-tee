@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Save, Loader2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { RoomStatus, Room, Tenant } from '../types';
+import { trackEvent } from '../lib/clarity';
 
 interface EditTenantModalProps {
   isOpen: boolean;
@@ -140,6 +141,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
 
       if (error) throw error;
 
+      trackEvent('tenant_edited');
       onUpdate();
       onClose();
     } catch (error: any) {

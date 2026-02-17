@@ -18,6 +18,7 @@ import {
   validateInvitation 
 } from '../lib/invitations';
 import { Invitation } from '../types';
+import { trackEvent } from '../lib/clarity';
 
 const AcceptInvite: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -186,6 +187,7 @@ const handleVerifyOtp = async (e: React.FormEvent) => {
     try {
       await acceptInvitation(token!, email);
       console.log('✅ Invitation accepted successfully');
+      trackEvent('invite_accepted');
     } catch (inviteError: any) {
       console.error('⚠️ Warning: Could not accept invitation:', inviteError);
       // Don't fail here - tenant might already be accepted or invitation is old

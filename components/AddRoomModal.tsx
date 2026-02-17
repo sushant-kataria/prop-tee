@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Save, Loader2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { RoomType, RoomStatus } from '../types';
+import { trackEvent } from '../lib/clarity';
 
 interface AddRoomModalProps {
   isOpen: boolean;
@@ -110,6 +111,7 @@ const AddRoomModal: React.FC<AddRoomModalProps> = ({ isOpen, onClose }) => {
       }
 
       console.log('✅ Room created successfully:', data);
+      trackEvent('room_added');
       
       alert(`✅ Room ${formData.number} has been created successfully!`);
       

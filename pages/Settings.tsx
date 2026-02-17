@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Save } from 'lucide-react';
 import { SettingsData } from '../types';
+import { trackEvent } from '../lib/clarity';
 
 const Settings: React.FC = () => {
   const [settings, setSettings] = useState<SettingsData | null>(null);
@@ -29,8 +30,12 @@ const Settings: React.FC = () => {
     if (settings) {
         // Upsert logic
         const { error } = await supabase.from('settings').upsert({ ...settings, id: settings.id || 1 });
-        if (!error) alert('Settings saved successfully!');
-        else alert('Error saving settings');
+        if (!error) {
+          trackEvent('settings_saved');
+          alert('Settings saved successfully!');
+        } else {
+          alert('Error saving settings');
+        }
     }
   };
 

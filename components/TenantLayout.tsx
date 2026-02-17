@@ -1,11 +1,19 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import TenantSidebar from './TenantSidebar';
+import { setTag } from '../lib/clarity';
 
 interface TenantLayoutProps {
   children: React.ReactNode;
 }
 
 const TenantLayout: React.FC<TenantLayoutProps> = ({ children }) => {
+  const location = useLocation();
+
+  useEffect(() => {
+    setTag('page', location.pathname);
+  }, [location.pathname]);
+
   return (
     <div className="flex h-screen bg-background overflow-hidden">
       <TenantSidebar />

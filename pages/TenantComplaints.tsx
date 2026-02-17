@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { Complaint } from '../types';
 import { MessageSquare, Plus, AlertCircle, Loader2, X, Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { trackEvent } from '../lib/clarity';
 
 const TenantComplaints: React.FC = () => {
   const [complaints, setComplaints] = useState<Complaint[]>([]);
@@ -85,6 +86,7 @@ const TenantComplaints: React.FC = () => {
 
       if (error) throw error;
 
+      trackEvent('complaint_submitted');
       setShowAddModal(false);
       setNewComplaint({ title: '', description: '', priority: 'Medium' });
       fetchComplaints();

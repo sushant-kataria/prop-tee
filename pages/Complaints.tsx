@@ -5,6 +5,7 @@ import { Complaint } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useComplaints } from '../hooks/useComplaints';
 import { useOwnerFilter } from '../hooks/useOwnerFilter';
+import { trackEvent } from '../lib/clarity';
 
 const Complaints: React.FC = () => {
   const { data: complaints, loading, setData: setComplaints } = useComplaints();
@@ -20,6 +21,7 @@ const Complaints: React.FC = () => {
 
     // Optimistic Update
     setComplaints(prev => prev.map(c => c.id === id ? { ...c, status } : c));
+    trackEvent('complaint_status_updated');
     
     try {
       const { error } = await supabase

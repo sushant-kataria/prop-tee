@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import AiAssistant from './AiAssistant';
+import { setTag } from '../lib/clarity';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -10,6 +12,11 @@ interface LayoutProps {
 const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const location = useLocation();
+
+  useEffect(() => {
+    setTag('page', location.pathname);
+  }, [location.pathname]);
 
   return (
     <div className="min-h-screen bg-background flex text-foreground">

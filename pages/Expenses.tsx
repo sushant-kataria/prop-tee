@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { Expense } from '../types';
 import { Receipt, Plus, Trash2, Loader2, AlertCircle } from 'lucide-react';
+import { trackEvent } from '../lib/clarity';
 
 const Expenses: React.FC = () => {
   const { data: expenses, loading, setData: setExpenses } = useSupabase<Expense>('expenses');
@@ -70,6 +71,7 @@ const Expenses: React.FC = () => {
           setExpenses(prev => [...prev, ...data as Expense[]]);
       }
 
+      trackEvent('expense_recorded');
       setIsModalOpen(false);
       setFormData({
         title: '',

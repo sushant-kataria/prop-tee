@@ -3,6 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { X, Send, Sparkles, Loader2, Bot } from 'lucide-react';
 import { useSupabase } from '../hooks/useSupabase';
 import { Tenant, Room, Payment, Expense } from '../types';
+import { trackEvent } from '../lib/clarity';
 
 interface AiAssistantProps {
   isOpen: boolean;
@@ -49,6 +50,7 @@ const AiAssistant: React.FC<AiAssistantProps> = ({ isOpen, onClose }) => {
     setInput('');
     setMessages(prev => [...prev, { role: 'user', text: userMessage }]);
     setIsLoading(true);
+    trackEvent('ai_assistant_query');
 
     try {
       // Calculate Summary Stats for Context
