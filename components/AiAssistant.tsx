@@ -3,7 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { X, Send, Sparkles, Loader2, Bot } from 'lucide-react';
 import { useSupabase } from '../hooks/useSupabase';
 import { Tenant, Room, Payment, Expense } from '../types';
-import { trackEvent } from '../lib/clarity';
+import { trackEvent } from '../lib/analytics';
 
 interface AiAssistantProps {
   isOpen: boolean;

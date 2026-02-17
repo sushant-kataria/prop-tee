@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import TenantSidebar from './TenantSidebar';
-import { setTag } from '../lib/clarity';
+import { setTag } from '../lib/analytics';
 
 interface TenantLayoutProps {
   children: React.ReactNode;

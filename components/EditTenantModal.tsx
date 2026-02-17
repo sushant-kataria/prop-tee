@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Save, Loader2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { RoomStatus, Room, Tenant } from '../types';
-import { trackEvent } from '../lib/clarity';
+import { trackEvent } from '../lib/analytics';
 
 interface EditTenantModalProps {
   isOpen: boolean;

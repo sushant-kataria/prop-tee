@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { Complaint } from '../types';
 import { MessageSquare, Plus, AlertCircle, Loader2, X, Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { trackEvent } from '../lib/clarity';
+import { trackEvent } from '../lib/analytics';
 
 const TenantComplaints: React.FC = () => {
   const [complaints, setComplaints] = useState<Complaint[]>([]);

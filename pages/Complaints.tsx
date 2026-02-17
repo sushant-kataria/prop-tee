@@ -5,7 +5,7 @@ import { Complaint } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useComplaints } from '../hooks/useComplaints';
 import { useOwnerFilter } from '../hooks/useOwnerFilter';
-import { trackEvent } from '../lib/clarity';
+import { trackEvent } from '../lib/analytics';
 
 const Complaints: React.FC = () => {
   const { data: complaints, loading, setData: setComplaints } = useComplaints();

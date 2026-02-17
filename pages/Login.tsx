@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { hasAcceptedInvitation } from '../lib/invitations';
-import { trackEvent, identifyUser, setTag } from '../lib/clarity';
+import { trackEvent, identifyUser, setTag } from '../lib/analytics';
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState('');

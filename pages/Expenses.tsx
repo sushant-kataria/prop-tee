@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { Expense } from '../types';
 import { Receipt, Plus, Trash2, Loader2, AlertCircle } from 'lucide-react';
-import { trackEvent } from '../lib/clarity';
+import { trackEvent } from '../lib/analytics';
 
 const Expenses: React.FC = () => {
   const { data: expenses, loading, setData: setExpenses } = useSupabase<Expense>('expenses');

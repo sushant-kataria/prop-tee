@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import AiAssistant from './AiAssistant';
-import { setTag } from '../lib/clarity';
+import { setTag } from '../lib/analytics';
 
 interface LayoutProps {
   children: React.ReactNode;

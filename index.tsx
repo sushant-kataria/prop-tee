@@ -1,9 +1,9 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-import { initClarity } from './lib/clarity';
+import { initAnalytics } from './lib/analytics';
 
-initClarity();
+initAnalytics();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

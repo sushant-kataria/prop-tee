@@ -18,7 +18,7 @@ import {
   validateInvitation 
 } from '../lib/invitations';
 import { Invitation } from '../types';
-import { trackEvent } from '../lib/clarity';
+import { trackEvent } from '../lib/analytics';
 
 const AcceptInvite: React.FC = () => {
   const [searchParams] = useSearchParams();
