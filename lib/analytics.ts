@@ -1,5 +1,13 @@
-import { supabase } from './supabase';
+import { createClient } from '@supabase/supabase-js';
 import { initClarity, clarityIdentify, clarityEvent, claritySetTag } from './clarity';
+
+// Separate Supabase client for analytics - no auth session attached
+// This ensures inserts always use the anon role regardless of user login state
+const analyticsDb = createClient(
+  'https://wlqvbkkokxwthbvwhkcu.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndscXZia2tva3h3dGhidndoa2N1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU2MDY4MDgsImV4cCI6MjA4MTE4MjgwOH0.Dw3qNt3Hec37j3zxi2VcRR2gf39UXnM2hSpQK0gZ-Qg',
+  { auth: { persistSession: false, autoRefreshToken: false } }
+);
 
 let currentUserId: string | null = null;
 let currentUserEmail: string | null = null;
@@ -29,7 +37,7 @@ function getCurrentPage(): string {
 
 async function logToSupabase(eventName: string, metadata?: Record<string, unknown>) {
   try {
-    await supabase.from('analytics_events').insert({
+    await analyticsDb.from('analytics_events').insert({
       user_id: currentUserId,
       user_email: currentUserEmail,
       user_role: currentUserRole,
