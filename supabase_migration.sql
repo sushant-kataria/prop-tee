@@ -24,6 +24,6 @@ ALTER TABLE public.analytics_events ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Allow anonymous inserts" ON public.analytics_events
   FOR INSERT TO anon WITH CHECK (true);
 
--- Allow anonymous reads (for the dashboard)
-CREATE POLICY "Allow anonymous reads" ON public.analytics_events
-  FOR SELECT TO anon USING (true);
+-- Only authenticated users (owners) may read analytics events
+CREATE POLICY "Allow authenticated reads" ON public.analytics_events
+  FOR SELECT TO authenticated USING (true);

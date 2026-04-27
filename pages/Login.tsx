@@ -134,9 +134,9 @@ const Login: React.FC = () => {
         console.log('✅ Tenant verified and invitation accepted');
       }
 
-      // Send OTP
+      // Send OTP — tenants must already have an account from AcceptInvite
       console.log('📧 Sending OTP...');
-      const { error: signInError } = await signIn(cleanEmail);
+      const { error: signInError } = await signIn(cleanEmail, !isTenant);
       
       if (signInError) {
         console.error('❌ Sign in error:', signInError);
@@ -559,7 +559,7 @@ const Login: React.FC = () => {
                 <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                 Error
               </div>
-              <span className="text-xs whitespace-pre-line">{message}</span>
+              <span className="text-xs whitespace-pre-line">{error}</span>
             </div>
           )}
         </div>
