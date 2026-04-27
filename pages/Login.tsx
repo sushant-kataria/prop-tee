@@ -1,16 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Hexagon, 
-  Loader2, 
-  Mail, 
-  Info, 
-  KeyRound, 
-  ArrowLeft, 
-  AlertTriangle, 
-  PlayCircle, 
-  User, 
+import {
+  Loader2,
+  Mail,
+  Info,
+  KeyRound,
+  ArrowLeft,
+  AlertTriangle,
   RefreshCw,
   CheckCircle,
   Home
@@ -267,58 +264,7 @@ const Login: React.FC = () => {
     }
   };
 
-  /**
-   * Handle demo login - bypasses authentication completely
-   */
-  const handleDemoLogin = (demoRole: 'owner' | 'tenant') => {
-    setIsLoading(true);
-    setError('');
-    setMessage('');
-    
-    try {
-      console.log('🎭 Demo login:', demoRole);
-      
-      // Clear all storage
-      localStorage.clear();
-      sessionStorage.clear();
-      
-      // Set demo credentials
-      if (demoRole === 'owner') {
-        localStorage.setItem('pg_user_email', 'demo.owner@ashirwadpg.com');
-        localStorage.setItem('pg_user_role', 'owner');
-        localStorage.setItem('pg_auth_timestamp', Date.now().toString());
-        localStorage.setItem('pg_demo_mode', 'true');
-        
-        trackEvent('demo_login_owner');
-        identifyUser('demo-owner', 'owner', 'demo.owner@ashirwadpg.com');
-        setMessage('✓ Logged in as Demo Owner. Redirecting...');
-        
-        setTimeout(() => {
-          window.location.href = window.location.origin + '/#/dashboard';
-        }, 800);
-        
-      } else {
-        localStorage.setItem('pg_user_email', 'demo.tenant@ashirwadpg.com');
-        localStorage.setItem('pg_user_role', 'tenant');
-        localStorage.setItem('pg_auth_timestamp', Date.now().toString());
-        localStorage.setItem('pg_demo_mode', 'true');
-        localStorage.setItem('pg_tenant_name', 'Demo Tenant');
-        
-        trackEvent('demo_login_tenant');
-        identifyUser('demo-tenant', 'tenant', 'demo.tenant@ashirwadpg.com');
-        setMessage('✓ Logged in as Demo Tenant. Redirecting...');
-        
-        setTimeout(() => {
-          window.location.href = window.location.origin + '/#/my-dashboard';
-        }, 800);
-      }
-      
-    } catch (err: any) {
-      console.error('❌ Demo login error:', err);
-      setError('Failed to login as demo. Please try again.');
-      setIsLoading(false);
-    }
-  };
+
 
   /**
    * Request new OTP
@@ -436,37 +382,6 @@ const Login: React.FC = () => {
                 </button>
               </form>
 
-              {/* Demo Login Section */}
-              <div className="relative my-6">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-border"></div>
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-card px-2 text-muted-foreground">Or Try Demo</span>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <button 
-                  type="button"
-                  onClick={() => handleDemoLogin('owner')}
-                  disabled={isLoading}
-                  className="w-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 py-3 rounded-lg font-medium hover:bg-blue-500/20 transition-all flex items-center justify-center gap-2 text-sm disabled:opacity-50"
-                >
-                  <PlayCircle className="w-4 h-4" />
-                  Try as Demo Owner
-                </button>
-                <button 
-                  type="button"
-                  onClick={() => handleDemoLogin('tenant')}
-                  disabled={isLoading}
-                  className="w-full bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/20 py-3 rounded-lg font-medium hover:bg-green-500/20 transition-all flex items-center justify-center gap-2 text-sm disabled:opacity-50"
-                >
-                  <User className="w-4 h-4" />
-                  Try as Demo Tenant
-                </button>
-              </div>
-
               {/* Back to Home */}
               <div className="mt-6 text-center">
                 <button
@@ -566,7 +481,7 @@ const Login: React.FC = () => {
 
         {/* Footer */}
         <p className="text-center text-xs text-muted-foreground">
-          {isTenant ? 'New tenant? Check your email for invitation link' : 'Demo accounts come pre-loaded with sample data'}
+          {isTenant ? 'New tenant? Check your email for invitation link' : 'Sign in with your registered email address'}
         </p>
       </div>
     </div>
