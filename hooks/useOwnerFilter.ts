@@ -1,31 +1,31 @@
+import { useAuth } from '../context/AuthContext';
 import { isDemoOwner, isDemoTenant } from '../lib/supabase';
 
 export const useOwnerFilter = () => {
+  const { user, role } = useAuth();
   const isDemo = isDemoOwner();
   const demoOwnerId = '00000000-0000-0000-0000-000000000001';
-  const realOwnerId = '7f6d904a-0de0-4602-aba3-d777f173aef6';
 
   /**
-   * Get the owner_id to filter by
+   * Returns the owner_id to filter queries by.
+   * For demo: fixed demo UUID. For real users: their Supabase auth UID.
    */
   const getOwnerId = (): string => {
-    if (isDemo) {
-      return demoOwnerId;
-    }
-    return realOwnerId;
+    if (isDemo) return demoOwnerId;
+    return user?.id ?? '';
   };
 
   /**
-   * Check if user can see admin features
+   * True when the authenticated user is an owner (not a tenant).
    */
-  const isOwner = (): boolean => {
-    return !isDemoTenant();
+  const isOwnerUser = (): boolean => {
+    return role === 'owner';
   };
 
   return {
     ownerId: getOwnerId(),
-    isOwner: isOwner(),
+    isOwner: isOwnerUser(),
     isDemo,
-    isDemoTenant: isDemoTenant()
+    isDemoTenant: isDemoTenant(),
   };
 };

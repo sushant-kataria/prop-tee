@@ -19,11 +19,14 @@ const getEnv = (key: string) => {
   return '';
 };
 
-// Use provided keys or fallbacks
-const SUPABASE_URL = getEnv('VITE_SUPABASE_URL') || getEnv('NEXT_PUBLIC_SUPABASE_URL') || 'https://wlqvbkkokxwthbvwhkcu.supabase.co';
-const SUPABASE_ANON_KEY = getEnv('VITE_SUPABASE_ANON_KEY') || getEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY') || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndscXZia2tva3h3dGhidndoa2N1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU2MDY4MDgsImV4cCI6MjA4MTE4MjgwOH0.Dw3qNt3Hec37j3zxi2VcRR2gf39UXnM2hSpQK0gZ-Qg';
+const SUPABASE_URL = getEnv('VITE_SUPABASE_URL') || getEnv('NEXT_PUBLIC_SUPABASE_URL');
+const SUPABASE_ANON_KEY = getEnv('VITE_SUPABASE_ANON_KEY') || getEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY');
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  console.error('❌ Missing Supabase environment variables. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+}
+
+export const supabase = createClient(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,

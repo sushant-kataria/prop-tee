@@ -44,9 +44,15 @@ const Dashboard: React.FC = () => {
     .filter(p => p.date && p.date.startsWith(selectedMonth))
     .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
+  // Calculate dues from actual payments recorded for the selected month
   const totalDues = tenants
-    .filter(t => t.rentStatus === 'Pending' || t.rentStatus === 'Overdue')
-    .reduce((sum, t) => sum + (Number(t.rentAmount) || 0), 0);
+    .filter(t => t.status !== 'Left')
+    .reduce((sum, t) => {
+      const paidThisMonth = payments
+        .filter(p => p.tenantId === t.id && p.date?.startsWith(selectedMonth) && p.type === 'Rent')
+        .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      return sum + Math.max(0, (Number(t.rentAmount) || 0) - paidThisMonth);
+    }, 0);
 
   const generatePDF = () => {
     if (isLoading) {
@@ -68,9 +74,11 @@ const Dashboard: React.FC = () => {
       const monthExpenses = expenses.filter(e => e.date && e.date.startsWith(selectedMonth));
       const totalExp = monthExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
-      // 2. Filter Revenue (Collection) for month
+      // 2. Filter Rent payments only (excludes deposits, maintenance fees, etc.)
       const monthPayments = payments.filter(p => p.date && p.date.startsWith(selectedMonth));
-      const totalColl = monthPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const totalColl = monthPayments
+        .filter(p => p.type === 'Rent')
+        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
       // 3. Expected Rent Calculation (Based on active tenants)
       const activeTenants = tenants.filter(t => t.status !== 'Left');
@@ -136,21 +144,30 @@ const Dashboard: React.FC = () => {
       doc.text('Tenant Rent Register', 14, currentY);
       
       const tenantRows = activeTenants.map(t => {
-        // How much did this tenant pay THIS month?
+        // Only count Rent payments for this tenant this month
         const paidThisMonth = monthPayments
-          .filter(p => p.tenantId === t.id)
+          .filter(p => p.tenantId === t.id && p.type === 'Rent')
           .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-        
-        const balance = Math.max(0, (Number(t.rentAmount) || 0) - paidThisMonth);
-        const status = balance === 0 ? 'Paid' : (paidThisMonth > 0 ? 'Partial' : 'Pending');
+
+        const rentDue = Number(t.rentAmount) || 0;
+        const balance = rentDue - paidThisMonth;
+        // Negative balance = overpaid (credit); zero = fully paid; positive = outstanding
+        const status =
+          balance < 0 ? 'Overpaid' :
+          balance === 0 ? 'Paid' :
+          paidThisMonth > 0 ? 'Partial' : 'Pending';
+        const balanceDisplay =
+          balance < 0
+            ? `Rs. ${Math.abs(balance).toLocaleString()} (Cr)`
+            : `Rs. ${balance.toLocaleString()}`;
 
         return [
           String(t.roomNumber || '-'),
           String(t.name || 'Unknown'),
-          `Rs. ${(Number(t.rentAmount) || 0).toLocaleString()}`,
+          `Rs. ${rentDue.toLocaleString()}`,
           `Rs. ${paidThisMonth.toLocaleString()}`,
-          `Rs. ${balance.toLocaleString()}`,
-          status
+          balanceDisplay,
+          status,
         ];
       });
 
@@ -167,12 +184,17 @@ const Dashboard: React.FC = () => {
         },
         bodyStyles: { fontSize: 9 },
         foot: [[
-          '', 
-          'Total', 
-          `Rs. ${expectedRent.toLocaleString()}`, 
-          `Rs. ${totalColl.toLocaleString()}`, 
-          `Rs. ${Math.max(0, expectedRent - totalColl).toLocaleString()}`, 
-          ''
+          '',
+          'Total',
+          `Rs. ${expectedRent.toLocaleString()}`,
+          `Rs. ${totalColl.toLocaleString()}`,
+          (() => {
+            const outstanding = expectedRent - totalColl;
+            return outstanding < 0
+              ? `Rs. ${Math.abs(outstanding).toLocaleString()} (Cr)`
+              : `Rs. ${outstanding.toLocaleString()}`;
+          })(),
+          '',
         ]],
         footStyles: { 
           fillColor: [240, 240, 240], 
