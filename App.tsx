@@ -13,8 +13,9 @@ import TenantDashboard from './pages/TenantDashboard';
 import AcceptInvite from './pages/AcceptInvite';
 import AboutUs from './pages/Aboutus';
 import ErrorBoundary from './components/ErrorBoundary';
-import { ThemeProvider } from './context/ThemeContext';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { useAppHandlers } from './hooks/useAppHandlers';
 import { Loader2 } from 'lucide-react';
 import TenantLayout from './components/TenantLayout';
 import TenantPayments from './pages/TenantPayments';
@@ -217,6 +218,8 @@ const AppRoutes: React.FC = () => {
  */
 const AppContent: React.FC = () => {
   const { loading, session, isDemo } = useAuth();
+  const { theme } = useTheme();
+  useAppHandlers(theme === 'dark');
   const [isProcessingHash, setIsProcessingHash] = useState(() => {
     const hash = window.location.hash;
     return hash && (

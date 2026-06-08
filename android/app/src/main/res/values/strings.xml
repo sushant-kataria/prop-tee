@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AshirwadPG</string>
+    <string name="title_activity_main">AshirwadPG</string>
+    <string name="package_name">com.ashirwadpg.app</string>
+    <string name="custom_url_scheme">com.ashirwadpg.app</string>
+</resources>

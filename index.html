@@ -2,8 +2,16 @@
 <html lang="en" class="light">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Ashirwad PG Dashboard</title>
+    <!-- Prevent zoom on input focus while keeping pinch-zoom available -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <title>AshirwadPG</title>
+    <!-- Android status bar colour (matches light theme default) -->
+    <meta name="theme-color" content="#ffffff" id="theme-color-meta" />
+    <!-- Enable full-screen web-app mode when added to home screen -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="AshirwadPG" />
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     
@@ -113,6 +121,54 @@
         color: hsl(var(--foreground));
       }
       
+      /* ── Mobile / Capacitor enhancements ────────────────────────── */
+
+      /* Remove the tap highlight flash on Android */
+      * {
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* Prevent text selection on interactive elements */
+      button, a, label, [role="button"] {
+        -webkit-user-select: none;
+        user-select: none;
+      }
+
+      /* Single-tap activation — eliminates 300 ms delay */
+      button, a, input, select, textarea {
+        touch-action: manipulation;
+      }
+
+      /* Smooth momentum scrolling on iOS/Android WebView */
+      html, body {
+        -webkit-overflow-scrolling: touch;
+      }
+
+      /* Safe-area padding — accounts for notch / rounded corners.
+         StatusBar.overlaysWebView=false means top inset is 0 on Android,
+         but this is a safe no-op and helps when the app is installed as PWA. */
+      body {
+        padding-top: env(safe-area-inset-top);
+        padding-left: env(safe-area-inset-left);
+        padding-right: env(safe-area-inset-right);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+
+      /* Prevent overscroll bounce (Android pulls-to-refresh / iOS rubber band) */
+      html {
+        overscroll-behavior: none;
+      }
+
+      /* Minimum touch target size (WCAG 2.5.5) */
+      button, a, [role="button"] {
+        min-height: 44px;
+        min-width: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      /* ── Custom scrollbar ──────────────────────────────────────── */
       /* Custom scrollbar */
       ::-webkit-scrollbar {
         width: 6px;
