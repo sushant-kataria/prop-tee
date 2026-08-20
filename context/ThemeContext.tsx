@@ -39,6 +39,8 @@ export function ThemeProvider({
     root.classList.remove('light', 'dark');
     root.classList.add(theme);
     localStorage.setItem('vite-ui-theme', theme);
+    const meta = document.getElementById('theme-color-meta');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#000000' : '#F7F7F4');
   }, [theme]);
 
   const value = {

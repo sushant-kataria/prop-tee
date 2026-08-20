@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import Tenants from './pages/Tenants';
@@ -9,11 +9,15 @@ import Expenses from './pages/Expenses';
 import Complaints from './pages/Complaints';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
+import TenantAuth from './pages/TenantAuth';
+import AdminLogin from './pages/AdminLogin';
 import TenantDashboard from './pages/TenantDashboard';
 import AcceptInvite from './pages/AcceptInvite';
 import AboutUs from './pages/Aboutus';
+import Applications from './pages/Applications';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { AuthKitProvider, useAuth as useWorkOSAuth } from '@workos-inc/authkit-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { useAppHandlers } from './hooks/useAppHandlers';
 import { Loader2 } from 'lucide-react';
@@ -89,17 +93,46 @@ const RoleBasedRedirect: React.FC = () => {
   return <Navigate to="/" replace />;
 };
 
+const PostLoginRedirect: React.FC = () => {
+  const { session, role, loading, isDemo } = useAuth();
+  const location = useLocation();
+
+  if (loading) return null;
+
+  const intent = sessionStorage.getItem('pg_auth_intent');
+  if (!session && !isDemo && intent === 'admin' && location.pathname === '/login') {
+    return <Navigate to="/admin" replace />;
+  }
+
+  if (!session && !isDemo) return null;
+
+  if (role === 'owner' && (location.pathname === '/my-dashboard' || location.pathname === '/my-payments' || location.pathname === '/my-complaints')) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  if (role === 'tenant' && (location.pathname === '/dashboard' || location.pathname.startsWith('/tenants') || location.pathname === '/applications' || location.pathname === '/rooms')) {
+    return <Navigate to="/my-dashboard" replace />;
+  }
+
+  const authPages = new Set(['/', '/login', '/auth', '/login/owner']);
+  if (!authPages.has(location.pathname)) return null;
+
+  return <Navigate to={role === 'tenant' ? '/my-dashboard' : '/dashboard'} replace />;
+};
+
 /**
  * Main Application Routes
  */
 const AppRoutes: React.FC = () => {
   return (
     <ErrorBoundary>
+      <PostLoginRedirect />
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<AboutUs />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/auth" element={<Login />} />
+        <Route path="/login" element={<TenantAuth />} />
+        <Route path="/auth" element={<TenantAuth />} />
+        <Route path="/admin" element={<AdminLogin />} />
+        <Route path="/login/owner" element={<Login />} />
         <Route path="/accept-invite" element={<AcceptInvite />} />
 
         {/* Owner Routes */}
@@ -109,6 +142,16 @@ const AppRoutes: React.FC = () => {
             <ProtectedRoute>
               <RoleRoute allowed="owner">
                 <Layout><Dashboard /></Layout>
+              </RoleRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/applications"
+          element={
+            <ProtectedRoute>
+              <RoleRoute allowed="owner">
+                <Layout><Applications /></Layout>
               </RoleRoute>
             </ProtectedRoute>
           }
@@ -218,8 +261,19 @@ const AppRoutes: React.FC = () => {
  */
 const AppContent: React.FC = () => {
   const { loading, session, isDemo } = useAuth();
+  const workos = useWorkOSAuth();
   const { theme } = useTheme();
   useAppHandlers(theme === 'dark');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('error')) {
+      console.error('WorkOS callback error:', params.get('error'), params.get('error_description'));
+    }
+    if (params.get('code') && !workos.isLoading && !workos.user) {
+      console.error('WorkOS returned a code but no session was created. Start login from #/admin in this same tab.');
+    }
+  }, [workos.isLoading, workos.user]);
   const [isProcessingHash, setIsProcessingHash] = useState(() => {
     const hash = window.location.hash;
     return hash && (
@@ -251,24 +305,6 @@ const AppContent: React.FC = () => {
     }
   }, [loading, session, isProcessingHash, isDemo]);
 
-  if ((loading || isProcessingHash) && !isDemo) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center space-y-4 bg-background text-foreground animate-in fade-in">
-        <Loader2 className="w-10 h-10 animate-spin text-primary" />
-        <div className="text-center">
-          <p className="text-lg font-medium">
-            {isProcessingHash ? 'Verifying Authentication...' : 'Loading Dashboard...'}
-          </p>
-          {isProcessingHash && (
-            <p className="text-xs text-muted-foreground mt-1">
-              Please wait while we log you in securely
-            </p>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   return (
     <Router>
       <AppRoutes />
@@ -279,13 +315,34 @@ const AppContent: React.FC = () => {
 /**
  * Main App Component
  */
+const workosClientId = import.meta.env.VITE_WORKOS_CLIENT_ID as string | undefined;
+
 const App: React.FC = () => {
   return (
-    <ThemeProvider defaultTheme="light">
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
-    </ThemeProvider>
+    <AuthKitProvider
+      clientId={workosClientId || 'missing-workos-client-id'}
+      devMode
+      redirectUri={typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'}
+      onRedirectCallback={({ state }) => {
+        const intent =
+          (typeof state === 'object' && state && 'intent' in state
+            ? String((state as { intent?: string }).intent)
+            : '') || sessionStorage.getItem('pg_auth_intent') || '';
+        if (intent === 'admin') {
+          window.location.hash = '#/dashboard';
+        } else if (intent === 'tenant') {
+          window.location.hash = '#/my-dashboard';
+        } else {
+          window.location.hash = '#/dashboard';
+        }
+      }}
+    >
+      <ThemeProvider defaultTheme="light">
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
+      </ThemeProvider>
+    </AuthKitProvider>
   );
 };
 

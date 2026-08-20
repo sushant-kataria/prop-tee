@@ -21,13 +21,18 @@ export function useSupabase<T>(tableName: string, select = '*') {
         .select(select)
         .order('id', { ascending: true });
 
-      // Add owner_id filter for tables that have it
-      if (['rooms', 'tenants', 'payments', 'expenses'].includes(tableName)) {
+      // WorkOS user ids are not Postgres UUIDs. This app is one PG, so skip owner_id
+      // filtering unless we still have a real UUID from older Supabase-auth rows.
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId || '');
+      if (isUuid && ['rooms', 'tenants', 'payments', 'expenses'].includes(tableName)) {
         query = query.eq('owner_id', ownerId);
+      }
+      if (tableName === 'tenants') {
+        query = query.or('application_status.is.null,application_status.neq.pending');
       }
 
       const { data: result, error } = await query;
-      
+
       if (error) {
         console.error(`Error fetching ${tableName}:`, error);
       }
@@ -44,13 +49,11 @@ export function useSupabase<T>(tableName: string, select = '*') {
 
   useEffect(() => {
     let mounted = true;
-    
-    // Initial fetch
+
     if (mounted) {
       fetchData();
     }
 
-    // Subscribe to real-time changes
     const channel = supabase
       .channel(`${tableName}_changes`)
       .on(
@@ -58,7 +61,7 @@ export function useSupabase<T>(tableName: string, select = '*') {
         { event: '*', schema: 'public', table: tableName },
         () => {
           if (mounted) {
-            fetchData(); 
+            fetchData();
           }
         }
       )

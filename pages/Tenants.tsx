@@ -9,6 +9,7 @@ import TenantDetailsModal from '../components/TenantDetailsModal';
 import { Tenant, RoomStatus } from '../types';
 import { createInvitation, generateInvitationLink } from '../lib/invitations';
 
+
 const Tenants: React.FC = () => {
   const { data: tenants, loading, setData: setTenants } = useSupabase<Tenant>('tenants');
   const { isDemo } = useAuth();
@@ -419,7 +420,7 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                         onClick={(e) => handleToggleRentStatus(tenant, e)}
                         title={tenant.rentStatus === 'Paid' ? 'Mark as Pending' : 'Mark as Paid'}
                         className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          tenant.rentStatus === 'Paid' ? 'bg-green-500' : 'bg-destructive'
+                          tenant.rentStatus === 'Paid' ? 'bg-foreground' : 'bg-muted-foreground'
                         }`}
                       >
                         <span className="sr-only">Toggle rent status</span>
@@ -432,7 +433,7 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                       </button>
                       <div className="flex flex-col">
                         <span className={`text-sm font-bold tracking-tight ${
-                          tenant.rentStatus === 'Paid' ? 'text-green-600' : 'text-destructive'
+                          tenant.rentStatus === 'Paid' ? 'text-foreground' : 'text-muted-foreground'
                         }`}>
                           {tenant.rentStatus}
                         </span>
@@ -448,7 +449,7 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                       <button 
                         onClick={(e) => handleInvite(tenant, e)}
                         title="Send WhatsApp Invitation"
-                        className="p-2 text-green-600 hover:bg-green-100 rounded-md transition-colors"
+                        className="p-2 text-foreground hover:bg-accent rounded-md transition-colors"
                       >
                         <MessageCircle className="w-4 h-4" />
                       </button>
@@ -457,7 +458,7 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                       <button 
                         onClick={(e) => { e.stopPropagation(); setEditingTenant(tenant); }}
                         title="Edit Tenant"
-                        className="p-2 text-orange-600 hover:bg-orange-100 rounded-md transition-colors"
+                        className="p-2 text-foreground hover:bg-accent rounded-md transition-colors"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>

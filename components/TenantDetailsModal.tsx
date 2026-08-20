@@ -44,7 +44,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
              <div>
                  <h3 className="text-xl font-bold text-foreground">{tenant.name}</h3>
                  <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wide ${
-                    tenant.status === 'Active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                    tenant.status === 'Active' ? 'bg-foreground text-background' : 'bg-secondary text-foreground'
                  }`}>
                      {tenant.status}
                  </span>
@@ -76,7 +76,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                  </div>
                  <div className="flex items-center gap-3 text-sm">
                      <span className="font-medium text-foreground">Current Status:</span>
-                     <span className={tenant.rentStatus === 'Paid' ? 'text-green-600 font-bold' : 'text-red-600 font-bold'}>
+                     <span className={tenant.rentStatus === 'Paid' ? 'font-bold' : 'font-bold text-muted-foreground'}>
                         {tenant.rentStatus}
                      </span>
                  </div>
@@ -97,7 +97,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                                 <p className="font-medium text-sm text-foreground">{pay.type}</p>
                                 <p className="text-xs text-muted-foreground">{pay.date} • {pay.method}</p>
                             </div>
-                            <span className="text-green-600 font-mono font-medium">+ ₹{pay.amount.toLocaleString()}</span>
+                            <span className="font-mono font-medium">+ ₹{pay.amount.toLocaleString()}</span>
                         </div>
                     ))}
                 </div>

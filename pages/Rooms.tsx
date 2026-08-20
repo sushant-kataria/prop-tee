@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useOwnerFilter } from '../hooks/useOwnerFilter'; // ADD THIS
 import AddRoomModal from '../components/AddRoomModal';
 
+
 const Rooms: React.FC = () => {
   const { data: roomsRaw, loading: loadingRooms, setData: setRoomsRaw } = useSupabase<any>('rooms');
   const { data: tenants, loading: loadingTenants } = useSupabase<Tenant>('tenants');
@@ -158,7 +159,7 @@ const Rooms: React.FC = () => {
     const capacity = room.capacity || 1;
     
     if (room.status === RoomStatus.MAINTENANCE) return 'bg-yellow-500';
-    if (occupancy === 0) return 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]';
+    if (occupancy === 0) return 'bg-foreground';
     if (occupancy >= capacity) return 'bg-destructive';
     return 'bg-blue-500';
   };
@@ -249,7 +250,7 @@ const Rooms: React.FC = () => {
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Occupancy</span>
                     <span className={`font-medium font-mono ${
-                      occupancy === 0 ? 'text-green-600' :
+                      occupancy === 0 ? 'text-foreground' :
                       occupancy >= capacity ? 'text-destructive' :
                       'text-blue-600'
                     }`}>

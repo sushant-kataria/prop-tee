@@ -6,6 +6,7 @@ import { Expense } from '../types';
 import { Receipt, Plus, Trash2, Loader2, AlertCircle } from 'lucide-react';
 import { trackEvent } from '../lib/analytics';
 
+
 const Expenses: React.FC = () => {
   const { data: expenses, loading, setData: setExpenses } = useSupabase<Expense>('expenses');
   const { isDemo, user } = useAuth();
@@ -180,10 +181,10 @@ const Expenses: React.FC = () => {
            <p className="text-sm text-muted-foreground">Track property maintenance and operational costs.</p>
         </div>
         <div className="flex items-center gap-4">
-            <div className="bg-red-500/10 text-red-600 px-4 py-2 rounded-lg flex items-center gap-2">
+            <div className="bg-secondary text-foreground px-4 py-2 rounded-lg flex items-center gap-2">
                 <Receipt className="w-5 h-5" />
                 <span className="font-bold text-lg">₹{totalExpenses.toLocaleString()}</span>
-                <span className="text-xs text-red-700 font-medium">Total Spent</span>
+                <span className="text-xs text-muted-foreground font-medium">Total Spent</span>
             </div>
             <button 
                 onClick={() => setIsModalOpen(true)}
@@ -224,7 +225,7 @@ const Expenses: React.FC = () => {
                   <td className="px-6 py-4 text-muted-foreground max-w-xs truncate">
                     {expense.description || '-'}
                   </td>
-                  <td className="px-6 py-4 text-right font-mono font-medium text-red-600">
+                  <td className="px-6 py-4 text-right font-mono font-medium">
                     - ₹{expense.amount.toLocaleString()}
                   </td>
                    <td className="px-6 py-4 text-right">

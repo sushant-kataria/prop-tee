@@ -62,8 +62,8 @@ export interface Expense {
 }
 
 export interface Complaint {
-  id?: number;
-  tenantId: number;
+  id?: string | number;
+  tenantId: string | number;
   title: string;
   description: string;
   status: 'Pending' | 'In Progress' | 'Resolved';

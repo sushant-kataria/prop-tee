@@ -5,6 +5,7 @@ import { Payment } from '../types';
 import { IndianRupee, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
+
 const Payments: React.FC = () => {
   const { data: payments, setData: setPayments } = useSupabase<Payment>('payments');
   const { isDemo } = useAuth();
@@ -69,10 +70,10 @@ const Payments: React.FC = () => {
            <h1 className="text-2xl font-bold tracking-tight text-foreground">Payments</h1>
            <p className="text-sm text-muted-foreground">Transaction history and financial records.</p>
         </div>
-        <div className="bg-green-500/10 text-green-600 px-4 py-2 rounded-lg flex items-center gap-2">
+        <div className="bg-secondary text-foreground px-4 py-2 rounded-lg flex items-center gap-2">
             <IndianRupee className="w-5 h-5" />
             <span className="font-bold text-lg">₹{totalCollected.toLocaleString()}</span>
-            <span className="text-xs text-green-700 font-medium">Total Collected</span>
+            <span className="text-xs text-muted-foreground font-medium">Total Collected</span>
         </div>
       </div>
 
@@ -109,7 +110,7 @@ const Payments: React.FC = () => {
                   <td className="px-6 py-4 text-muted-foreground">
                     {payment.method}
                   </td>
-                  <td className="px-6 py-4 text-right font-mono font-medium text-green-600">
+                  <td className="px-6 py-4 text-right font-mono font-medium">
                     + ₹{payment.amount.toLocaleString()}
                   </td>
                   <td className="px-6 py-4 text-right">

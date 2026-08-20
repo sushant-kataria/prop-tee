@@ -7,6 +7,7 @@ import { useComplaints } from '../hooks/useComplaints';
 import { useOwnerFilter } from '../hooks/useOwnerFilter';
 import { trackEvent } from '../lib/analytics';
 
+
 const Complaints: React.FC = () => {
   const { data: complaints, loading, setData: setComplaints } = useComplaints();
   const { isDemo } = useAuth();
@@ -66,7 +67,7 @@ const Complaints: React.FC = () => {
     
     const prev = [...complaints];
     setComplaints(prevComplaints => prevComplaints.filter(c => c.id !== id));
-    
+
     try {
       const { error, data } = await supabase
         .from('complaints')
@@ -117,14 +118,14 @@ const Complaints: React.FC = () => {
                 <div>
                   <div className="flex justify-between items-start mb-2">
                     <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wide ${
-                      c.priority === 'High' ? 'bg-red-100 text-red-700' : 
-                      c.priority === 'Medium' ? 'bg-orange-100 text-orange-700' : 
+                      c.priority === 'High' ? 'bg-foreground text-background' : 
+                      c.priority === 'Medium' ? 'bg-secondary text-foreground' : 
                       'bg-blue-100 text-blue-700'
                     }`}>
                       {c.priority}
                     </span>
                     <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wide ${
-                      c.status === 'Resolved' ? 'bg-green-100 text-green-700' : 
+                      c.status === 'Resolved' ? 'bg-foreground text-background' : 
                       c.status === 'In Progress' ? 'bg-blue-100 text-blue-700' :
                       'bg-gray-100 text-gray-700'
                     }`}>
@@ -150,7 +151,7 @@ const Complaints: React.FC = () => {
                   {c.status !== 'Resolved' && (
                     <button 
                       onClick={() => updateStatus(c.id!, 'Resolved')} 
-                      className="p-2 text-green-600 hover:bg-green-50 dark:hover:bg-green-950 rounded-md transition-colors" 
+                      className="p-2 text-foreground hover:bg-accent rounded-md transition-colors" 
                       title="Mark Resolved"
                     >
                       <CheckCircle className="w-4 h-4" />

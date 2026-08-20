@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { Payment } from '../types';
 import { CreditCard, IndianRupee, Calendar, Loader2 } from 'lucide-react';
-
 const TenantPayments: React.FC = () => {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -98,8 +97,8 @@ const TenantPayments: React.FC = () => {
             >
               {/* Left side - Icon and details */}
               <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0 flex-1">
-                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg bg-green-500/10 flex items-center justify-center flex-shrink-0">
-                  <IndianRupee className="w-5 h-5 sm:w-6 sm:h-6 text-green-600" />
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg bg-secondary flex items-center justify-center flex-shrink-0">
+                  <IndianRupee className="w-5 h-5 sm:w-6 sm:h-6 text-foreground" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-medium text-foreground text-sm sm:text-base truncate">
@@ -122,7 +121,7 @@ const TenantPayments: React.FC = () => {
               
               {/* Right side - Amount */}
               <div className="text-left sm:text-right flex-shrink-0">
-                <p className="text-base sm:text-lg font-bold text-green-600">
+                <p className="text-base sm:text-lg font-bold text-foreground">
                   ₹{Number(payment.amount || 0).toLocaleString()}
                 </p>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">

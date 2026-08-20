@@ -5,12 +5,14 @@ import { MessageSquare, Plus, AlertCircle, Loader2, X, Save } from 'lucide-react
 import { useAuth } from '../context/AuthContext';
 import { trackEvent } from '../lib/analytics';
 
+
 const TenantComplaints: React.FC = () => {
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
-  const [tenantId, setTenantId] = useState<number | null>(null);
-  const { isDemo } = useAuth();
+  const [tenantId, setTenantId] = useState<string | number | null>(null);
+  const { isDemo, user: authUser } = useAuth();
+  const [allowed, setAllowed] = useState(false);
   const [newComplaint, setNewComplaint] = useState({
     title: '',
     description: '',
@@ -23,27 +25,26 @@ const TenantComplaints: React.FC = () => {
 
   const fetchComplaints = async () => {
     try {
-      const userEmail = localStorage.getItem('pg_user_email');
-      const { data: { user } } = await supabase.auth.getUser();
-
-      let tenantQuery = supabase
-        .from('tenants')
-        .select('id');
-
-      if (user?.id) {
-        tenantQuery = tenantQuery.eq('auth_user_id', user.id);
-      } else if (userEmail) {
-        tenantQuery = tenantQuery.eq('email', userEmail.toLowerCase().trim());
-      }
-
-      const { data: tenant, error: tenantError } = await tenantQuery.maybeSingle();
-
-      if (tenantError || !tenant) {
-        console.error('❌ Error fetching tenant:', tenantError);
+      const userEmail = (authUser?.email || localStorage.getItem('pg_user_email') || '').toLowerCase().trim();
+      if (!userEmail) {
+        setAllowed(false);
         setLoading(false);
         return;
       }
 
+      const { data: tenant, error: tenantError } = await supabase
+        .from('tenants')
+        .select('id, application_status')
+        .eq('email', userEmail)
+        .maybeSingle();
+
+      if (tenantError || !tenant || tenant.application_status === 'pending' || tenant.application_status === 'rejected') {
+        setAllowed(false);
+        setLoading(false);
+        return;
+      }
+
+      setAllowed(true);
       setTenantId(tenant.id);
 
       const { data: complaintsData, error: complaintsError } = await supabase
@@ -70,8 +71,8 @@ const TenantComplaints: React.FC = () => {
       return;
     }
 
-    if (!tenantId) {
-      alert("Error: Tenant ID not found. Please refresh and try again.");
+    if (!allowed || !tenantId) {
+      alert('Complaints are available after the office assigns you a room.');
       return;
     }
     
@@ -115,6 +116,7 @@ const TenantComplaints: React.FC = () => {
           <h1 className="text-xl sm:text-2xl font-bold break-words">My Complaints</h1>
           <p className="text-xs sm:text-sm text-muted-foreground">Report and track issues</p>
         </div>
+        {allowed && (
         <button
           onClick={() => setShowAddModal(true)}
           className="w-full sm:w-auto bg-primary text-primary-foreground px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-primary/90 transition-colors flex-shrink-0 text-sm sm:text-base"
@@ -122,9 +124,14 @@ const TenantComplaints: React.FC = () => {
           <Plus className="w-4 h-4" />
           New Complaint
         </button>
+        )}
       </div>
 
-      {complaints.length === 0 ? (
+      {!allowed ? (
+        <div className="text-center py-12 text-muted-foreground">
+          <p className="text-sm">Complaints open after the office assigns you a room.</p>
+        </div>
+      ) : complaints.length === 0 ? (
         <div className="text-center py-12 text-muted-foreground">
           <MessageSquare className="w-12 h-12 mx-auto mb-3 opacity-50" />
           <p className="text-sm">No complaints filed</p>
@@ -138,17 +145,17 @@ const TenantComplaints: React.FC = () => {
                 <div className="flex items-start gap-3 flex-1 min-w-0">
                   <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
                     complaint.status === 'Resolved' 
-                      ? 'bg-green-500/10' 
+                      ? 'bg-secondary' 
                       : complaint.status === 'In Progress'
                       ? 'bg-blue-500/10'
-                      : 'bg-orange-500/10'
+                      : 'bg-muted'
                   }`}>
                     <AlertCircle className={`w-5 h-5 ${
                       complaint.status === 'Resolved' 
-                        ? 'text-green-600' 
+                        ? 'text-foreground' 
                         : complaint.status === 'In Progress'
                         ? 'text-blue-600'
-                        : 'text-orange-600'
+                        : 'text-muted-foreground'
                     }`} />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -159,18 +166,18 @@ const TenantComplaints: React.FC = () => {
                 <div className="flex flex-row sm:flex-col gap-2 items-start sm:items-end">
                   <span className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
                     complaint.status === 'Resolved' 
-                      ? 'bg-green-100 text-green-700' :
+                      ? 'bg-foreground text-background' :
                     complaint.status === 'In Progress' 
                       ? 'bg-blue-100 text-blue-700' :
-                    'bg-orange-100 text-orange-700'
+                    'bg-secondary text-foreground'
                   }`}>
                     {complaint.status || 'Pending'}
                   </span>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                     complaint.priority === 'High' 
-                      ? 'bg-red-100 text-red-700' : 
+                      ? 'bg-foreground text-background' : 
                     complaint.priority === 'Medium' 
-                      ? 'bg-orange-100 text-orange-700' : 
+                      ? 'bg-secondary text-foreground' : 
                     'bg-blue-100 text-blue-700'
                   }`}>
                     {complaint.priority}

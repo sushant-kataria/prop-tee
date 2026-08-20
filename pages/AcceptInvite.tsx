@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
-  Hexagon, 
   Loader2, 
   Mail, 
   CheckCircle, 
@@ -19,6 +18,7 @@ import {
 } from '../lib/invitations';
 import { Invitation } from '../types';
 import { trackEvent } from '../lib/analytics';
+import BrandMark from '../components/BrandMark';
 
 const AcceptInvite: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -364,10 +364,8 @@ navigate('/my-dashboard', { replace: true });
       <div className="w-full max-w-md space-y-8">
         {/* Header */}
         <div className="flex flex-col items-center text-center">
-          <div className="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center text-primary-foreground mb-4 shadow-lg shadow-primary/20">
-            <Hexagon className="w-10 h-10 fill-current" />
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">Welcome to AshirwadPG!</h1>
+          <BrandMark className="size-[7.5rem] mb-4" />
+          <h1 className="text-3xl tracking-tight text-foreground">Welcome to <span className="font-brand">Ashirwad PG</span></h1>
           <p className="text-muted-foreground mt-2">Setup your tenant account</p>
         </div>
 

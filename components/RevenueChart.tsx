@@ -3,6 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { useTheme } from '../context/ThemeContext';
 import { useSupabase } from '../hooks/useSupabase';
 import { Payment, Expense } from '../types';
+import { Card } from '@/components/ui/card';
 
 const RevenueChart: React.FC = () => {
   const { theme } = useTheme();
@@ -55,7 +56,7 @@ const RevenueChart: React.FC = () => {
   const barColorSecondary = theme === 'dark' ? '#3f3f46' : '#e4e4e7'; // zinc-700 vs zinc-200
 
   return (
-    <div className="bg-card p-6 rounded-xl border border-border shadow-sm h-[400px] flex flex-col">
+    <Card className="p-6 h-[400px] flex flex-col">
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-lg font-semibold text-card-foreground">Financial Overview</h3>
         <div className="flex gap-4 text-xs">
@@ -99,14 +100,14 @@ const RevenueChart: React.FC = () => {
               border: `1px solid ${tooltipBorder}`, 
               boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
               color: theme === 'dark' ? '#fff' : '#000',
-              fontFamily: 'Inter'
+              fontFamily: 'Roboto'
             }}
           />
           <Bar dataKey="revenue" name="Revenue" fill={barColorPrimary} radius={[4, 4, 0, 0]} barSize={24} />
           <Bar dataKey="expenses" name="Expenses" fill={barColorSecondary} radius={[4, 4, 0, 0]} barSize={24} />
         </BarChart>
       </ResponsiveContainer>
-    </div>
+    </Card>
   );
 };
 

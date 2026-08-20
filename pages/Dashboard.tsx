@@ -9,6 +9,10 @@ import { useAuth } from '../context/AuthContext';
 import { Tenant, Room, Payment, Expense } from '../types';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -20,13 +24,8 @@ const Dashboard: React.FC = () => {
   
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM
 
-  // Role check - Redirect tenants away from owner dashboard
   useEffect(() => {
-    const userRole = localStorage.getItem('pg_user_role');
-    console.log('📊 Dashboard loaded, role:', userRole);
-    
-    if (userRole === 'tenant' || role === 'tenant') {
-      console.log('🔄 Tenant detected, redirecting to tenant dashboard');
+    if (role === 'tenant') {
       navigate('/my-dashboard', { replace: true });
     }
   }, [role, navigate]);
@@ -302,22 +301,21 @@ const Dashboard: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-            <input 
-              type="month" 
+            <Input
+              type="month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
               max={new Date().toISOString().slice(0, 7)}
-              className="pl-9 pr-4 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all cursor-pointer"
+              className="pl-9 cursor-pointer"
             />
           </div>
-          <button 
+          <Button
             onClick={generatePDF}
             disabled={isLoading}
-            className="bg-primary text-primary-foreground px-4 py-2 rounded-md text-sm font-medium hover:bg-primary/90 transition-all shadow-sm flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="w-4 h-4" />
             Generate Report
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -361,12 +359,12 @@ const Dashboard: React.FC = () => {
         </div>
         
         {/* Recent Tenants */}
-        <div className="bg-card p-0 rounded-xl border border-border shadow-sm flex flex-col h-[400px] overflow-hidden">
-          <div className="p-6 border-b border-border flex items-center justify-between bg-secondary/20">
-            <h3 className="font-semibold text-card-foreground">Recent Tenants</h3>
-            <Link 
-              to="/tenants" 
-              className="text-primary text-xs font-medium hover:underline flex items-center gap-1"
+        <Card className="flex flex-col h-[400px] overflow-hidden py-0">
+          <div className="p-6 border-b border-border flex items-center justify-between">
+            <h3 className="font-semibold">Recent Tenants</h3>
+            <Link
+              to="/tenants"
+              className="text-foreground text-xs font-medium underline-offset-4 hover:underline flex items-center gap-1"
             >
               View All
               <ArrowRight className="w-3 h-3" />
@@ -394,27 +392,23 @@ const Dashboard: React.FC = () => {
                       </div>
                     </div>
                     <div className="text-right">
-                      <span className={`inline-flex items-center px-2 py-0.5 text-[10px] font-medium rounded-full ${
-                        tenant.rentStatus === 'Paid' ? 'bg-green-500/10 text-green-500' :
-                        tenant.rentStatus === 'Pending' ? 'bg-orange-500/10 text-orange-500' :
-                        'bg-destructive/10 text-destructive'
-                      }`}>
+                      <Badge variant={tenant.rentStatus === 'Paid' ? 'default' : 'outline'}>
                         {tenant.rentStatus || 'Pending'}
-                      </span>
+                      </Badge>
                     </div>
                   </div>
                 ))}
-                <div className="flex items-center justify-between p-3 rounded-lg bg-primary/5 border border-primary/10 group hover:bg-primary/10 transition-colors">
+                <div className="flex items-center justify-between p-3 rounded-lg bg-secondary border border-border group">
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                      <TrendingUp className="w-4 h-4 text-primary"/>
+                    <div className="size-8 rounded-full bg-background border border-border flex items-center justify-center">
+                      <TrendingUp className="size-4"/>
                     </div>
                     <div>
                       <p className="text-xs font-medium text-foreground">Quick Tip</p>
                       <p className="text-[10px] text-muted-foreground">Download monthly report to track finances</p>
                     </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-primary opacity-50 group-hover:opacity-100 transition-opacity"/>
+                  <ArrowRight className="size-4 opacity-50 group-hover:opacity-100"/>
                 </div>
               </>
             ) : (
@@ -430,7 +424,7 @@ const Dashboard: React.FC = () => {
               </div>
             )}
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );

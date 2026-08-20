@@ -9,12 +9,19 @@ import {
   ArrowLeft,
   AlertTriangle,
   RefreshCw,
-  CheckCircle,
-  Home
+  CheckCircle
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { hasAcceptedInvitation } from '../lib/invitations';
 import { trackEvent, identifyUser, setTag } from '../lib/analytics';
+import ThemeToggle from '../components/ThemeToggle';
+import BrandMark from '../components/BrandMark';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent } from '@/components/ui/card';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -291,95 +298,71 @@ const Login: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary/10 via-background to-secondary/10 p-4">
-      <div className="w-full max-w-md space-y-8 animate-in fade-in zoom-in-95 duration-300">
-        {/* Header */}
+    <div className="min-h-screen flex items-center justify-center bg-background p-4 relative">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle />
+      </div>
+      <div className="w-full max-w-md space-y-8">
         <div className="flex flex-col items-center text-center">
-          <div className="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center text-primary-foreground mb-4 shadow-lg shadow-primary/20">
-            <Home className="w-10 h-10" />
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-primary to-purple-500 bg-clip-text text-transparent">
-            AshirwadPG
+          <BrandMark className="size-[7.5rem] mb-4" />
+          <h1 className="font-brand text-4xl tracking-wide">
+            Ashirwad PG
           </h1>
           <p className="text-muted-foreground mt-2">Manage your property with ease</p>
         </div>
 
-        {/* Login Card */}
-        <div className="bg-card p-8 rounded-2xl shadow-xl border border-border">
+        <Card>
+          <CardContent className="pt-6">
           {!showOtpInput ? (
             <>
               {/* Role Toggle */}
-              <div className="flex p-1 bg-secondary/50 rounded-xl mb-6 border border-border">
-                <button 
-                  type="button"
-                  className={`flex-1 py-2.5 text-sm font-medium rounded-lg transition-all ${
-                    !isTenant 
-                      ? 'bg-background text-foreground shadow-sm' 
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                  onClick={() => {
-                    setIsTenant(false);
-                    setError('');
-                    setMessage('');
-                  }}
-                >
-                  Owner
-                </button>
-                <button 
-                  type="button"
-                  className={`flex-1 py-2.5 text-sm font-medium rounded-lg transition-all ${
-                    isTenant 
-                      ? 'bg-background text-foreground shadow-sm' 
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                  onClick={() => {
-                    setIsTenant(true);
-                    setError('');
-                    setMessage('');
-                  }}
-                >
-                  Tenant
-                </button>
-              </div>
+              <Tabs
+                value={isTenant ? 'tenant' : 'owner'}
+                onValueChange={(value) => {
+                  setIsTenant(value === 'tenant');
+                  setError('');
+                  setMessage('');
+                }}
+                className="mb-6"
+              >
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="owner">Owner</TabsTrigger>
+                  <TabsTrigger value="tenant">Tenant</TabsTrigger>
+                </TabsList>
+              </Tabs>
 
-              {/* Email Form */}
               <form onSubmit={handleSendCode} className="space-y-4">
                 <div className="space-y-2">
-                  <label className="text-sm font-medium text-foreground flex items-center gap-2">
-                    <Mail className="w-4 h-4" />
+                  <Label className="flex items-center gap-2">
+                    <Mail className="size-4" />
                     Email address
-                  </label>
-                  <input 
-                    type="email" 
+                  </Label>
+                  <Input
+                    type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-background border border-border rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
                     placeholder="you@example.com"
                     disabled={isLoading}
                   />
                   {isTenant && (
                     <p className="text-xs text-muted-foreground flex items-center gap-1">
-                      <Info className="w-3 h-3" />
+                      <Info className="size-3" />
                       Use the email from your invitation
                     </p>
                   )}
                 </div>
 
-                <button 
-                  type="submit" 
-                  disabled={isLoading || !email}
-                  className="w-full bg-primary text-primary-foreground py-2.5 rounded-lg font-medium hover:bg-primary/90 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
+                <Button type="submit" disabled={isLoading || !email} className="w-full">
                   {isLoading ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="size-4 animate-spin" />
                       Sending...
                     </>
                   ) : (
                     'Send Login Code'
                   )}
-                </button>
+                </Button>
               </form>
 
               {/* Back to Home */}
@@ -410,16 +393,16 @@ const Login: React.FC = () => {
               </button>
               
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground flex items-center gap-2">
-                  <KeyRound className="w-4 h-4" />
+                <Label className="flex items-center gap-2">
+                  <KeyRound className="size-4" />
                   Enter Verification Code
-                </label>
-                <input 
-                  type="text" 
+                </Label>
+                <Input
+                  type="text"
                   required
                   value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/\s/g, ''))}
-                  className="w-full px-4 py-3 bg-background border border-border rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all tracking-widest font-mono text-center text-lg"
+                  className="tracking-widest font-mono text-center text-lg"
                   placeholder="000000"
                   autoFocus
                   maxLength={8}
@@ -430,10 +413,10 @@ const Login: React.FC = () => {
                 </p>
               </div>
 
-              <button 
-                type="submit" 
+              <Button
+                type="submit"
                 disabled={isLoading || otp.length < 6}
-                className="w-full bg-primary text-primary-foreground py-2.5 rounded-lg font-medium hover:bg-primary/90 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full"
               >
                 {isLoading ? (
                   <>
@@ -446,38 +429,35 @@ const Login: React.FC = () => {
                     Verify & Login
                   </>
                 )}
-              </button>
+              </Button>
 
-              <button 
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={handleRequestNewCode}
                 disabled={isLoading}
-                className="w-full bg-transparent text-muted-foreground hover:text-foreground py-2 text-sm flex items-center justify-center gap-1 transition-colors disabled:opacity-50"
+                className="w-full"
               >
-                <RefreshCw className="w-3 h-3" /> Request New Code
-              </button>
+                <RefreshCw className="size-3" /> Request New Code
+              </Button>
             </form>
           )}
 
-          {/* Success Message */}
           {message && (
-            <div className="mt-4 p-3 rounded-lg bg-green-500/10 border border-green-500/20 text-sm text-center text-green-600 dark:text-green-400 animate-in fade-in slide-in-from-top-2 flex items-center justify-center gap-2">
-              <CheckCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{message}</span>
-            </div>
+            <Alert className="mt-4">
+              <CheckCircle className="size-4" />
+              <AlertDescription>{message}</AlertDescription>
+            </Alert>
           )}
-          
-          {/* Error Message */}
+
           {error && (
-            <div className="mt-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-center text-destructive animate-in fade-in slide-in-from-top-2">
-              <div className="flex items-center justify-center gap-2 font-medium mb-1">
-                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-                Error
-              </div>
-              <span className="text-xs whitespace-pre-line">{error}</span>
-            </div>
+            <Alert className="mt-4">
+              <AlertTriangle className="size-4" />
+              <AlertDescription className="whitespace-pre-line">{error}</AlertDescription>
+            </Alert>
           )}
-        </div>
+          </CardContent>
+        </Card>
 
         {/* Footer */}
         <p className="text-center text-xs text-muted-foreground">

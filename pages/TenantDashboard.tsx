@@ -17,25 +17,38 @@ import { supabase } from '../lib/supabase';
 import { Tenant, Payment, Complaint } from '../types';
 import StatCard from '../components/StatCard';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { insertPendingTenant } from '../lib/cloudTenants';
 
 const TenantDashboard: React.FC = () => {
   const navigate = useNavigate();
+  const { user: authUser, signOut } = useAuth();
   const [tenantData, setTenantData] = useState<Tenant | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
 
   useEffect(() => {
     fetchTenantData();
-  }, []);
+  }, [authUser?.email]);
 
   const fetchTenantData = async () => {
     try {
       setLoading(true);
       setError('');
+      setPending(false);
+
+      if (authUser?.id && authUser.email) {
+        try {
+          await insertPendingTenant({ id: authUser.id, email: authUser.email });
+        } catch (saveErr) {
+          console.error('Could not save application:', saveErr);
+        }
+      }
       
-      const userEmail = localStorage.getItem('pg_user_email');
+      const userEmail = (authUser?.email || localStorage.getItem('pg_user_email') || '').toLowerCase().trim();
       const { data: { user } } = await supabase.auth.getUser();
       
       console.log('🔍 Fetching tenant data for:', { 
@@ -52,12 +65,10 @@ const TenantDashboard: React.FC = () => {
         .from('tenants')
         .select('*');
 
-      if (user?.id) {
-        console.log('🔍 Searching by auth_user_id:', user.id);
+      if (userEmail) {
+        tenantQuery = tenantQuery.eq('email', userEmail);
+      } else if (user?.id) {
         tenantQuery = tenantQuery.eq('auth_user_id', user.id);
-      } else if (userEmail) {
-        console.log('🔍 Searching by email:', userEmail);
-        tenantQuery = tenantQuery.eq('email', userEmail.toLowerCase().trim());
       } else {
         throw new Error('No user identification found');
       }
@@ -72,6 +83,19 @@ const TenantDashboard: React.FC = () => {
       if (!tenant) {
         console.error('❌ No tenant found for:', { userEmail, userId: user?.id });
         setError('Tenant Not Found');
+        setLoading(false);
+        return;
+      }
+
+      if (tenant.application_status === 'pending') {
+        localStorage.setItem('pg_application_status', 'pending');
+        setPending(true);
+        setTenantData(tenant);
+        setLoading(false);
+        return;
+      }
+      if (tenant.application_status === 'rejected') {
+        setError('This application was not approved');
         setLoading(false);
         return;
       }
@@ -125,8 +149,22 @@ const TenantDashboard: React.FC = () => {
     );
   }
 
+  if (pending && tenantData) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh] p-4">
+        <div className="bg-card p-6 sm:p-8 rounded-2xl shadow-xl border border-border text-center max-w-md w-full">
+          <h2 className="text-lg sm:text-xl font-bold mb-2">Application received</h2>
+          <p className="text-sm text-muted-foreground mb-4">
+            Thank you, {tenantData.name}. The office is reviewing your details. You can use this dashboard after a room is assigned.
+          </p>
+          <p className="text-xs text-muted-foreground break-all">{tenantData.email}</p>
+        </div>
+      </div>
+    );
+  }
+
   if (error || !tenantData) {
-    const userEmail = localStorage.getItem('pg_user_email');
+    const userEmail = authUser?.email || localStorage.getItem('pg_user_email');
     
     return (
       <div className="flex items-center justify-center min-h-screen p-4">
@@ -134,9 +172,10 @@ const TenantDashboard: React.FC = () => {
           <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="w-8 h-8 text-destructive" />
           </div>
-          <h2 className="text-lg sm:text-xl font-bold mb-2 text-foreground">Tenant Not Found</h2>
+          <h2 className="text-lg sm:text-xl font-bold mb-2 text-foreground">Application not saved</h2>
           <p className="text-sm text-muted-foreground mb-4">
-            We couldn't find a tenant record linked to <strong className="break-all">{userEmail}</strong>.
+            We could not find a tenant record for <strong className="break-all">{userEmail || 'this login'}</strong>.
+            Sign out and sign up again from the application form so your details are stored.
           </p>
           <div className="bg-secondary/30 p-4 rounded-lg text-left text-xs sm:text-sm text-muted-foreground mb-6">
             <p className="font-medium text-foreground mb-2">Possible reasons:</p>
@@ -149,8 +188,7 @@ const TenantDashboard: React.FC = () => {
           <div className="flex flex-col gap-3">
             <button
               onClick={() => {
-                localStorage.clear();
-                navigate('/login');
+                void signOut();
               }}
               className="bg-primary text-primary-foreground px-6 py-2.5 rounded-lg hover:bg-primary/90 font-medium transition-colors text-sm"
             >
@@ -288,9 +326,9 @@ const TenantDashboard: React.FC = () => {
                 <span className="text-xs text-muted-foreground">Status</span>
                 <span className={`px-3 py-1 rounded-full text-xs font-medium ${
                   tenantData.status === 'Active' 
-                    ? 'bg-green-500/10 text-green-600' 
+                    ? 'bg-secondary text-foreground' 
                     : tenantData.status === 'Notice Period'
-                    ? 'bg-orange-500/10 text-orange-600'
+                    ? 'bg-muted text-muted-foreground'
                     : 'bg-gray-500/10 text-gray-600'
                 }`}>
                   {tenantData.status || 'Active'}
@@ -316,8 +354,8 @@ const TenantDashboard: React.FC = () => {
                     className="flex items-center justify-between p-3 rounded-lg bg-secondary/30 hover:bg-secondary/50 transition-colors gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="w-10 h-10 rounded-lg bg-green-500/10 flex items-center justify-center flex-shrink-0">
-                        <IndianRupee className="w-5 h-5 text-green-600" />
+                      <div className="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center flex-shrink-0">
+                        <IndianRupee className="w-5 h-5 text-foreground" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-foreground truncate">{payment.type || 'Payment'}</p>
@@ -333,7 +371,7 @@ const TenantDashboard: React.FC = () => {
                       </div>
                     </div>
                     <div className="text-right flex-shrink-0">
-                      <p className="text-sm font-bold text-green-600 whitespace-nowrap">
+                      <p className="text-sm font-bold text-foreground whitespace-nowrap">
                         ₹{Number(payment.amount || 0).toLocaleString()}
                       </p>
                       <p className="text-xs text-muted-foreground">
@@ -367,17 +405,17 @@ const TenantDashboard: React.FC = () => {
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
                         complaint.status === 'Resolved' 
-                          ? 'bg-green-500/10' 
+                          ? 'bg-secondary' 
                           : complaint.status === 'In Progress'
                           ? 'bg-blue-500/10'
-                          : 'bg-orange-500/10'
+                          : 'bg-muted'
                       }`}>
                         <AlertCircle className={`w-5 h-5 ${
                           complaint.status === 'Resolved' 
-                            ? 'text-green-600' 
+                            ? 'text-foreground' 
                             : complaint.status === 'In Progress'
                             ? 'text-blue-600'
-                            : 'text-orange-600'
+                            : 'text-muted-foreground'
                         }`} />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -397,10 +435,10 @@ const TenantDashboard: React.FC = () => {
                     </div>
                     <span className={`px-2 py-1 rounded text-xs font-medium whitespace-nowrap flex-shrink-0 ${
                       complaint.status === 'Resolved' 
-                        ? 'bg-green-500/10 text-green-600' 
+                        ? 'bg-secondary text-foreground' 
                         : complaint.status === 'In Progress'
                         ? 'bg-blue-500/10 text-blue-600'
-                        : 'bg-orange-500/10 text-orange-600'
+                        : 'bg-muted text-muted-foreground'
                     }`}>
                       {complaint.status || 'Pending'}
                     </span>

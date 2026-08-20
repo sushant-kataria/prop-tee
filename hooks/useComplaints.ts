@@ -11,14 +11,14 @@ interface Complaint {
   status: string;
   priority: string;
   created_at: string;
-  tenantName?: string; // Added
+  tenantName?: string;
 }
 
 export function useComplaints() {
   const [data, setData] = useState<Complaint[]>([]);
   const [loading, setLoading] = useState(true);
   const { session } = useAuth();
-  const { ownerId, isDemoTenant } = useOwnerFilter();
+  const { ownerId } = useOwnerFilter();
 
   const fetchData = useCallback(async () => {
     if (!isSupabaseConfigured()) {
@@ -27,11 +27,11 @@ export function useComplaints() {
     }
 
     try {
-      // First, get tenant IDs for this owner
-      const { data: tenants, error: tenantsError } = await supabase
-        .from('tenants')
-        .select('id, name')
-        .eq('owner_id', ownerId);
+      let tenantQuery = supabase.from('tenants').select('id, name');
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId || '');
+      if (isUuid) tenantQuery = tenantQuery.eq('owner_id', ownerId);
+
+      const { data: tenants, error: tenantsError } = await tenantQuery;
 
       if (tenantsError) {
         console.error('Error fetching tenants:', tenantsError);
@@ -39,8 +39,8 @@ export function useComplaints() {
         return;
       }
 
-      const tenantMap = new Map(tenants?.map(t => [t.id, t.name]) || []);
-      const tenantIds = tenants?.map(t => t.id) || [];
+      const tenantMap = new Map(tenants?.map((t) => [t.id, t.name]) || []);
+      const tenantIds = tenants?.map((t) => t.id) || [];
 
       if (tenantIds.length === 0) {
         setData([]);
@@ -48,24 +48,23 @@ export function useComplaints() {
         return;
       }
 
-      // Then fetch complaints for those tenants
       const { data: result, error } = await supabase
         .from('complaints')
         .select('*')
         .in('tenantId', tenantIds)
         .order('created_at', { ascending: false });
-      
+
       if (error) {
         console.error('Error fetching complaints:', error);
       }
 
       if (result) {
-        // Add tenant names to complaints
-        const complaintsWithNames = result.map(complaint => ({
-          ...complaint,
-          tenantName: tenantMap.get(complaint.tenantId) || 'Unknown Tenant'
-        }));
-        setData(complaintsWithNames as Complaint[]);
+        setData(
+          result.map((complaint) => ({
+            ...complaint,
+            tenantName: tenantMap.get(complaint.tenantId) || 'Unknown Tenant',
+          })) as Complaint[]
+        );
       }
     } catch (e) {
       console.error(e);
@@ -76,44 +75,18 @@ export function useComplaints() {
 
   useEffect(() => {
     let mounted = true;
-    
-    // Initial fetch
-    if (mounted) {
-      fetchData();
-    }
+    if (mounted) fetchData();
 
-    // Subscribe to real-time changes for complaints
     const complaintsChannel = supabase
       .channel('complaints_changes')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'complaints' },
-        () => {
-          if (mounted) {
-            fetchData(); 
-          }
-        }
-      )
-      .subscribe();
-
-    // Subscribe to real-time changes for tenants (in case tenant name changes)
-    const tenantsChannel = supabase
-      .channel('tenants_changes_for_complaints')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'tenants' },
-        () => {
-          if (mounted) {
-            fetchData(); 
-          }
-        }
-      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'complaints' }, () => {
+        if (mounted) fetchData();
+      })
       .subscribe();
 
     return () => {
       mounted = false;
       supabase.removeChannel(complaintsChannel);
-      supabase.removeChannel(tenantsChannel);
     };
   }, [session, fetchData]);
 
