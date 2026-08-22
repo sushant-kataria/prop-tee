@@ -347,45 +347,49 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
       {/* ========================================================================= */}
       <Dialog open={activeModal === 'tenants'} onOpenChange={(open) => !open && setActiveModal(null)}>
         <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
-          <DialogHeader>
-            <div className="flex items-center justify-between pr-6">
-              <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2">
-                <Users className="size-5 text-primary" />
-                All Tenants ({tenants.length})
-              </DialogTitle>
-              <Button size="sm" variant="outline" className="text-xs" onClick={() => { setActiveModal(null); navigate('/tenants'); }}>
-                Manage in Tenants <ExternalLink className="size-3 ml-1" />
+          <DialogHeader className="space-y-1.5 pr-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <Users className="size-4" />
+                </div>
+                <DialogTitle className="text-base sm:text-lg font-bold text-foreground">
+                  All Tenants ({tenants.length})
+                </DialogTitle>
+              </div>
+              <Button size="sm" variant="outline" className="text-xs h-7 self-start sm:self-auto gap-1 px-2.5" onClick={() => { setActiveModal(null); navigate('/tenants'); }}>
+                Manage in Tenants <ExternalLink className="size-3" />
               </Button>
             </div>
-            <DialogDescription>
+            <DialogDescription className="text-xs text-muted-foreground">
               Breakdown of all active, notice period, and registered tenants.
             </DialogDescription>
           </DialogHeader>
 
           {/* Quick stats & search */}
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+          <div className="flex flex-col sm:flex-row gap-2 pt-1">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
               <Input
                 placeholder="Search by name, room, phone, or status..."
                 value={tenantSearchQuery}
                 onChange={(e) => setTenantSearchQuery(e.target.value)}
-                className="pl-9 h-9 text-xs sm:text-sm"
+                className="pl-8 h-8 text-xs"
               />
             </div>
             <div className="flex items-center gap-1.5 shrink-0 text-xs">
-              <Badge variant="secondary">{activeTenantsList.length} Active</Badge>
-              <Badge variant="outline">{tenants.filter(t => t.status === 'Notice Period').length} Notice</Badge>
-              <Badge variant="outline">{tenants.filter(t => t.status === 'Left').length} Left</Badge>
+              <Badge variant="secondary" className="text-[10px]">{activeTenantsList.length} Active</Badge>
+              <Badge variant="outline" className="text-[10px]">{tenants.filter(t => t.status === 'Notice Period').length} Notice</Badge>
+              <Badge variant="outline" className="text-[10px]">{tenants.filter(t => t.status === 'Left').length} Left</Badge>
             </div>
           </div>
 
-          <Separator className="my-2" />
+          <Separator className="my-1.5" />
 
           {/* Tenant List */}
           <div className="flex-1 overflow-y-auto space-y-2 pr-1">
             {filteredTenants.length === 0 ? (
-              <p className="text-center py-8 text-sm text-muted-foreground">No matching tenants found.</p>
+              <p className="text-center py-8 text-xs text-muted-foreground">No matching tenants found.</p>
             ) : (
               filteredTenants.map(t => (
                 <div key={t.id} className="p-3 rounded-xl border border-border bg-card hover:bg-accent/40 transition-colors flex items-center justify-between gap-2.5">
@@ -425,30 +429,34 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
       {/* ========================================================================= */}
       <Dialog open={activeModal === 'collection'} onOpenChange={(open) => !open && setActiveModal(null)}>
         <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
-          <DialogHeader>
-            <div className="flex items-center justify-between pr-6">
-              <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2">
-                <IndianRupee className="size-5 text-emerald-500" />
-                Collection for {formattedMonthName}
-              </DialogTitle>
-              <Button size="sm" variant="outline" className="text-xs" onClick={() => { setActiveModal(null); navigate('/payments'); }}>
-                Payments Page <ExternalLink className="size-3 ml-1" />
+          <DialogHeader className="space-y-1.5 pr-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="size-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <IndianRupee className="size-4" />
+                </div>
+                <DialogTitle className="text-base sm:text-lg font-bold text-foreground">
+                  Collection for {formattedMonthName}
+                </DialogTitle>
+              </div>
+              <Button size="sm" variant="outline" className="text-xs h-7 self-start sm:self-auto gap-1 px-2.5" onClick={() => { setActiveModal(null); navigate('/payments'); }}>
+                Payments Page <ExternalLink className="size-3" />
               </Button>
             </div>
-            <DialogDescription>
+            <DialogDescription className="text-xs text-muted-foreground">
               Chronological register of payments received during {formattedMonthName}.
             </DialogDescription>
           </DialogHeader>
 
           {/* Collection Header Banner */}
-          <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between">
+          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between">
             <div>
-              <p className="text-xs text-muted-foreground">Total Collected This Month</p>
-              <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+              <p className="text-[11px] text-muted-foreground font-medium">Total Collected This Month</p>
+              <p className="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono">
                 ₹{monthlyRevenue.toLocaleString()}
               </p>
             </div>
-            <Badge variant="secondary" className="font-mono text-xs">
+            <Badge variant="secondary" className="font-mono text-xs px-2 py-0.5">
               {currentMonthPayments.length} transactions
             </Badge>
           </div>
@@ -460,7 +468,7 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
             {currentMonthPayments.length === 0 ? (
               <div className="text-center py-10 text-muted-foreground">
                 <IndianRupee className="size-8 mx-auto mb-2 opacity-40" />
-                <p className="text-sm">No payments recorded yet for {formattedMonthName}.</p>
+                <p className="text-xs">No payments recorded yet for {formattedMonthName}.</p>
               </div>
             ) : (
               currentMonthPayments.map(p => {
@@ -505,43 +513,49 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
       {/* ========================================================================= */}
       <Dialog open={activeModal === 'occupancy'} onOpenChange={(open) => !open && setActiveModal(null)}>
         <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
-          <DialogHeader>
-            <div className="flex items-center justify-between pr-6">
-              <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2">
-                <PieChart className="size-5 text-primary" />
-                Room & Bed Occupancy
-              </DialogTitle>
-              <Button size="sm" variant="outline" className="text-xs" onClick={() => { setActiveModal(null); navigate('/rooms'); }}>
-                Manage Rooms <ExternalLink className="size-3 ml-1" />
+          <DialogHeader className="space-y-1.5 pr-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <PieChart className="size-4" />
+                </div>
+                <DialogTitle className="text-base sm:text-lg font-bold text-foreground">
+                  Room & Bed Occupancy
+                </DialogTitle>
+              </div>
+              <Button size="sm" variant="outline" className="text-xs h-7 self-start sm:self-auto gap-1 px-2.5" onClick={() => { setActiveModal(null); navigate('/rooms'); }}>
+                Manage Rooms <ExternalLink className="size-3" />
               </Button>
             </div>
-            <DialogDescription>
+            <DialogDescription className="text-xs text-muted-foreground">
               Detailed view of occupied rooms and unoccupied/vacant beds across the property.
             </DialogDescription>
           </DialogHeader>
 
-          {/* Occupancy Summary Box */}
-          <div className="grid grid-cols-3 gap-2 p-3 bg-secondary/40 rounded-lg text-center">
-            <div>
-              <p className="text-[11px] text-muted-foreground">Occupancy Rate</p>
-              <p className="text-lg sm:text-xl font-bold font-mono">{occupancyRate}%</p>
+          {/* Occupancy Summary Box - Fixed Compact Single-Line */}
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-3 p-2.5 sm:p-3 bg-secondary/50 rounded-xl border border-border text-center">
+            <div className="space-y-0.5">
+              <p className="text-[10px] sm:text-xs text-muted-foreground font-medium">Occupancy</p>
+              <p className="text-sm sm:text-lg font-bold font-mono text-foreground">{occupancyRate}%</p>
             </div>
-            <div>
-              <p className="text-[11px] text-muted-foreground">Occupied Beds</p>
-              <p className="text-lg sm:text-xl font-bold font-mono text-primary">{bedStats.occupiedBeds} / {bedStats.totalBeds}</p>
+            <div className="space-y-0.5 border-x border-border/60">
+              <p className="text-[10px] sm:text-xs text-muted-foreground font-medium">Occupied Beds</p>
+              <p className="text-sm sm:text-lg font-bold font-mono text-primary">{bedStats.occupiedBeds} / {bedStats.totalBeds}</p>
             </div>
-            <div>
-              <p className="text-[11px] text-muted-foreground">Vacant Beds</p>
-              <p className="text-lg sm:text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">{bedStats.vacantBeds} Available</p>
+            <div className="space-y-0.5">
+              <p className="text-[10px] sm:text-xs text-muted-foreground font-medium">Vacant Beds</p>
+              <p className="text-sm sm:text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                {bedStats.vacantBeds} <span className="text-[10px] font-sans font-medium text-emerald-600 dark:text-emerald-400">Free</span>
+              </p>
             </div>
           </div>
 
           <Separator className="my-1" />
 
           {/* Room List with Bed Status */}
-          <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
             {rooms.length === 0 ? (
-              <p className="text-center py-8 text-sm text-muted-foreground">No rooms configured.</p>
+              <p className="text-center py-8 text-xs text-muted-foreground">No rooms configured.</p>
             ) : (
               rooms.map(room => {
                 const roomNum = room.number || (room as any).roomNumber;
@@ -551,38 +565,38 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
                 const isFullyOccupied = vacantCount === 0;
 
                 return (
-                  <div key={room.id} className="p-3.5 rounded-lg border border-border bg-card space-y-2">
+                  <div key={room.id} className="p-3 rounded-xl border border-border bg-card space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div className="size-8 rounded-lg bg-secondary flex items-center justify-center font-bold text-xs">
-                          <BedDouble className="size-4" />
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="size-7 rounded-lg bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
+                          <BedDouble className="size-3.5" />
                         </div>
-                        <div>
-                          <p className="font-bold text-sm text-foreground">Room {roomNum}</p>
-                          <p className="text-[11px] text-muted-foreground capitalize">{room.type || 'Standard Room'} • Capacity: {cap} beds</p>
+                        <div className="min-w-0">
+                          <p className="font-bold text-xs sm:text-sm text-foreground truncate">Room {roomNum}</p>
+                          <p className="text-[10px] text-muted-foreground capitalize truncate">{room.type || 'Standard Room'} • {cap} beds</p>
                         </div>
                       </div>
-                      <Badge variant={isFullyOccupied ? 'default' : vacantCount === cap ? 'outline' : 'secondary'}>
+                      <Badge variant={isFullyOccupied ? 'default' : vacantCount === cap ? 'outline' : 'secondary'} className="text-[10px] shrink-0">
                         {isFullyOccupied ? 'Fully Occupied' : vacantCount === cap ? 'All Beds Vacant' : `${vacantCount} Bed${vacantCount > 1 ? 's' : ''} Vacant`}
                       </Badge>
                     </div>
 
                     {/* Occupants & Available Beds */}
-                    <div className="pl-10 space-y-1 text-xs">
+                    <div className="pl-9 space-y-1 text-xs">
                       {roomTenants.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                          <span className="font-medium text-foreground">Tenants:</span>
+                        <div className="flex flex-wrap items-center gap-1 text-muted-foreground">
+                          <span className="text-[10px] font-medium text-foreground">Tenants:</span>
                           {roomTenants.map((t) => (
-                            <span key={t.id} className="bg-secondary px-2 py-0.5 rounded text-[11px] font-medium text-foreground">
+                            <span key={t.id} className="bg-secondary px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground">
                               {t.name}
                             </span>
                           ))}
                         </div>
                       )}
                       {vacantCount > 0 && (
-                        <p className="text-emerald-600 dark:text-emerald-400 font-medium text-[11px] flex items-center gap-1">
-                          <CheckCircle2 className="size-3" />
-                          {vacantCount} unoccupied bed{vacantCount > 1 ? 's' : ''} available for immediate booking.
+                        <p className="text-emerald-600 dark:text-emerald-400 font-medium text-[10px] flex items-center gap-1">
+                          <CheckCircle2 className="size-3 shrink-0" />
+                          {vacantCount} unoccupied bed{vacantCount > 1 ? 's' : ''} available
                         </p>
                       )}
                     </div>
@@ -599,25 +613,29 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
       {/* ========================================================================= */}
       <Dialog open={activeModal === 'dues'} onOpenChange={(open) => !open && setActiveModal(null)}>
         <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
-          <DialogHeader>
-            <div className="flex items-center justify-between pr-6">
-              <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2">
-                <AlertCircle className="size-5 text-amber-500" />
-                Pending Dues for {formattedMonthName}
-              </DialogTitle>
-              <Badge variant="destructive" className="font-mono text-xs">
+          <DialogHeader className="space-y-1.5 pr-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="size-7 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+                  <AlertCircle className="size-4" />
+                </div>
+                <DialogTitle className="text-base sm:text-lg font-bold text-foreground">
+                  Pending Dues ({formattedMonthName})
+                </DialogTitle>
+              </div>
+              <Badge variant="destructive" className="font-mono text-xs self-start sm:self-auto px-2 py-0.5">
                 ₹{totalDues.toLocaleString()} Pending
               </Badge>
             </div>
-            <DialogDescription>
+            <DialogDescription className="text-xs text-muted-foreground">
               Tenants who haven't paid their full rent for {formattedMonthName}. Click Remind to send a WhatsApp payment request.
             </DialogDescription>
           </DialogHeader>
 
           {/* QR Code / Payment Info Notice Banner */}
-          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs flex items-center gap-3">
-            <QrCode className="size-5 text-amber-600 dark:text-amber-400 shrink-0" />
-            <p className="text-amber-800 dark:text-amber-300">
+          <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs flex items-center gap-2.5">
+            <QrCode className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <p className="text-amber-800 dark:text-amber-300 text-[11px] leading-tight">
               WhatsApp reminders automatically include your UPI ID (<strong>ashirwadpg@upi</strong>) and online payment link.
             </p>
           </div>
@@ -625,7 +643,7 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
           <Separator className="my-1" />
 
           {/* Unpaid Tenant List with Action Buttons */}
-          <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
             {unpaidTenantsList.length === 0 ? (
               <div className="text-center py-10 text-muted-foreground">
                 <CheckCircle2 className="size-8 mx-auto mb-2 text-emerald-500" />
@@ -634,33 +652,34 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
               </div>
             ) : (
               unpaidTenantsList.map(t => (
-                <div key={t.id} className="p-3.5 rounded-lg border border-border bg-card hover:border-amber-500/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div className="size-9 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
-                      {(t.name || 'U').charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-bold text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
-                      <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-                        <span>Room <strong className="text-foreground">{t.roomNumber || 'N/A'}</strong></span>
-                        <span>•</span>
-                        <span>Rent: ₹{Number(t.rentAmount || 0).toLocaleString()}</span>
-                        <span>•</span>
-                        <span>Paid: <strong className="text-emerald-600">₹{t.paidThisMonth.toLocaleString()}</strong></span>
-                      </p>
-                      {t.phone && (
-                        <p className="text-[11px] text-muted-foreground font-mono mt-0.5 flex items-center gap-1">
-                          <Phone className="size-3" /> {t.phone}
+                <div key={t.id} className="p-3 sm:p-3.5 rounded-xl border border-border bg-card space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="size-8 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center font-bold text-xs shrink-0">
+                        {(t.name || 'U').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
+                        <p className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
+                          <span className="font-medium text-foreground">Room {t.roomNumber || 'N/A'}</span>
+                          <span>•</span>
+                          <span>Rent: ₹{Number(t.rentAmount || 0).toLocaleString()}</span>
+                          <span>•</span>
+                          <span>Paid: <strong className="text-emerald-600">₹{t.paidThisMonth.toLocaleString()}</strong></span>
                         </p>
-                      )}
+                      </div>
                     </div>
+                    {t.phone && (
+                      <span className="text-[10px] font-mono text-muted-foreground bg-secondary px-1.5 py-0.5 rounded shrink-0">
+                        {t.phone}
+                      </span>
+                    )}
                   </div>
 
-                  {/* Due Amount & WhatsApp Button */}
-                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border">
-                    <div className="text-left sm:text-right">
-                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Due</p>
-                      <p className="font-mono font-bold text-base text-destructive">
+                  <div className="flex items-center justify-between pt-2 border-t border-border/60">
+                    <div>
+                      <p className="text-[9px] uppercase font-bold tracking-wider text-muted-foreground">Due Amount</p>
+                      <p className="font-mono font-bold text-sm sm:text-base text-destructive">
                         ₹{t.dueAmount.toLocaleString()}
                       </p>
                     </div>
@@ -668,9 +687,9 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
                     <Button
                       size="sm"
                       onClick={() => handleSendWhatsAppReminder(t)}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs h-9 px-3 gap-1.5 shadow-sm"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3 gap-1.5 shadow-sm shrink-0"
                     >
-                      <MessageCircle className="size-4 fill-white text-emerald-600" />
+                      <MessageCircle className="size-3.5 fill-white text-emerald-600" />
                       Remind
                     </Button>
                   </div>
