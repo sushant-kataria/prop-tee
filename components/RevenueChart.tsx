@@ -56,57 +56,63 @@ const RevenueChart: React.FC = () => {
   const barColorSecondary = theme === 'dark' ? '#3f3f46' : '#e4e4e7'; // zinc-700 vs zinc-200
 
   return (
-    <Card className="p-6 h-[400px] flex flex-col">
-      <div className="flex items-center justify-between mb-6">
-        <h3 className="text-lg font-semibold text-card-foreground">Financial Overview</h3>
-        <div className="flex gap-4 text-xs">
-           <div className="flex items-center gap-1">
-              <div className="w-3 h-3 rounded-sm" style={{background: barColorPrimary}}></div> Revenue
-           </div>
-           <div className="flex items-center gap-1">
-              <div className="w-3 h-3 rounded-sm" style={{background: barColorSecondary}}></div> Expenses
-           </div>
+    <Card className="p-4 sm:p-6 h-[340px] sm:h-[400px] flex flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h3 className="text-base sm:text-lg font-semibold text-card-foreground">Financial Overview</h3>
+        <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-1.5">
+            <div className="w-2.5 h-2.5 rounded-sm" style={{ background: barColorPrimary }}></div>
+            <span className="text-muted-foreground font-medium">Revenue</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-2.5 h-2.5 rounded-sm" style={{ background: barColorSecondary }}></div>
+            <span className="text-muted-foreground font-medium">Expenses</span>
+          </div>
         </div>
       </div>
-      <ResponsiveContainer width="100%" height="100%" minHeight={300}>
-        <BarChart
-          data={data}
-          margin={{
-            top: 5,
-            right: 0,
-            left: 0,
-            bottom: 5,
-          }}
-        >
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
-          <XAxis 
-            dataKey="name" 
-            axisLine={false} 
-            tickLine={false} 
-            tick={{ fill: textColor, fontSize: 12, fontFamily: 'JetBrains Mono' }} 
-            dy={10} 
-          />
-          <YAxis 
-            axisLine={false} 
-            tickLine={false} 
-            tick={{ fill: textColor, fontSize: 12, fontFamily: 'JetBrains Mono' }} 
-            tickFormatter={(value) => `₹${value / 1000}k`} 
-          />
-          <Tooltip 
-            cursor={{ fill: theme === 'dark' ? '#27272a' : '#f1f5f9', opacity: 0.4 }}
-            contentStyle={{ 
-              backgroundColor: tooltipBg, 
-              borderRadius: '8px', 
-              border: `1px solid ${tooltipBorder}`, 
-              boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-              color: theme === 'dark' ? '#fff' : '#000',
-              fontFamily: 'Roboto'
+      <div className="flex-1 w-full min-h-[220px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={data}
+            barGap={2}
+            margin={{
+              top: 5,
+              right: 8,
+              left: -18,
+              bottom: 0,
             }}
-          />
-          <Bar dataKey="revenue" name="Revenue" fill={barColorPrimary} radius={[4, 4, 0, 0]} barSize={24} />
-          <Bar dataKey="expenses" name="Expenses" fill={barColorSecondary} radius={[4, 4, 0, 0]} barSize={24} />
-        </BarChart>
-      </ResponsiveContainer>
+          >
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
+            <XAxis 
+              dataKey="name" 
+              axisLine={false} 
+              tickLine={false} 
+              tick={{ fill: textColor, fontSize: 11, fontFamily: 'sans-serif' }} 
+              dy={6} 
+            />
+            <YAxis 
+              axisLine={false} 
+              tickLine={false} 
+              tick={{ fill: textColor, fontSize: 10, fontFamily: 'monospace' }} 
+              tickFormatter={(value) => value === 0 ? '0' : `₹${Math.round(value / 1000)}k`} 
+            />
+            <Tooltip 
+              cursor={{ fill: theme === 'dark' ? '#27272a' : '#f1f5f9', opacity: 0.4 }}
+              contentStyle={{ 
+                backgroundColor: tooltipBg, 
+                borderRadius: '8px', 
+                border: `1px solid ${tooltipBorder}`, 
+                boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                color: theme === 'dark' ? '#fff' : '#000',
+                fontSize: '12px',
+              }}
+              formatter={(value: any) => [`₹${Number(value || 0).toLocaleString()}`, '']}
+            />
+            <Bar dataKey="revenue" name="Revenue" fill={barColorPrimary} radius={[4, 4, 0, 0]} maxBarSize={18} />
+            <Bar dataKey="expenses" name="Expenses" fill={barColorSecondary} radius={[4, 4, 0, 0]} maxBarSize={18} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
     </Card>
   );
 };

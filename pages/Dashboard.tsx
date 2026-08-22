@@ -1,9 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { Users, IndianRupee, PieChart, AlertCircle, TrendingUp, ArrowRight, Loader2, Download, Calendar } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  Users, IndianRupee, PieChart, AlertCircle, TrendingUp, ArrowRight, 
+  Loader2, Download, Calendar, Phone, MessageSquare, BedDouble, CheckCircle2, 
+  ExternalLink, Search, Sparkles, X, ChevronRight, MessageCircle, QrCode
+} from 'lucide-react';
+import { useNavigate, Link } from 'react-router-dom';
 import StatCard from '../components/StatCard';
 import RevenueChart from '../components/RevenueChart';
-import { Link } from 'react-router-dom';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
 import { Tenant, Room, Payment, Expense } from '../types';
@@ -13,6 +16,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -22,7 +33,11 @@ const Dashboard: React.FC = () => {
   const { data: payments, loading: l3 } = useSupabase<Payment>('payments');
   const { data: expenses, loading: l4 } = useSupabase<Expense>('expenses');
   
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7)); // YYYY-MM
+
+  // Drilldown Modal States
+  const [activeModal, setActiveModal] = useState<'tenants' | 'collection' | 'occupancy' | 'dues' | null>(null);
+  const [tenantSearchQuery, setTenantSearchQuery] = useState('');
 
   useEffect(() => {
     if (role === 'tenant') {
@@ -32,26 +47,109 @@ const Dashboard: React.FC = () => {
 
   const isLoading = l1 || l2 || l3 || l4;
 
+  const formattedMonthName = useMemo(() => {
+    try {
+      return new Date(selectedMonth + '-01').toLocaleString('default', { month: 'long', year: 'numeric' });
+    } catch {
+      return selectedMonth;
+    }
+  }, [selectedMonth]);
+
   // Real-time Dashboard Stats
   const totalTenants = tenants.length;
+  const activeTenantsList = useMemo(() => tenants.filter(t => t.status === 'Active'), [tenants]);
   const totalRooms = rooms.length;
-  const occupiedRooms = rooms.filter(r => r.status === 'Occupied').length;
+  const occupiedRooms = useMemo(() => rooms.filter(r => r.status === 'Occupied' || tenants.some(t => String(t.roomNumber) === String(r.number || (r as any).roomNumber) && t.status !== 'Left')).length, [rooms, tenants]);
   const occupancyRate = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
   
-  // Financials for the selected month
-  const monthlyRevenue = payments
-    .filter(p => p.date && p.date.startsWith(selectedMonth))
-    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  // Total bed calculations
+  const bedStats = useMemo(() => {
+    let totalBeds = 0;
+    let occupiedBeds = 0;
+    rooms.forEach(r => {
+      const cap = Number(r.capacity) || (r.type?.toLowerCase().includes('double') ? 2 : r.type?.toLowerCase().includes('triple') ? 3 : 1);
+      totalBeds += cap;
+      const roomNum = r.number || (r as any).roomNumber;
+      const roomTenants = tenants.filter(t => String(t.roomNumber) === String(roomNum) && t.status !== 'Left');
+      occupiedBeds += roomTenants.length;
+    });
+    return {
+      totalBeds,
+      occupiedBeds,
+      vacantBeds: Math.max(0, totalBeds - occupiedBeds),
+    };
+  }, [rooms, tenants]);
 
-  // Calculate dues from actual payments recorded for the selected month
-  const totalDues = tenants
-    .filter(t => t.status !== 'Left')
-    .reduce((sum, t) => {
+  // Payments for the selected month in chronological order (latest first)
+  const currentMonthPayments = useMemo(() => {
+    return payments
+      .filter(p => p.date && p.date.startsWith(selectedMonth))
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [payments, selectedMonth]);
+
+  // Financials for the selected month
+  const monthlyRevenue = useMemo(() => {
+    return currentMonthPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  }, [currentMonthPayments]);
+
+  // Calculate unpaid tenants & dues for the selected month
+  const unpaidTenantsList = useMemo(() => {
+    const active = tenants.filter(t => t.status !== 'Left');
+    return active.map(t => {
       const paidThisMonth = payments
         .filter(p => p.tenantId === t.id && p.date?.startsWith(selectedMonth) && p.type === 'Rent')
-        .reduce((s, p) => s + (Number(p.amount) || 0), 0);
-      return sum + Math.max(0, (Number(t.rentAmount) || 0) - paidThisMonth);
-    }, 0);
+        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const rent = Number(t.rentAmount) || 0;
+      const due = Math.max(0, rent - paidThisMonth);
+      return {
+        ...t,
+        paidThisMonth,
+        dueAmount: due,
+      };
+    }).filter(t => t.dueAmount > 0);
+  }, [tenants, payments, selectedMonth]);
+
+  const totalDues = useMemo(() => {
+    return unpaidTenantsList.reduce((sum, t) => sum + t.dueAmount, 0);
+  }, [unpaidTenantsList]);
+
+  // Filtered tenants for drilldown modal
+  const filteredTenants = useMemo(() => {
+    if (!tenantSearchQuery.trim()) return tenants;
+    const q = tenantSearchQuery.toLowerCase();
+    return tenants.filter(t => 
+      t.name?.toLowerCase().includes(q) || 
+      String(t.roomNumber || '').toLowerCase().includes(q) ||
+      t.phone?.toLowerCase().includes(q) ||
+      t.status?.toLowerCase().includes(q)
+    );
+  }, [tenants, tenantSearchQuery]);
+
+  // Recent 5 tenants
+  const recentTenants = useMemo(() => tenants.slice(0, 5), [tenants]);
+
+  // Send WhatsApp Reminder function
+  const handleSendWhatsAppReminder = (tenant: typeof unpaidTenantsList[0]) => {
+    const rawPhone = (tenant.phone || '').replace(/[^0-9]/g, '');
+    const cleanPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+    
+    const message = `Hello ${tenant.name || 'Tenant'},
+
+This is a gentle reminder from *Ashirwad PG Management* regarding your rent for *${formattedMonthName}*.
+
+*Room Number:* ${tenant.roomNumber || 'N/A'}
+*Pending Due:* ₹${tenant.dueAmount.toLocaleString()}
+
+Kindly complete your payment via UPI to:
+*UPI ID:* \`ashirwadpg@upi\`
+*Payment Link / QR:* https://ashirwadpg.com/#/my-payments
+
+If you have already paid, please share the transaction screenshot. Thank you!`;
+
+    const encoded = encodeURIComponent(message);
+    const url = `https://wa.me/${cleanPhone}?text=${encoded}`;
+    window.open(url, '_blank');
+  };
 
   const generatePDF = () => {
     if (isLoading) {
@@ -60,209 +158,47 @@ const Dashboard: React.FC = () => {
     }
 
     try {
-      console.log('📄 Generating PDF report for:', selectedMonth);
-
       const doc = new jsPDF();
-      const monthName = new Date(selectedMonth + '-01').toLocaleString('default', { 
-        month: 'long', 
-        year: 'numeric' 
-      });
+      const monthName = formattedMonthName;
       
-      // --- DATA PREPARATION ---
-      // 1. Filter Expenses for month
       const monthExpenses = expenses.filter(e => e.date && e.date.startsWith(selectedMonth));
       const totalExp = monthExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-
-      // 2. Filter Rent payments only (excludes deposits, maintenance fees, etc.)
       const monthPayments = payments.filter(p => p.date && p.date.startsWith(selectedMonth));
-      const totalColl = monthPayments
-        .filter(p => p.type === 'Rent')
-        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-
-      // 3. Expected Rent Calculation (Based on active tenants)
+      const totalColl = monthPayments.filter(p => p.type === 'Rent').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
       const activeTenants = tenants.filter(t => t.status !== 'Left');
       const expectedRent = activeTenants.reduce((sum, t) => sum + (Number(t.rentAmount) || 0), 0);
-      
       const netProfit = totalColl - totalExp;
 
-      // --- PDF GENERATION ---
-
-      // Header
-      doc.setFontSize(22);
-      doc.setTextColor(40);
-      doc.text('PG Monthly Financial Report', 14, 20);
-      
+      doc.setFontSize(20);
+      doc.text('Ashirwad PG - Monthly Report', 14, 20);
       doc.setFontSize(10);
-      doc.setTextColor(100);
-      doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 14, 28);
-      doc.text(`Report Period: ${monthName}`, 14, 33);
-
-      // Summary Box
+      doc.text(`Generated: ${new Date().toLocaleDateString()} | Period: ${monthName}`, 14, 28);
+      
       doc.setDrawColor(200);
       doc.setFillColor(245, 247, 250);
-      doc.roundedRect(14, 40, 182, 35, 3, 3, 'FD');
-      
-      doc.setFontSize(12);
-      doc.setTextColor(0);
-      doc.setFont('helvetica', 'bold');
-      doc.text('Financial Summary', 20, 50);
+      doc.roundedRect(14, 34, 182, 30, 2, 2, 'FD');
       
       doc.setFontSize(10);
-      doc.setFont('helvetica', 'normal');
-      
-      // Row 1
-      doc.text('Expected Rent:', 20, 60);
-      doc.text(`Rs. ${expectedRent.toLocaleString()}`, 70, 60);
-      
-      doc.text('Total Collected:', 110, 60);
-      doc.setTextColor(0, 128, 0);
-      doc.text(`Rs. ${totalColl.toLocaleString()}`, 150, 60);
-      doc.setTextColor(0);
+      doc.text(`Expected Rent: Rs. ${expectedRent.toLocaleString()}`, 20, 44);
+      doc.text(`Total Collected: Rs. ${totalColl.toLocaleString()}`, 110, 44);
+      doc.text(`Total Expenses: Rs. ${totalExp.toLocaleString()}`, 20, 54);
+      doc.text(`Net Profit: Rs. ${netProfit.toLocaleString()}`, 110, 54);
 
-      // Row 2
-      doc.text('Total Expenses:', 20, 68);
-      doc.setTextColor(180, 0, 0);
-      doc.text(`Rs. ${totalExp.toLocaleString()}`, 70, 68);
-      doc.setTextColor(0);
-
-      doc.text('Net Profit:', 110, 68);
-      doc.setFont('helvetica', 'bold');
-      if (netProfit >= 0) {
-        doc.setTextColor(0, 128, 0);
-      } else {
-        doc.setTextColor(180, 0, 0);
-      }
-      doc.text(`Rs. ${netProfit.toLocaleString()}`, 150, 68);
-      doc.setTextColor(0);
-      doc.setFont('helvetica', 'normal');
-
-      // TABLE 1: Tenant Rent Register
-      let currentY = 82;
-      doc.setFontSize(14);
-      doc.setFont('helvetica', 'bold');
-      doc.text('Tenant Rent Register', 14, currentY);
-      
-      const tenantRows = activeTenants.map(t => {
-        // Only count Rent payments for this tenant this month
-        const paidThisMonth = monthPayments
-          .filter(p => p.tenantId === t.id && p.type === 'Rent')
-          .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-
-        const rentDue = Number(t.rentAmount) || 0;
-        const balance = rentDue - paidThisMonth;
-        // Negative balance = overpaid (credit); zero = fully paid; positive = outstanding
-        const status =
-          balance < 0 ? 'Overpaid' :
-          balance === 0 ? 'Paid' :
-          paidThisMonth > 0 ? 'Partial' : 'Pending';
-        const balanceDisplay =
-          balance < 0
-            ? `Rs. ${Math.abs(balance).toLocaleString()} (Cr)`
-            : `Rs. ${balance.toLocaleString()}`;
-
-        return [
-          String(t.roomNumber || '-'),
-          String(t.name || 'Unknown'),
-          `Rs. ${rentDue.toLocaleString()}`,
-          `Rs. ${paidThisMonth.toLocaleString()}`,
-          balanceDisplay,
-          status,
-        ];
-      });
-
-      // Tenant table
       (doc as any).autoTable({
-        startY: currentY + 5,
-        head: [['Room', 'Name', 'Expected', 'Paid', 'Balance', 'Status']],
-        body: tenantRows,
-        theme: 'grid',
-        headStyles: { 
-          fillColor: [66, 66, 66], 
-          fontSize: 9,
-          fontStyle: 'bold'
-        },
-        bodyStyles: { fontSize: 9 },
-        foot: [[
-          '',
-          'Total',
-          `Rs. ${expectedRent.toLocaleString()}`,
-          `Rs. ${totalColl.toLocaleString()}`,
-          (() => {
-            const outstanding = expectedRent - totalColl;
-            return outstanding < 0
-              ? `Rs. ${Math.abs(outstanding).toLocaleString()} (Cr)`
-              : `Rs. ${outstanding.toLocaleString()}`;
-          })(),
-          '',
-        ]],
-        footStyles: { 
-          fillColor: [240, 240, 240], 
-          textColor: [0, 0, 0], 
-          fontStyle: 'bold',
-          fontSize: 9
-        }
+        startY: 70,
+        head: [['Tenant', 'Room', 'Rent', 'Paid', 'Due', 'Status']],
+        body: activeTenants.map(t => {
+          const paid = monthPayments.filter(p => p.tenantId === t.id && p.type === 'Rent').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+          const rent = Number(t.rentAmount) || 0;
+          const due = Math.max(0, rent - paid);
+          return [t.name || 'Unknown', t.roomNumber || '-', `Rs. ${rent}`, `Rs. ${paid}`, `Rs. ${due}`, due === 0 ? 'Paid' : 'Pending'];
+        }),
       });
 
-      // TABLE 2: Expenses
-      currentY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 15 : currentY + 100;
-      doc.setFontSize(14);
-      doc.setFont('helvetica', 'bold');
-      doc.text('Expense Breakdown', 14, currentY);
-
-      if (monthExpenses.length > 0) {
-        const expenseRows = monthExpenses.map(e => [
-          String(e.date || '-'),
-          String(e.title || 'Untitled'),
-          String(e.category || 'Other'),
-          `Rs. ${(Number(e.amount) || 0).toLocaleString()}`
-        ]);
-
-        (doc as any).autoTable({
-          startY: currentY + 5,
-          head: [['Date', 'Item', 'Category', 'Amount']],
-          body: expenseRows,
-          theme: 'striped',
-          headStyles: { 
-            fillColor: [192, 57, 43], 
-            fontSize: 9,
-            fontStyle: 'bold'
-          },
-          bodyStyles: { fontSize: 9 },
-          foot: [['', '', 'Total Expenses', `Rs. ${totalExp.toLocaleString()}`]],
-          footStyles: { 
-            fillColor: [240, 240, 240], 
-            textColor: [180, 0, 0], 
-            fontStyle: 'bold',
-            fontSize: 9
-          }
-        });
-      } else {
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'italic');
-        doc.setTextColor(100);
-        doc.text('No expenses recorded for this month.', 14, currentY + 10);
-        doc.setFont('helvetica', 'normal');
-      }
-
-      // Footer
-      const finalY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 10 : currentY + 20;
-      doc.setFontSize(8);
-      doc.setTextColor(150);
-      doc.text(
-        `Report generated by AshirwadPG Dashboard on ${new Date().toLocaleString()}`,
-        14,
-        finalY
-      );
-
-      const filename = `PG_Report_${selectedMonth}.pdf`;
-      doc.save(filename);
-      
-      console.log('✅ PDF generated:', filename);
-      alert(`📄 Report downloaded successfully!\n\nFilename: ${filename}`);
-
-    } catch (e: any) {
-      console.error("❌ PDF Generation Error:", e);
-      alert(`Failed to generate PDF.\n\nError: ${e.message}\n\nPlease ensure all data is valid and try again.`);
+      doc.save(`Ashirwad-PG-${selectedMonth}.pdf`);
+    } catch (e) {
+      console.error('Failed to generate PDF:', e);
+      alert('Could not generate PDF report. Check console for details.');
     }
   };
 
@@ -277,148 +213,128 @@ const Dashboard: React.FC = () => {
     );
   }
 
-  const recentTenants = [...tenants]
-    .sort((a, b) => {
-      const idA = Number(a.id) || 0;
-      const idB = Number(b.id) || 0;
-      return idB - idA;
-    })
-    .slice(0, 5);
-
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* Header */}
+    <div className="space-y-6 animate-in fade-in duration-300 pb-28 md:pb-12">
+      {/* Header with Title & Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Dashboard</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Overview for {new Date(selectedMonth + '-01').toLocaleString('default', { 
-              month: 'long', 
-              year: 'numeric' 
-            })}
+            Overview for <span className="font-semibold text-foreground">{formattedMonthName}</span>
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className="relative flex-1 sm:flex-none">
+            <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
             <Input
               type="month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
               max={new Date().toISOString().slice(0, 7)}
-              className="pl-9 cursor-pointer"
+              className="pl-9 h-9 sm:h-10 text-xs sm:text-sm cursor-pointer w-full sm:w-[170px]"
             />
           </div>
           <Button
+            size="sm"
             onClick={generatePDF}
             disabled={isLoading}
+            className="h-9 sm:h-10 text-xs sm:text-sm font-medium shrink-0"
           >
-            <Download className="w-4 h-4" />
-            Generate Report
+            <Download className="size-3.5 sm:size-4" />
+            <span className="hidden xs:inline">Generate</span> Report
           </Button>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Stats Cards — 2 Columns on Mobile, 4 Columns on Desktop */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard 
           title="Total Tenants" 
           value={totalTenants} 
-          trend={`${tenants.filter(t => t.status === 'Active').length} Active`} 
+          trend={`${activeTenantsList.length} Active`} 
           trendUp={true} 
           icon={Users} 
+          onClick={() => setActiveModal('tenants')}
         />
         <StatCard 
           title="Monthly Collection" 
           value={`₹${monthlyRevenue.toLocaleString()}`} 
-          trend={`${selectedMonth} Revenue`} 
+          trend={`${currentMonthPayments.length} Payments`} 
           trendUp={true} 
           icon={IndianRupee} 
+          onClick={() => setActiveModal('collection')}
         />
         <StatCard 
           title="Occupancy" 
           value={`${occupancyRate}%`} 
-          trend={`${occupiedRooms}/${totalRooms} Rooms`} 
+          trend={`${occupiedRooms}/${totalRooms} Rooms (${bedStats.vacantBeds} Vacant Beds)`} 
           trendUp={occupancyRate > 80} 
           icon={PieChart} 
+          onClick={() => setActiveModal('occupancy')}
         />
         <StatCard 
-          title="Total Pending Dues" 
+          title="Pending Dues" 
           value={`₹${totalDues.toLocaleString()}`} 
-          trend={totalDues > 0 ? "Action Needed" : "All Clear"} 
+          trend={totalDues > 0 ? `${unpaidTenantsList.length} Unpaid` : 'All Clear'} 
           trendUp={totalDues === 0} 
           icon={AlertCircle} 
+          onClick={() => setActiveModal('dues')}
+          badge={unpaidTenantsList.length > 0 ? `${unpaidTenantsList.length} Due` : undefined}
         />
       </div>
 
       {/* Chart and Recent Tenants */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Revenue Chart */}
         <div className="lg:col-span-2">
           <RevenueChart />
         </div>
         
-        {/* Recent Tenants */}
-        <Card className="flex flex-col h-[400px] overflow-hidden py-0">
-          <div className="p-6 border-b border-border flex items-center justify-between">
-            <h3 className="font-semibold">Recent Tenants</h3>
+        {/* Recent Tenants Section */}
+        <Card className="flex flex-col h-[340px] sm:h-[400px] overflow-hidden py-0">
+          <div className="p-4 sm:p-5 border-b border-border flex items-center justify-between">
+            <h3 className="font-semibold text-sm sm:text-base">Recent Tenants</h3>
             <Link
               to="/tenants"
               className="text-foreground text-xs font-medium underline-offset-4 hover:underline flex items-center gap-1"
             >
               View All
-              <ArrowRight className="w-3 h-3" />
+              <ArrowRight className="size-3" />
             </Link>
           </div>
            
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2.5">
             {recentTenants.length > 0 ? (
               <>
                 {recentTenants.map((tenant) => (
                   <div 
                     key={tenant.id} 
-                    className="flex items-center justify-between p-3 rounded-lg hover:bg-accent transition-colors border border-transparent hover:border-border group cursor-pointer"
+                    className="flex items-center justify-between p-2.5 sm:p-3 rounded-lg hover:bg-accent transition-colors border border-transparent hover:border-border group cursor-pointer"
                     onClick={() => navigate('/tenants')}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-foreground text-xs font-bold ring-2 ring-background group-hover:ring-border transition-all">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                      <div className="size-8 rounded-full bg-secondary flex items-center justify-center text-foreground text-xs font-bold ring-2 ring-background group-hover:ring-border shrink-0">
                         {(tenant.name || 'U').charAt(0).toUpperCase()}
                       </div>
-                      <div>
-                        <p className="text-sm font-medium text-foreground">{tenant.name || 'Unknown'}</p>
+                      <div className="min-w-0 flex-1 truncate">
+                        <p className="text-xs sm:text-sm font-medium text-foreground truncate">{tenant.name || 'Unknown'}</p>
                         <p className="text-[10px] text-muted-foreground uppercase font-mono tracking-wide">
-                          Room {tenant.roomNumber || 'N/A'}
+                          Room {tenant.roomNumber || 'N/A'} • ₹{Number(tenant.rentAmount || 0).toLocaleString()}
                         </p>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <Badge variant={tenant.rentStatus === 'Paid' ? 'default' : 'outline'}>
+                    <div className="text-right shrink-0">
+                      <Badge variant={tenant.rentStatus === 'Paid' ? 'default' : 'outline'} className="text-[10px] sm:text-xs">
                         {tenant.rentStatus || 'Pending'}
                       </Badge>
                     </div>
                   </div>
                 ))}
-                <div className="flex items-center justify-between p-3 rounded-lg bg-secondary border border-border group">
-                  <div className="flex items-center gap-3">
-                    <div className="size-8 rounded-full bg-background border border-border flex items-center justify-center">
-                      <TrendingUp className="size-4"/>
-                    </div>
-                    <div>
-                      <p className="text-xs font-medium text-foreground">Quick Tip</p>
-                      <p className="text-[10px] text-muted-foreground">Download monthly report to track finances</p>
-                    </div>
-                  </div>
-                  <ArrowRight className="size-4 opacity-50 group-hover:opacity-100"/>
-                </div>
               </>
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-center p-6">
-                <Users className="w-12 h-12 text-muted-foreground/50 mb-3" />
+                <Users className="size-10 text-muted-foreground/40 mb-2" />
                 <p className="text-sm font-medium text-muted-foreground">No tenants yet</p>
-                <Link 
-                  to="/tenants" 
-                  className="text-xs text-primary hover:underline mt-2"
-                >
+                <Link to="/tenants" className="text-xs text-primary hover:underline mt-1">
                   Add your first tenant
                 </Link>
               </div>
@@ -426,6 +342,345 @@ const Dashboard: React.FC = () => {
           </div>
         </Card>
       </div>
+
+      {/* ========================================================================= */}
+      {/* DRILLDOWN MODAL 1: TOTAL TENANTS */}
+      {/* ========================================================================= */}
+      <Dialog open={activeModal === 'tenants'} onOpenChange={(open) => !open && setActiveModal(null)}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
+          <DialogHeader>
+            <div className="flex items-center justify-between pr-6">
+              <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2">
+                <Users className="size-5 text-primary" />
+                All Tenants ({tenants.length})
+              </DialogTitle>
+              <Button size="sm" variant="outline" className="text-xs" onClick={() => { setActiveModal(null); navigate('/tenants'); }}>
+                Manage in Tenants <ExternalLink className="size-3 ml-1" />
+              </Button>
+            </div>
+            <DialogDescription>
+              Breakdown of all active, notice period, and registered tenants.
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Quick stats & search */}
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              <Input
+                placeholder="Search by name, room, phone, or status..."
+                value={tenantSearchQuery}
+                onChange={(e) => setTenantSearchQuery(e.target.value)}
+                className="pl-9 h-9 text-xs sm:text-sm"
+              />
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0 text-xs">
+              <Badge variant="secondary">{activeTenantsList.length} Active</Badge>
+              <Badge variant="outline">{tenants.filter(t => t.status === 'Notice Period').length} Notice</Badge>
+              <Badge variant="outline">{tenants.filter(t => t.status === 'Left').length} Left</Badge>
+            </div>
+          </div>
+
+          <Separator className="my-2" />
+
+          {/* Tenant List */}
+          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+            {filteredTenants.length === 0 ? (
+              <p className="text-center py-8 text-sm text-muted-foreground">No matching tenants found.</p>
+            ) : (
+              filteredTenants.map(t => (
+                <div key={t.id} className="p-3 rounded-lg border border-border bg-card hover:bg-accent/40 transition-colors flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="size-9 rounded-full bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
+                      {(t.name || 'U').charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
+                      <p className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
+                        <span>Room <strong className="text-foreground">{t.roomNumber || 'N/A'}</strong></span>
+                        <span>•</span>
+                        <span>Rent: <strong className="text-foreground">₹{Number(t.rentAmount || 0).toLocaleString()}</strong></span>
+                        {t.phone && (
+                          <>
+                            <span>•</span>
+                            <span className="font-mono text-[11px]">{t.phone}</span>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Badge variant={t.status === 'Active' ? 'default' : t.status === 'Notice Period' ? 'secondary' : 'outline'}>
+                      {t.status || 'Active'}
+                    </Badge>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ========================================================================= */}
+      {/* DRILLDOWN MODAL 2: MONTHLY COLLECTION */}
+      {/* ========================================================================= */}
+      <Dialog open={activeModal === 'collection'} onOpenChange={(open) => !open && setActiveModal(null)}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
+          <DialogHeader>
+            <div className="flex items-center justify-between pr-6">
+              <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2">
+                <IndianRupee className="size-5 text-emerald-500" />
+                Collection for {formattedMonthName}
+              </DialogTitle>
+              <Button size="sm" variant="outline" className="text-xs" onClick={() => { setActiveModal(null); navigate('/payments'); }}>
+                Payments Page <ExternalLink className="size-3 ml-1" />
+              </Button>
+            </div>
+            <DialogDescription>
+              Chronological register of payments received during {formattedMonthName}.
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Collection Header Banner */}
+          <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground">Total Collected This Month</p>
+              <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                ₹{monthlyRevenue.toLocaleString()}
+              </p>
+            </div>
+            <Badge variant="secondary" className="font-mono text-xs">
+              {currentMonthPayments.length} transactions
+            </Badge>
+          </div>
+
+          <Separator className="my-1" />
+
+          {/* Payment Transactions List */}
+          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+            {currentMonthPayments.length === 0 ? (
+              <div className="text-center py-10 text-muted-foreground">
+                <IndianRupee className="size-8 mx-auto mb-2 opacity-40" />
+                <p className="text-sm">No payments recorded yet for {formattedMonthName}.</p>
+              </div>
+            ) : (
+              currentMonthPayments.map(p => {
+                const tenant = tenants.find(t => t.id === p.tenantId);
+                return (
+                  <div key={p.id} className="p-3 rounded-lg border border-border bg-card flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="size-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">
+                        <IndianRupee className="size-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm text-foreground truncate">
+                          {tenant?.name || 'Tenant ID ' + p.tenantId}
+                        </p>
+                        <p className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
+                          <span>Room {tenant?.roomNumber || 'N/A'}</span>
+                          <span>•</span>
+                          <span>{p.date ? new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date'}</span>
+                          <span>•</span>
+                          <span className="font-medium text-foreground">{p.method || 'UPI'}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-mono font-bold text-base text-emerald-600 dark:text-emerald-400">
+                        +₹{Number(p.amount || 0).toLocaleString()}
+                      </p>
+                      <Badge variant="outline" className="text-[10px] mt-0.5">
+                        {p.type || 'Rent'}
+                      </Badge>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ========================================================================= */}
+      {/* DRILLDOWN MODAL 3: OCCUPANCY & VACANT BEDS */}
+      {/* ========================================================================= */}
+      <Dialog open={activeModal === 'occupancy'} onOpenChange={(open) => !open && setActiveModal(null)}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
+          <DialogHeader>
+            <div className="flex items-center justify-between pr-6">
+              <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2">
+                <PieChart className="size-5 text-primary" />
+                Room & Bed Occupancy
+              </DialogTitle>
+              <Button size="sm" variant="outline" className="text-xs" onClick={() => { setActiveModal(null); navigate('/rooms'); }}>
+                Manage Rooms <ExternalLink className="size-3 ml-1" />
+              </Button>
+            </div>
+            <DialogDescription>
+              Detailed view of occupied rooms and unoccupied/vacant beds across the property.
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Occupancy Summary Box */}
+          <div className="grid grid-cols-3 gap-2 p-3 bg-secondary/40 rounded-lg text-center">
+            <div>
+              <p className="text-[11px] text-muted-foreground">Occupancy Rate</p>
+              <p className="text-lg sm:text-xl font-bold font-mono">{occupancyRate}%</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-muted-foreground">Occupied Beds</p>
+              <p className="text-lg sm:text-xl font-bold font-mono text-primary">{bedStats.occupiedBeds} / {bedStats.totalBeds}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-muted-foreground">Vacant Beds</p>
+              <p className="text-lg sm:text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">{bedStats.vacantBeds} Available</p>
+            </div>
+          </div>
+
+          <Separator className="my-1" />
+
+          {/* Room List with Bed Status */}
+          <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+            {rooms.length === 0 ? (
+              <p className="text-center py-8 text-sm text-muted-foreground">No rooms configured.</p>
+            ) : (
+              rooms.map(room => {
+                const roomNum = room.number || (room as any).roomNumber;
+                const roomTenants = tenants.filter(t => String(t.roomNumber) === String(roomNum) && t.status !== 'Left');
+                const cap = Number(room.capacity) || (room.type?.toLowerCase().includes('double') ? 2 : room.type?.toLowerCase().includes('triple') ? 3 : 1);
+                const vacantCount = Math.max(0, cap - roomTenants.length);
+                const isFullyOccupied = vacantCount === 0;
+
+                return (
+                  <div key={room.id} className="p-3.5 rounded-lg border border-border bg-card space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <div className="size-8 rounded-lg bg-secondary flex items-center justify-center font-bold text-xs">
+                          <BedDouble className="size-4" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-sm text-foreground">Room {roomNum}</p>
+                          <p className="text-[11px] text-muted-foreground capitalize">{room.type || 'Standard Room'} • Capacity: {cap} beds</p>
+                        </div>
+                      </div>
+                      <Badge variant={isFullyOccupied ? 'default' : vacantCount === cap ? 'outline' : 'secondary'}>
+                        {isFullyOccupied ? 'Fully Occupied' : vacantCount === cap ? 'All Beds Vacant' : `${vacantCount} Bed${vacantCount > 1 ? 's' : ''} Vacant`}
+                      </Badge>
+                    </div>
+
+                    {/* Occupants & Available Beds */}
+                    <div className="pl-10 space-y-1 text-xs">
+                      {roomTenants.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                          <span className="font-medium text-foreground">Tenants:</span>
+                          {roomTenants.map((t) => (
+                            <span key={t.id} className="bg-secondary px-2 py-0.5 rounded text-[11px] font-medium text-foreground">
+                              {t.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {vacantCount > 0 && (
+                        <p className="text-emerald-600 dark:text-emerald-400 font-medium text-[11px] flex items-center gap-1">
+                          <CheckCircle2 className="size-3" />
+                          {vacantCount} unoccupied bed{vacantCount > 1 ? 's' : ''} available for immediate booking.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ========================================================================= */}
+      {/* DRILLDOWN MODAL 4: PENDING DUES & WHATSAPP REMINDERS */}
+      {/* ========================================================================= */}
+      <Dialog open={activeModal === 'dues'} onOpenChange={(open) => !open && setActiveModal(null)}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
+          <DialogHeader>
+            <div className="flex items-center justify-between pr-6">
+              <DialogTitle className="text-lg sm:text-xl font-bold flex items-center gap-2">
+                <AlertCircle className="size-5 text-amber-500" />
+                Pending Dues for {formattedMonthName}
+              </DialogTitle>
+              <Badge variant="destructive" className="font-mono text-xs">
+                ₹{totalDues.toLocaleString()} Pending
+              </Badge>
+            </div>
+            <DialogDescription>
+              Tenants who haven't paid their full rent for {formattedMonthName}. Click Remind to send a WhatsApp payment request.
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* QR Code / Payment Info Notice Banner */}
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs flex items-center gap-3">
+            <QrCode className="size-5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <p className="text-amber-800 dark:text-amber-300">
+              WhatsApp reminders automatically include your UPI ID (<strong>ashirwadpg@upi</strong>) and online payment link.
+            </p>
+          </div>
+
+          <Separator className="my-1" />
+
+          {/* Unpaid Tenant List with Action Buttons */}
+          <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+            {unpaidTenantsList.length === 0 ? (
+              <div className="text-center py-10 text-muted-foreground">
+                <CheckCircle2 className="size-8 mx-auto mb-2 text-emerald-500" />
+                <p className="text-sm font-semibold text-foreground">All Rents Paid!</p>
+                <p className="text-xs text-muted-foreground mt-0.5">There are no pending dues recorded for {formattedMonthName}.</p>
+              </div>
+            ) : (
+              unpaidTenantsList.map(t => (
+                <div key={t.id} className="p-3.5 rounded-lg border border-border bg-card hover:border-amber-500/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="size-9 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
+                      {(t.name || 'U').charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
+                      <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                        <span>Room <strong className="text-foreground">{t.roomNumber || 'N/A'}</strong></span>
+                        <span>•</span>
+                        <span>Rent: ₹{Number(t.rentAmount || 0).toLocaleString()}</span>
+                        <span>•</span>
+                        <span>Paid: <strong className="text-emerald-600">₹{t.paidThisMonth.toLocaleString()}</strong></span>
+                      </p>
+                      {t.phone && (
+                        <p className="text-[11px] text-muted-foreground font-mono mt-0.5 flex items-center gap-1">
+                          <Phone className="size-3" /> {t.phone}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Due Amount & WhatsApp Button */}
+                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border">
+                    <div className="text-left sm:text-right">
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Due</p>
+                      <p className="font-mono font-bold text-base text-destructive">
+                        ₹{t.dueAmount.toLocaleString()}
+                      </p>
+                    </div>
+
+                    <Button
+                      size="sm"
+                      onClick={() => handleSendWhatsAppReminder(t)}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs h-9 px-3 gap-1.5 shadow-sm"
+                    >
+                      <MessageCircle className="size-4 fill-white text-emerald-600" />
+                      Remind
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

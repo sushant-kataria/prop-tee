@@ -223,11 +223,11 @@ const TenantDashboard: React.FC = () => {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard 
           title="Room Number" 
           value={`#${tenantData.roomNumber || 'N/A'}`} 
-          trend="Your Space" 
+          trend="Your Room" 
           trendUp={true} 
           icon={Home} 
         />
@@ -237,13 +237,15 @@ const TenantDashboard: React.FC = () => {
           trend={tenantData.rentStatus || 'Pending'} 
           trendUp={tenantData.rentStatus === 'Paid'} 
           icon={IndianRupee} 
+          onClick={() => navigate('/my-payments')}
         />
         <StatCard 
           title="Total Paid" 
           value={`₹${totalPaid.toLocaleString()}`} 
-          trend="All Time" 
+          trend="Receipts" 
           trendUp={true} 
           icon={CreditCard} 
+          onClick={() => navigate('/my-payments')}
         />
         <StatCard 
           title="Pending Issues" 
@@ -251,6 +253,7 @@ const TenantDashboard: React.FC = () => {
           trend={pendingComplaints === 0 ? "All Clear" : "Needs Attention"} 
           trendUp={pendingComplaints === 0} 
           icon={AlertCircle} 
+          onClick={() => navigate('/my-complaints')}
         />
       </div>
 

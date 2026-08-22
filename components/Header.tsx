@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Search, Bell, Sparkles, Menu, LogOut, Check } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Search, Bell, Sparkles, Menu, LogOut, Check, CreditCard, AlertCircle, FileText, MessageSquare, ChevronRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSupabase } from '../hooks/useSupabase';
 import ThemeToggle from './ThemeToggle';
@@ -7,52 +8,116 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
+import { Badge } from '@/components/ui/badge';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import { Tenant, Payment, Complaint } from '../types';
 
 interface HeaderProps {
   onOpenAi: () => void;
   onToggleMenu: () => void;
 }
 
-interface Payment {
+interface Application {
   id: number;
-  tenantId: number;
-  amount: number;
+  name: string;
+  room_type: string;
   status: string;
-  tenants: {
-    name: string;
-    room_number: string;
-  };
-}
-
-interface Complaint {
-  id: number;
-  tenantId: number;
-  title: string;
-  status: string;
-  tenants: {
-    name: string;
-  };
+  created_at?: string;
 }
 
 const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
+  const navigate = useNavigate();
   const { signOut, user, role } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
 
   const { data: allPayments } = useSupabase<Payment>('payments');
   const { data: allComplaints } = useSupabase<Complaint>('complaints');
+  const { data: allTenants } = useSupabase<Tenant>('tenants');
+  const { data: allApplications } = useSupabase<Application>('applications');
 
-  const pendingPayments = allPayments.filter(p =>
-    p.status === 'Pending' || p.status === 'Overdue'
-  );
-  const openComplaints = allComplaints.filter(c =>
-    c.status === 'Pending' || c.status === 'Open'
-  );
-  const notificationCount = pendingPayments.length + openComplaints.length;
+  const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
+
+  // Compute dynamic notifications
+  const notifications = useMemo(() => {
+    const list: Array<{
+      id: string;
+      title: string;
+      description: string;
+      time?: string;
+      type: 'payment' | 'due' | 'complaint' | 'application';
+      link: string;
+    }> = [];
+
+    // 1. Recent Completed Payments (Received rent alerts)
+    const recentPayments = [...allPayments]
+      .sort((a, b) => new Date(b.date || '').getTime() - new Date(a.date || '').getTime())
+      .slice(0, 4);
+
+    recentPayments.forEach(p => {
+      const tenant = allTenants.find(t => t.id === p.tenantId);
+      list.push({
+        id: `pay-${p.id}`,
+        title: 'Rent Payment Received',
+        description: `₹${Number(p.amount || 0).toLocaleString()} received from ${tenant?.name || 'Tenant'} (Room ${tenant?.roomNumber || 'N/A'})`,
+        time: p.date ? new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Recently',
+        type: 'payment',
+        link: '/payments',
+      });
+    });
+
+    // 2. Pending Applications
+    const pendingApps = allApplications.filter(a => a.status?.toLowerCase() === 'pending');
+    pendingApps.forEach(app => {
+      list.push({
+        id: `app-${app.id}`,
+        title: 'New Room Application',
+        description: `${app.name || 'Applicant'} applied for ${app.room_type || 'a room'}`,
+        type: 'application',
+        link: '/applications',
+      });
+    });
+
+    // 3. Open Complaints
+    const openComplaints = allComplaints.filter(c => c.status === 'Pending' || c.status === 'In Progress');
+    openComplaints.forEach(c => {
+      list.push({
+        id: `comp-${c.id}`,
+        title: 'Maintenance Issue',
+        description: `${c.title || 'Complaint'} lodged for room maintenance`,
+        type: 'complaint',
+        link: '/complaints',
+      });
+    });
+
+    // 4. Overdue Rent Alerts
+    const unpaidTenants = allTenants.filter(t => t.status === 'Active').filter(t => {
+      const paid = allPayments
+        .filter(p => p.tenantId === t.id && p.date?.startsWith(currentMonth) && p.type === 'Rent')
+        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      return (Number(t.rentAmount) || 0) > paid;
+    });
+
+    if (unpaidTenants.length > 0) {
+      list.push({
+        id: 'dues-summary',
+        title: 'Rent Payment Pending',
+        description: `${unpaidTenants.length} active tenant${unpaidTenants.length > 1 ? 's have' : ' has'} pending dues for this month.`,
+        type: 'due',
+        link: '/dashboard',
+      });
+    }
+
+    return list;
+  }, [allPayments, allComplaints, allTenants, allApplications, currentMonth]);
+
+  const handleNotificationClick = (link: string) => {
+    setShowNotifications(false);
+    navigate(link);
+  };
 
   return (
     <header className="h-16 bg-background/90 backdrop-blur-md border-b border-border flex items-center justify-between px-4 md:px-6 sticky top-0 z-20">
@@ -71,8 +136,13 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
             <Input
               type="text"
-              placeholder="Search tenants..."
-              className="pl-9 bg-secondary/50"
+              placeholder="Search tenants, rooms, payments..."
+              className="pl-9 bg-secondary/50 h-9 text-xs sm:text-sm"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  navigate('/tenants');
+                }
+              }}
             />
           </div>
         )}
@@ -80,7 +150,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
 
       <div className="flex items-center gap-2">
         {role === 'owner' && (
-          <Button size="sm" onClick={onOpenAi} className="hidden sm:inline-flex">
+          <Button size="sm" onClick={onOpenAi} className="hidden sm:inline-flex h-9 text-xs">
             <Sparkles className="size-3.5" />
             Ask AI
           </Button>
@@ -90,50 +160,65 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
 
         <Popover open={showNotifications} onOpenChange={setShowNotifications}>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="icon" className="relative rounded-full">
+            <Button variant="outline" size="icon" className="relative rounded-full h-9 w-9">
               <Bell className="size-4" />
-              {notificationCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-foreground" />
+              {notifications.length > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full flex items-center justify-center px-1 border-2 border-background">
+                  {notifications.length > 9 ? '9+' : notifications.length}
+                </span>
               )}
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-80 p-0">
-            <div className="p-3 border-b border-border">
-              <h4 className="font-semibold text-sm">Notifications</h4>
+          <PopoverContent align="end" className="w-80 sm:w-96 p-0 shadow-xl">
+            <div className="p-3.5 border-b border-border flex items-center justify-between bg-muted/30">
+              <div className="flex items-center gap-2">
+                <h4 className="font-semibold text-sm">Notifications</h4>
+                {notifications.length > 0 && (
+                  <Badge variant="secondary" className="text-[10px] h-5 px-1.5 font-mono">
+                    {notifications.length}
+                  </Badge>
+                )}
+              </div>
+              <span className="text-[11px] text-muted-foreground font-medium">Real-time alerts</span>
             </div>
-            <div className="max-h-[300px] overflow-y-auto">
-              {notificationCount === 0 ? (
+            
+            <div className="max-h-[340px] overflow-y-auto divide-y divide-border">
+              {notifications.length === 0 ? (
                 <div className="p-8 text-center text-muted-foreground text-sm">
-                  <Check className="size-8 mx-auto mb-2 opacity-50" />
-                  All caught up!
+                  <Check className="size-8 mx-auto mb-2 opacity-50 text-emerald-500" />
+                  <p className="font-medium text-foreground">All caught up!</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">No pending alerts or notifications.</p>
                 </div>
               ) : (
-                <div className="p-1">
-                  {pendingPayments.map(payment => (
-                    <div key={`payment-${payment.id}`} className="p-3 hover:bg-muted/50 rounded-lg flex gap-3 border-b border-border last:border-0">
-                      <div className="size-2 rounded-full bg-foreground mt-2 shrink-0" />
-                      <div>
-                        <p className="text-sm font-medium">
-                          {payment.status === 'Overdue' ? 'Rent Overdue' : 'Rent Pending'}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {payment.tenants?.name} (Room {payment.tenants?.room_number}) owes ₹{payment.amount}
-                        </p>
-                      </div>
+                notifications.map(n => (
+                  <div 
+                    key={n.id} 
+                    onClick={() => handleNotificationClick(n.link)}
+                    className="p-3.5 hover:bg-accent/50 transition-colors flex items-start gap-3 cursor-pointer group"
+                  >
+                    <div className={`p-2 rounded-lg shrink-0 mt-0.5 ${
+                      n.type === 'payment' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' :
+                      n.type === 'due' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400' :
+                      n.type === 'application' ? 'bg-primary/10 text-primary' :
+                      'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                    }`}>
+                      {n.type === 'payment' && <CreditCard className="size-4" />}
+                      {n.type === 'due' && <AlertCircle className="size-4" />}
+                      {n.type === 'application' && <FileText className="size-4" />}
+                      {n.type === 'complaint' && <MessageSquare className="size-4" />}
                     </div>
-                  ))}
-                  {openComplaints.map(complaint => (
-                    <div key={`complaint-${complaint.id}`} className="p-3 hover:bg-muted/50 rounded-lg flex gap-3 border-b border-border last:border-0">
-                      <div className="size-2 rounded-full bg-foreground mt-2 shrink-0" />
-                      <div>
-                        <p className="text-sm font-medium">New Complaint</p>
-                        <p className="text-xs text-muted-foreground">
-                          {complaint.title} by {complaint.tenants?.name}
-                        </p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="text-xs font-semibold text-foreground truncate">{n.title}</p>
+                        {n.time && <span className="text-[10px] text-muted-foreground shrink-0">{n.time}</span>}
                       </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2 leading-relaxed">
+                        {n.description}
+                      </p>
                     </div>
-                  ))}
-                </div>
+                    <ChevronRight className="size-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0 self-center" />
+                  </div>
+                ))
               )}
             </div>
           </PopoverContent>
@@ -143,7 +228,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
 
         <div className="flex items-center gap-3 pl-1">
           <Avatar className="size-8 border border-border">
-            <AvatarFallback className="text-xs bg-secondary">
+            <AvatarFallback className="text-xs bg-secondary font-bold">
               {user?.email?.charAt(0).toUpperCase() || 'U'}
             </AvatarFallback>
           </Avatar>
