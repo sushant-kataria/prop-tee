@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Users, IndianRupee, PieChart, AlertCircle, TrendingUp, ArrowRight, 
   Loader2, Download, Calendar, Phone, MessageSquare, BedDouble, CheckCircle2, 
-  ExternalLink, Search, Sparkles, X, ChevronRight, MessageCircle, QrCode
+  ExternalLink, Search, Sparkles, X, ChevronRight, ChevronDown, MessageCircle, QrCode
 } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import StatCard from '../components/StatCard';
@@ -222,22 +222,36 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
             Overview for <span className="font-semibold text-foreground">{formattedMonthName}</span>
           </p>
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-[155px]">
-            <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-            <Input
+        <div className="flex items-center gap-2">
+          {/* Month Selector Button */}
+          <div className="relative">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 sm:h-9 px-2.5 sm:px-3 text-xs font-semibold gap-1.5 bg-card border-border hover:bg-accent shadow-sm"
+            >
+              <Calendar className="size-3.5 text-muted-foreground" />
+              <span>{formattedMonthName}</span>
+              <ChevronDown className="size-3 text-muted-foreground ml-0.5" />
+            </Button>
+            <input
               type="month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
               max={new Date().toISOString().slice(0, 7)}
-              className="pl-8 pr-1 h-9 text-xs cursor-pointer w-full font-medium min-w-0"
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+              title="Select Month"
             />
           </div>
+
+          {/* Report Download Button */}
           <Button
+            type="button"
             size="sm"
             onClick={generatePDF}
             disabled={isLoading}
-            className="h-9 px-3 text-xs font-semibold shrink-0 gap-1.5 shadow-sm"
+            className="h-8 sm:h-9 px-2.5 sm:px-3 text-xs font-semibold gap-1.5 shadow-sm shrink-0"
           >
             <Download className="size-3.5" />
             <span>Report</span>
