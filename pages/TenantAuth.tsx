@@ -16,7 +16,7 @@ import {
   POI_OPTIONS,
   savePendingApplication,
 } from '../lib/cloudTenants';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, ADMIN_EMAILS } from '../context/AuthContext';
 
 const TenantAuth: React.FC = () => {
   const navigate = useNavigate();
@@ -64,7 +64,7 @@ const TenantAuth: React.FC = () => {
     setBusy(true);
     setError('');
     try {
-      if (['admin@ashirwadpg.com', 'sushantkat@gmail.com'].includes(email.toLowerCase().trim())) {
+      if (ADMIN_EMAILS.has(email.toLowerCase().trim())) {
         throw new Error('This email is reserved for admin. Use a different email to apply as a tenant.');
       }
       if (!/^\d{10}$/.test(phone)) {

@@ -9,6 +9,13 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 3000,
       host: '0.0.0.0',
+      proxy: {
+        '/user_management': {
+          target: 'https://api.workos.com',
+          changeOrigin: true,
+          secure: true,
+        },
+      },
     },
     plugins: [react(), tailwindcss()],
     define: {

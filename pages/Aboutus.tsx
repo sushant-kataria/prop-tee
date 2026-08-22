@@ -51,14 +51,34 @@ const IMAGES = {
   amenities: '/images/polish-lobby.jpg',
 };
 
+import { useAuth, ADMIN_EMAILS } from '../context/AuthContext';
+
 const AboutUs: React.FC = () => {
   const navigate = useNavigate();
+  const { session, user, role, loading, isDemo } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [lightbox, setLightbox] = useState<{
     title: string;
     images: string[];
     index: number;
   } | null>(null);
+
+  const isOwner = role === 'owner' || (user?.email && ADMIN_EMAILS.has(user.email.toLowerCase()));
+
+  React.useEffect(() => {
+    console.log('[ABOUT_US_PAGE] Mounted. State:', {
+      hasSession: Boolean(session),
+      userEmail: user?.email,
+      role,
+      isOwner,
+      loading,
+      isDemo,
+    });
+    if (!loading && (session || isDemo) && isOwner) {
+      console.log('[ABOUT_US_PAGE] Detected owner on public landing page -> Forwarding to /dashboard');
+      navigate('/dashboard', { replace: true });
+    }
+  }, [loading, session, isDemo, isOwner, navigate, role, user?.email]);
 
   const handleBookRoom = (roomType?: string) => {
     const phoneNumber = '919818302465';

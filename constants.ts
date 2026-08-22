@@ -25,10 +25,10 @@ export const MOCK_TENANTS: Tenant[] = [
 ];
 
 export const MOCK_ROOMS: Room[] = [
-  { id: 101, number: '101', type: RoomType.SINGLE, status: RoomStatus.OCCUPIED, price: 15000, floor: 1 },
-  { id: 102, number: '102', type: RoomType.DOUBLE, status: RoomStatus.OCCUPIED, price: 10000, floor: 1 },
-  { id: 103, number: '103', type: RoomType.DOUBLE, status: RoomStatus.AVAILABLE, price: 10000, floor: 1 },
-  { id: 201, number: '201', type: RoomType.SINGLE, status: RoomStatus.MAINTENANCE, price: 15000, floor: 2 },
-  { id: 202, number: '202', type: RoomType.TRIPLE, status: RoomStatus.OCCUPIED, price: 8000, floor: 2 },
-  { id: 301, number: '301', type: RoomType.SINGLE, status: RoomStatus.AVAILABLE, price: 16000, floor: 3 },
+  { id: 101, number: '101', type: RoomType.SINGLE, status: RoomStatus.OCCUPIED, price: 15000, floor: 1, capacity: 1 },
+  { id: 102, number: '102', type: RoomType.DOUBLE, status: RoomStatus.OCCUPIED, price: 10000, floor: 1, capacity: 2 },
+  { id: 103, number: '103', type: RoomType.DOUBLE, status: RoomStatus.AVAILABLE, price: 10000, floor: 1, capacity: 2 },
+  { id: 201, number: '201', type: RoomType.SINGLE, status: RoomStatus.MAINTENANCE, price: 15000, floor: 2, capacity: 1 },
+  { id: 202, number: '202', type: RoomType.TRIPLE, status: RoomStatus.OCCUPIED, price: 8000, floor: 2, capacity: 3 },
+  { id: 301, number: '301', type: RoomType.SINGLE, status: RoomStatus.AVAILABLE, price: 16000, floor: 3, capacity: 1 },
 ];

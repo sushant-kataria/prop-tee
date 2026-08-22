@@ -18,7 +18,7 @@ import Applications from './pages/Applications';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AuthKitProvider, useAuth as useWorkOSAuth } from '@workos-inc/authkit-react';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider, useAuth, ADMIN_EMAILS } from './context/AuthContext';
 import { useAppHandlers } from './hooks/useAppHandlers';
 import { Loader2 } from 'lucide-react';
 import TenantLayout from './components/TenantLayout';
@@ -31,6 +31,12 @@ import TenantComplaints from './pages/TenantComplaints';
  */
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { session, loading, isDemo } = useAuth();
+  console.log('[ROUTE_GUARD] ProtectedRoute evaluation:', {
+    currentHash: window.location.hash,
+    session: Boolean(session),
+    loading,
+    isDemo,
+  });
 
   if (loading) {
     return (
@@ -44,6 +50,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   }
 
   if (!session && !isDemo) {
+    console.warn('[ROUTE_GUARD] ProtectedRoute blocking access (no session/demo). Redirecting to /login');
     return <Navigate to="/login" replace />;
   }
 
@@ -59,6 +66,13 @@ const RoleRoute: React.FC<{
   allowed: 'owner' | 'tenant';
 }> = ({ children, allowed }) => {
   const { role, loading, isDemo } = useAuth();
+  console.log('[ROUTE_GUARD] RoleRoute evaluation:', {
+    currentHash: window.location.hash,
+    allowed,
+    currentRole: role,
+    loading,
+    isDemo,
+  });
 
   if (loading && !isDemo) {
     return (
@@ -69,6 +83,7 @@ const RoleRoute: React.FC<{
   }
 
   if (role !== allowed) {
+    console.warn(`[ROUTE_GUARD] RoleRoute mismatch! User role is '${role}' but '${allowed}' is required.`);
     if (role === 'tenant') return <Navigate to="/my-dashboard" replace />;
     if (role === 'owner') return <Navigate to="/dashboard" replace />;
     return <Navigate to="/login" replace />;
@@ -82,6 +97,7 @@ const RoleRoute: React.FC<{
  */
 const RoleBasedRedirect: React.FC = () => {
   const { role, session, isDemo } = useAuth();
+  console.log('[ROUTE_GUARD] RoleBasedRedirect fallback:', { role, session: Boolean(session), isDemo });
 
   if (!session && !isDemo) {
     return <Navigate to="/" replace />;
@@ -94,29 +110,39 @@ const RoleBasedRedirect: React.FC = () => {
 };
 
 const PostLoginRedirect: React.FC = () => {
-  const { session, role, loading, isDemo } = useAuth();
+  const { session, role, loading, isDemo, user } = useAuth();
   const location = useLocation();
+
+  console.log('[POST_LOGIN_REDIRECT] Evaluation:', {
+    pathname: location.pathname,
+    hash: window.location.hash,
+    session: Boolean(session),
+    userEmail: user?.email,
+    role,
+    loading,
+    isDemo,
+  });
 
   if (loading) return null;
 
-  const intent = sessionStorage.getItem('pg_auth_intent');
-  if (!session && !isDemo && intent === 'admin' && location.pathname === '/login') {
-    return <Navigate to="/admin" replace />;
+  const isOwner = role === 'owner' || (user?.email && ADMIN_EMAILS.has(user.email.toLowerCase()));
+  if ((session || isDemo) && isOwner) {
+    const authPages = new Set(['/', '/login', '/auth', '/login/owner', '/admin', '/my-dashboard', '/my-payments', '/my-complaints']);
+    if (authPages.has(location.pathname)) {
+      console.log(`[POST_LOGIN_REDIRECT] Authenticated owner on '${location.pathname}' -> forwarding to /dashboard`);
+      return <Navigate to="/dashboard" replace />;
+    }
   }
 
-  if (!session && !isDemo) return null;
-
-  if (role === 'owner' && (location.pathname === '/my-dashboard' || location.pathname === '/my-payments' || location.pathname === '/my-complaints')) {
-    return <Navigate to="/dashboard" replace />;
+  if (session && role === 'tenant') {
+    const tenantBypassPages = new Set(['/dashboard', '/tenants', '/applications', '/rooms', '/payments', '/expenses', '/complaints', '/settings', '/', '/login', '/auth', '/login/owner', '/admin']);
+    if (tenantBypassPages.has(location.pathname) || location.pathname.startsWith('/tenants/')) {
+      console.log(`[POST_LOGIN_REDIRECT] Authenticated tenant on '${location.pathname}' -> forwarding to /my-dashboard`);
+      return <Navigate to="/my-dashboard" replace />;
+    }
   }
-  if (role === 'tenant' && (location.pathname === '/dashboard' || location.pathname.startsWith('/tenants') || location.pathname === '/applications' || location.pathname === '/rooms')) {
-    return <Navigate to="/my-dashboard" replace />;
-  }
 
-  const authPages = new Set(['/', '/login', '/auth', '/login/owner']);
-  if (!authPages.has(location.pathname)) return null;
-
-  return <Navigate to={role === 'tenant' ? '/my-dashboard' : '/dashboard'} replace />;
+  return null;
 };
 
 /**
@@ -260,10 +286,20 @@ const AppRoutes: React.FC = () => {
  * App Content — handles Supabase auth hash processing on redirect
  */
 const AppContent: React.FC = () => {
-  const { loading, session, isDemo } = useAuth();
+  const { loading, session, isDemo, role, user } = useAuth();
   const workos = useWorkOSAuth();
   const { theme } = useTheme();
   useAppHandlers(theme === 'dark');
+
+  useEffect(() => {
+    const isOwner = role === 'owner' || (user?.email && ADMIN_EMAILS.has(user.email.toLowerCase()));
+    if (!loading && (session || isDemo) && isOwner) {
+      const hash = window.location.hash;
+      if (!hash || hash === '#/' || hash === '#/login' || hash === '#/admin' || hash === '#/auth' || hash === '#/my-dashboard') {
+        window.location.hash = '#/dashboard';
+      }
+    }
+  }, [loading, session, isDemo, role, user?.email]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -274,6 +310,12 @@ const AppContent: React.FC = () => {
       console.error('WorkOS returned a code but no session was created. Start login from #/admin in this same tab.');
     }
   }, [workos.isLoading, workos.user]);
+
+  useEffect(() => {
+    if (window.location.pathname && window.location.pathname !== '/' && (!window.location.hash || window.location.hash === '#/')) {
+      window.location.replace(`${window.location.origin}/#${window.location.pathname}${window.location.search}`);
+    }
+  }, []);
   const [isProcessingHash, setIsProcessingHash] = useState(() => {
     const hash = window.location.hash;
     return hash && (
@@ -322,17 +364,40 @@ const App: React.FC = () => {
     <AuthKitProvider
       clientId={workosClientId || 'missing-workos-client-id'}
       devMode
+      apiHostname={typeof window !== 'undefined' ? window.location.hostname : undefined}
+      https={typeof window !== 'undefined' ? window.location.protocol === 'https:' : true}
+      port={typeof window !== 'undefined' && window.location.port ? Number(window.location.port) : undefined}
       redirectUri={typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'}
-      onRedirectCallback={({ state }) => {
+      onRedirectCallback={(response) => {
+        console.log('[WORKOS_CALLBACK] onRedirectCallback fired with payload:', response);
+        const { state, user: callbackUser } = (response || {}) as { state?: any; user?: { email?: string } };
         const intent =
           (typeof state === 'object' && state && 'intent' in state
             ? String((state as { intent?: string }).intent)
             : '') || sessionStorage.getItem('pg_auth_intent') || '';
-        if (intent === 'admin') {
+
+        const callbackEmail = callbackUser?.email?.toLowerCase();
+        console.log('[WORKOS_CALLBACK] Resolved callback user:', { callbackEmail, intent, isAdmin: callbackEmail ? ADMIN_EMAILS.has(callbackEmail) : false });
+
+        if (callbackEmail) {
+          localStorage.setItem('pg_user_email', callbackEmail);
+          if (ADMIN_EMAILS.has(callbackEmail) || intent === 'admin') {
+            localStorage.setItem('pg_user_role', 'owner');
+          } else {
+            localStorage.setItem('pg_user_role', 'tenant');
+          }
+        } else if (intent === 'admin') {
+          localStorage.setItem('pg_user_role', 'owner');
+        }
+
+        if (intent === 'admin' || (callbackEmail && ADMIN_EMAILS.has(callbackEmail))) {
+          console.log('[WORKOS_CALLBACK] Redirecting hash to #/dashboard');
           window.location.hash = '#/dashboard';
         } else if (intent === 'tenant') {
+          console.log('[WORKOS_CALLBACK] Redirecting hash to #/my-dashboard');
           window.location.hash = '#/my-dashboard';
         } else {
+          console.log('[WORKOS_CALLBACK] Default fallback hash redirect to #/dashboard');
           window.location.hash = '#/dashboard';
         }
       }}

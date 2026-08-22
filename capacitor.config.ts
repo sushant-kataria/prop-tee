@@ -1,4 +1,5 @@
 import { CapacitorConfig } from '@capacitor/cli';
+import { KeyboardResize } from '@capacitor/keyboard';
 
 const config: CapacitorConfig = {
   appId: 'com.ashirwadpg.app',
@@ -33,7 +34,7 @@ const config: CapacitorConfig = {
     },
     Keyboard: {
       // Shrink the body so inputs are never hidden behind the keyboard.
-      resize: 'body',
+      resize: KeyboardResize.Body,
       resizeOnFullScreen: true,
     },
   },

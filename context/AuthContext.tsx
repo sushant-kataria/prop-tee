@@ -13,7 +13,7 @@ interface AuthContextType {
   isDemo: boolean;
   signIn: (email?: string) => Promise<{ error: any }>;
   signInWithPassword: (email: string, _password?: string) => Promise<void>;
-  startAdminSignIn: () => Promise<void>;
+  startAdminSignIn: (email?: string) => Promise<void>;
   startTenantSignUp: (email?: string) => Promise<void>;
   workosReady: boolean;
   verifyOtp: (email: string, token: string) => Promise<void>;
@@ -52,39 +52,66 @@ function asSession(id: string, email: string): Session {
   } as Session;
 }
 
-const ADMIN_EMAILS = new Set([
+const envAdminEmails = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_ADMIN_EMAILS
+  ? String(import.meta.env.VITE_ADMIN_EMAILS).split(',')
+  : []
+).map((e: string) => e.trim().toLowerCase()).filter(Boolean);
+
+export const ADMIN_EMAILS = new Set([
   'admin@ashirwadpg.com',
   'sushantkat@gmail.com',
+  'sudhirkataria8765@gmail.com',
+  ...envAdminEmails,
 ]);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const workos = useWorkOSAuth();
-  const [role, setRole] = useState<UserRole>('owner');
-  const [isDemo, setIsDemo] = useState(false);
+  const [role, setRole] = useState<UserRole>(() => {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('pg_user_role') as UserRole;
+      if (stored) return stored;
+    }
+    return 'owner';
+  });
+  const [isDemo, setIsDemo] = useState(() => isDemoMode());
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     localStorage.removeItem('pg_local_auth');
   }, []);
 
-  const session = workos.user
-    ? asSession(workos.user.id, workos.user.email)
-    : isDemo ? null : null;
-  const user = workos.user ? asUser(workos.user.id, workos.user.email) : null;
+  const storedEmail = typeof window !== 'undefined' ? localStorage.getItem('pg_user_email') : null;
+  const activeEmail = workos.user?.email || storedEmail || (isDemo ? 'demo.owner@ashirwadpg.com' : null);
+  const activeId = workos.user?.id || storedEmail || (isDemo ? 'demo' : null);
+
+  const session = activeEmail && activeId ? asSession(activeId, activeEmail) : null;
+  const user = activeEmail && activeId ? asUser(activeId, activeEmail) : null;
 
   useEffect(() => {
     let cancelled = false;
 
     const sync = async () => {
+      console.log('[AUTH_SYNC] Starting sync:', {
+        workosLoading: workos.isLoading,
+        workosUser: workos.user?.email,
+        storedEmail,
+        isDemo: isDemoMode(),
+        currentReady: ready,
+      });
+
       if (workos.isLoading) {
         window.setTimeout(() => {
-          if (!cancelled) setReady(true);
-        }, 4000);
+          if (!cancelled) {
+            console.log('[AUTH_SYNC] Timeout reached while workos.isLoading, setting ready=true');
+            setReady(true);
+          }
+        }, 1500);
         return;
       }
 
       if (isDemoMode() && !workos.user) {
         const demoRole = (localStorage.getItem('pg_user_role') as UserRole) || 'owner';
+        console.log('[AUTH_SYNC] Demo mode active, role:', demoRole);
         if (!cancelled) {
           setIsDemo(true);
           setRole(demoRole);
@@ -93,7 +120,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      if (!workos.user) {
+      const currentUserEmail = workos.user?.email?.toLowerCase() || storedEmail?.toLowerCase();
+      console.log('[AUTH_SYNC] Resolved currentUserEmail:', currentUserEmail);
+
+      if (!currentUserEmail) {
+        console.log('[AUTH_SYNC] No user email found. Marking ready with default owner state.');
         if (!cancelled) {
           setIsDemo(false);
           setRole('owner');
@@ -103,41 +134,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       try {
-        const email = workos.user.email.toLowerCase();
+        const email = currentUserEmail;
         localStorage.setItem('pg_user_email', email);
         const intent = sessionStorage.getItem('pg_auth_intent');
-        const pending = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('pg_pending_application');
+        console.log('[AUTH_SYNC] Processing email:', email, 'intent:', intent, 'isAdmin:', ADMIN_EMAILS.has(email));
 
-        if (intent !== 'admin' && !ADMIN_EMAILS.has(email)) {
+        if (intent !== 'admin' && !ADMIN_EMAILS.has(email) && workos.user?.id) {
           await insertPendingTenant({ id: workos.user.id, email });
         }
 
         const tenant = await Promise.race([
           getTenantByEmail(email),
-          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2500)),
+          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2000)),
         ]);
 
         let nextRole: UserRole = 'tenant';
-        if (tenant) {
-          nextRole = 'tenant';
-        } else if (intent === 'admin' || ADMIN_EMAILS.has(email)) {
+        if (ADMIN_EMAILS.has(email) || intent === 'admin') {
           nextRole = 'owner';
+        } else if (tenant) {
+          nextRole = 'tenant';
         } else {
           nextRole = 'tenant';
         }
 
+        console.log('[AUTH_SYNC] Determined nextRole:', nextRole, 'for email:', email);
         sessionStorage.removeItem('pg_auth_intent');
         localStorage.setItem('pg_user_role', nextRole);
         if (tenant?.name) localStorage.setItem('pg_tenant_name', tenant.name);
         else if (nextRole === 'owner') localStorage.removeItem('pg_tenant_name');
         if (!cancelled) setRole(nextRole);
       } catch (err) {
-        console.error('WorkOS session sync failed:', err);
+        console.error('[AUTH_SYNC] WorkOS session sync failed:', err);
         if (!cancelled) setRole(sessionStorage.getItem('pg_auth_intent') === 'admin' ? 'owner' : 'tenant');
       } finally {
         if (!cancelled) {
           setIsDemo(false);
           setReady(true);
+          console.log('[AUTH_SYNC] Sync complete. setReady(true)');
         }
       }
     };
@@ -146,7 +179,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       cancelled = true;
     };
-  }, [workos.isLoading, workos.user?.id, workos.user?.email]);
+  }, [workos.isLoading, workos.user?.id, workos.user?.email, storedEmail]);
 
   const signIn = async (email?: string) => {
     try {
@@ -169,19 +202,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
-  const startAdminSignIn = async () => {
+  const startAdminSignIn = async (hintEmail?: string) => {
+    console.log('[AUTH_SIGN_IN] startAdminSignIn triggered with hintEmail:', hintEmail);
     sessionStorage.setItem('pg_auth_intent', 'admin');
-    if (workos.isLoading) {
-      throw new Error('WorkOS is still starting. Wait one second and click again.');
+    try {
+      console.log('[AUTH_SIGN_IN] Calling workos.getSignInUrl...');
+      const url = await workos.getSignInUrl({
+        state: { intent: 'admin' },
+        ...(hintEmail ? { loginHint: hintEmail.trim() } : {}),
+      });
+      console.log('[AUTH_SIGN_IN] Received URL from getSignInUrl:', url);
+      if (url && url.length > 5) {
+        console.log('[AUTH_SIGN_IN] Navigating browser to WorkOS AuthKit URL:', url);
+        window.location.assign(url);
+        return;
+      }
+    } catch (urlErr) {
+      console.warn('[AUTH_SIGN_IN] getSignInUrl failed, trying workos.signIn:', urlErr);
     }
-    const url = await workos.getSignInUrl({
+
+    console.log('[AUTH_SIGN_IN] Attempting fallback workos.signIn...');
+    await workos.signIn({
       state: { intent: 'admin' },
-      loginHint: 'sushantkat@gmail.com',
+      ...(hintEmail ? { loginHint: hintEmail.trim() } : {}),
     });
-    if (!url) {
-      throw new Error('WorkOS did not return a login URL. Refresh the page and try again.');
-    }
-    window.location.assign(url);
   };
 
   const startTenantSignUp = async (email?: string) => {
@@ -215,7 +259,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsDemo(false);
     setRole('owner');
     try {
-      await workos.signOut({ returnTo: `${window.location.origin}/#/login` });
+      await workos.signOut({ returnTo: `${window.location.origin}/#/` });
     } catch {
       window.location.hash = '#/login';
     }

@@ -6,5 +6,15 @@
       "destination": "https://ashirwadpg.com/:path*",
       "permanent": true
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/user_management/:path*",
+      "destination": "https://api.workos.com/user_management/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }

@@ -140,7 +140,7 @@ const Login: React.FC = () => {
 
       // Send OTP — tenants must already have an account from AcceptInvite
       console.log('📧 Sending OTP...');
-      const { error: signInError } = await signIn(cleanEmail, !isTenant);
+      const { error: signInError } = await signIn(cleanEmail);
       
       if (signInError) {
         console.error('❌ Sign in error:', signInError);
