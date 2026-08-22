@@ -5,6 +5,7 @@ import { Payment, Tenant } from '../types';
 import { IndianRupee, Trash2, Calendar, CreditCard } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Badge } from '@/components/ui/badge';
+import PasswordDeleteModal from '../components/PasswordDeleteModal';
 
 const Payments: React.FC = () => {
   const { data: payments, setData: setPayments } = useSupabase<Payment>('payments');
@@ -210,31 +211,24 @@ const Payments: React.FC = () => {
         </div>
       </div>
 
-      {/* Delete Confirmation Modal */}
-      {deleteConfirm.show && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-            <div className="bg-background w-full max-w-sm rounded-xl shadow-2xl border border-border p-6 animate-in zoom-in-95">
-                <h3 className="text-lg font-semibold mb-2">Confirm Delete</h3>
-                <p className="text-sm text-muted-foreground mb-6">
-                    Are you sure you want to delete this payment record? This action cannot be undone.
-                </p>
-                <div className="flex gap-3">
-                    <button 
-                        onClick={() => setDeleteConfirm({show: false, id: null})}
-                        className="flex-1 py-2 border border-border rounded-md hover:bg-accent"
-                    >
-                        Cancel
-                    </button>
-                    <button 
-                        onClick={confirmDelete}
-                        className="flex-1 py-2 bg-destructive text-destructive-foreground rounded-md hover:bg-destructive/90"
-                    >
-                        Delete
-                    </button>
-                </div>
+      {/* Password Protected Delete Confirmation Modal */}
+      <PasswordDeleteModal
+        open={deleteConfirm.show}
+        onOpenChange={(open) => setDeleteConfirm(prev => ({ ...prev, show: open }))}
+        title="Delete Payment Record"
+        description="Are you sure you want to delete this payment record? Enter admin security code to confirm."
+        itemDetails={
+          deleteConfirm.id ? (
+            <div className="flex items-center justify-between">
+              <span>Transaction ID #{deleteConfirm.id}</span>
+              <span className="font-bold text-destructive font-mono">
+                ₹{payments.find(p => p.id === deleteConfirm.id)?.amount?.toLocaleString()}
+              </span>
             </div>
-        </div>
-      )}
+          ) : undefined
+        }
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 };

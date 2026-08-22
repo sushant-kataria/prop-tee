@@ -8,6 +8,7 @@ import EditTenantModal from '../components/EditTenantModal';
 import TenantDetailsModal from '../components/TenantDetailsModal';
 import { Tenant, RoomStatus } from '../types';
 import { createInvitation, generateInvitationLink } from '../lib/invitations';
+import PasswordDeleteModal from '../components/PasswordDeleteModal';
 
 
 const Tenants: React.FC = () => {
@@ -567,45 +568,27 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
         </div>
       </div>
 
-      {/* Delete Confirmation Modal */}
-      {deleteConfirm.show && deleteConfirm.tenant && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-background w-full max-w-md rounded-xl shadow-2xl border border-border p-6 animate-in zoom-in-95">
-            <h3 className="text-lg font-semibold mb-2">Confirm Delete</h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              Are you sure you want to delete <strong>{deleteConfirm.tenant.name}</strong>?
-            </p>
-            <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-3 mb-6">
-              <p className="text-xs text-destructive font-medium mb-1">This will PERMANENTLY delete:</p>
-              <ul className="text-xs text-destructive/80 space-y-1 ml-4 list-disc">
-                <li>The Tenant Record</li>
-                <li>Associated Payment History</li>
-                <li>Associated Complaints</li>
-                <li>Associated Invitations</li>
-              </ul>
-              {deleteConfirm.tenant.roomNumber && (
-                <p className="text-xs text-muted-foreground mt-2 pt-2 border-t border-destructive/20">
-                  Room #{deleteConfirm.tenant.roomNumber} occupancy will be decreased
-                </p>
-              )}
+      {/* Password Protected Delete Confirmation Modal */}
+      <PasswordDeleteModal
+        open={deleteConfirm.show}
+        onOpenChange={(open) => setDeleteConfirm(prev => ({ ...prev, show: open }))}
+        title={`Delete Tenant: ${deleteConfirm.tenant?.name || ''}`}
+        description="Permanently delete this tenant, their receipts, complaints, and invitations. Enter admin security code to confirm."
+        itemDetails={
+          deleteConfirm.tenant ? (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-foreground">{deleteConfirm.tenant.name}</span>
+                <span className="font-mono text-muted-foreground">Room #{deleteConfirm.tenant.roomNumber || 'N/A'}</span>
+              </div>
+              <p className="text-[11px] text-destructive">
+                Room #{deleteConfirm.tenant.roomNumber} occupancy will automatically decrease by 1.
+              </p>
             </div>
-            <div className="flex gap-3">
-              <button 
-                onClick={() => setDeleteConfirm({show: false, tenant: null})}
-                className="flex-1 py-2 border border-border rounded-md hover:bg-accent transition-colors"
-              >
-                Cancel
-              </button>
-              <button 
-                onClick={confirmDelete}
-                className="flex-1 py-2 bg-destructive text-destructive-foreground rounded-md hover:bg-destructive/90 transition-colors"
-              >
-                Delete Tenant
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          ) : undefined
+        }
+        onConfirm={confirmDelete}
+      />
 
       {/* Modals */}
       <AddTenantModal 

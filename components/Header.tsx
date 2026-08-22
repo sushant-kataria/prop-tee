@@ -56,6 +56,58 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
       link: string;
     }> = [];
 
+    // If Tenant: show tenant-specific notifications (resolved complaints, payment receipts)
+    if (role === 'tenant') {
+      const userEmail = (user?.email || localStorage.getItem('pg_user_email') || '').toLowerCase().trim();
+      const myTenant = allTenants.find(t => t.email?.toLowerCase().trim() === userEmail || t.auth_user_id === user?.id);
+      
+      if (myTenant) {
+        // 1. Resolved Complaints
+        const myResolvedComplaints = allComplaints.filter(c => String(c.tenantId) === String(myTenant.id) && c.status === 'Resolved');
+        myResolvedComplaints.forEach(c => {
+          list.push({
+            id: `resolved-${c.id}`,
+            title: 'Complaint Resolved! 🎉',
+            description: `Your maintenance issue "${c.title}" was resolved by management.`,
+            time: c.created_at ? new Date(c.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Recently',
+            timestamp: c.created_at ? new Date(c.created_at).getTime() : Date.now(),
+            type: 'complaint',
+            link: '/my-complaints',
+          });
+        });
+
+        // 2. In Progress Complaints
+        const myInProgress = allComplaints.filter(c => String(c.tenantId) === String(myTenant.id) && c.status === 'In Progress');
+        myInProgress.forEach(c => {
+          list.push({
+            id: `inprog-${c.id}`,
+            title: 'Maintenance in Progress 🔧',
+            description: `Management is working on "${c.title}".`,
+            time: c.created_at ? new Date(c.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Recently',
+            timestamp: c.created_at ? new Date(c.created_at).getTime() : Date.now(),
+            type: 'complaint',
+            link: '/my-complaints',
+          });
+        });
+
+        // 3. Payment Receipts
+        const myPayments = allPayments.filter(p => String(p.tenantId) === String(myTenant.id));
+        myPayments.slice(0, 3).forEach(p => {
+          list.push({
+            id: `tenant-pay-${p.id}`,
+            title: 'Payment Confirmed',
+            description: `₹${Number(p.amount || 0).toLocaleString()} payment verified.`,
+            time: p.date ? new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Recently',
+            timestamp: p.date ? new Date(p.date).getTime() : Date.now(),
+            type: 'payment',
+            link: '/my-payments',
+          });
+        });
+      }
+      return list;
+    }
+
+    // Owner notifications:
     // 1. Recent Completed Payments (Received rent alerts)
     const recentPayments = [...allPayments]
       .sort((a, b) => new Date(b.date || '').getTime() - new Date(a.date || '').getTime())

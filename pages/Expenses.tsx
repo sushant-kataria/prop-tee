@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { Expense } from '../types';
 import { Receipt, Plus, Trash2, Loader2, AlertCircle } from 'lucide-react';
 import { trackEvent } from '../lib/analytics';
+import PasswordDeleteModal from '../components/PasswordDeleteModal';
 
 
 const Expenses: React.FC = () => {
@@ -374,31 +375,24 @@ const Expenses: React.FC = () => {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
-      {deleteConfirm.show && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-            <div className="bg-background w-full max-w-sm rounded-xl shadow-2xl border border-border p-6 animate-in zoom-in-95">
-                <h3 className="text-lg font-semibold mb-2">Confirm Delete</h3>
-                <p className="text-sm text-muted-foreground mb-6">
-                    Are you sure you want to delete this expense? This action cannot be undone.
-                </p>
-                <div className="flex gap-3">
-                    <button 
-                        onClick={() => setDeleteConfirm({show: false, id: null})}
-                        className="flex-1 py-2 border border-border rounded-md hover:bg-accent"
-                    >
-                        Cancel
-                    </button>
-                    <button 
-                        onClick={confirmDelete}
-                        className="flex-1 py-2 bg-destructive text-destructive-foreground rounded-md hover:bg-destructive/90"
-                    >
-                        Delete
-                    </button>
-                </div>
+      {/* Password Protected Delete Confirmation Modal */}
+      <PasswordDeleteModal
+        open={deleteConfirm.show}
+        onOpenChange={(open) => setDeleteConfirm(prev => ({ ...prev, show: open }))}
+        title="Delete Expense Record"
+        description="Are you sure you want to delete this expense record? Enter admin security code to confirm."
+        itemDetails={
+          deleteConfirm.id ? (
+            <div className="flex items-center justify-between">
+              <span>{expenses.find(e => e.id === deleteConfirm.id)?.title || 'Expense'}</span>
+              <span className="font-bold text-destructive font-mono">
+                ₹{expenses.find(e => e.id === deleteConfirm.id)?.amount?.toLocaleString()}
+              </span>
             </div>
-        </div>
-      )}
+          ) : undefined
+        }
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 };

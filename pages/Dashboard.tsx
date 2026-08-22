@@ -222,22 +222,22 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
             Overview for <span className="font-semibold text-foreground">{formattedMonthName}</span>
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <div className="relative w-[138px] sm:w-[165px]">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-[155px]">
             <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
             <Input
               type="month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
               max={new Date().toISOString().slice(0, 7)}
-              className="pl-8 pr-1.5 h-8 sm:h-9 text-xs cursor-pointer w-full font-medium"
+              className="pl-8 pr-1 h-9 text-xs cursor-pointer w-full font-medium min-w-0"
             />
           </div>
           <Button
             size="sm"
             onClick={generatePDF}
             disabled={isLoading}
-            className="h-8 sm:h-9 px-2.5 sm:px-3 text-xs font-medium shrink-0 gap-1.5"
+            className="h-9 px-3 text-xs font-semibold shrink-0 gap-1.5 shadow-sm"
           >
             <Download className="size-3.5" />
             <span>Report</span>
@@ -289,48 +289,48 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
         </div>
         
         {/* Recent Tenants Section */}
-        <Card className="flex flex-col h-[340px] sm:h-[400px] overflow-hidden py-0">
-          <div className="p-4 sm:p-5 border-b border-border flex items-center justify-between">
-            <h3 className="font-semibold text-sm sm:text-base">Recent Tenants</h3>
+        <Card className="flex flex-col overflow-hidden py-0 shadow-sm border-border">
+          <div className="p-4 border-b border-border flex items-center justify-between">
+            <h3 className="font-semibold text-sm sm:text-base text-foreground">Recent Tenants</h3>
             <Link
               to="/tenants"
-              className="text-foreground text-xs font-medium underline-offset-4 hover:underline flex items-center gap-1"
+              className="text-primary text-xs font-semibold hover:underline flex items-center gap-1"
             >
               View All
               <ArrowRight className="size-3" />
             </Link>
           </div>
            
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2.5">
+          <div className="p-3 sm:p-4 space-y-2">
             {recentTenants.length > 0 ? (
-              <>
-                {recentTenants.map((tenant) => (
-                  <div 
-                    key={tenant.id} 
-                    className="flex items-center justify-between p-2.5 sm:p-3 rounded-lg hover:bg-accent transition-colors border border-transparent hover:border-border group cursor-pointer"
-                    onClick={() => navigate('/tenants')}
-                  >
-                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                      <div className="size-8 rounded-full bg-secondary flex items-center justify-center text-foreground text-xs font-bold ring-2 ring-background group-hover:ring-border shrink-0">
-                        {(tenant.name || 'U').charAt(0).toUpperCase()}
-                      </div>
-                      <div className="min-w-0 flex-1 truncate">
-                        <p className="text-xs sm:text-sm font-medium text-foreground truncate">{tenant.name || 'Unknown'}</p>
-                        <p className="text-[10px] text-muted-foreground uppercase font-mono tracking-wide">
-                          Room {tenant.roomNumber || 'N/A'} • ₹{Number(tenant.rentAmount || 0).toLocaleString()}
-                        </p>
-                      </div>
+              recentTenants.slice(0, 4).map((tenant) => (
+                <div 
+                  key={tenant.id} 
+                  className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent/60 transition-colors border border-border/40 hover:border-border group cursor-pointer"
+                  onClick={() => navigate('/tenants')}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="size-8 rounded-full bg-secondary flex items-center justify-center text-foreground text-xs font-bold ring-1 ring-border shrink-0">
+                      {(tenant.name || 'U').charAt(0).toUpperCase()}
                     </div>
-                    <div className="text-right shrink-0">
-                      <Badge variant={tenant.rentStatus === 'Paid' ? 'default' : 'outline'} className="text-[10px] sm:text-xs">
-                        {tenant.rentStatus || 'Pending'}
-                      </Badge>
+                    <div className="min-w-0 flex-1 truncate">
+                      <p className="text-xs sm:text-sm font-semibold text-foreground truncate">{tenant.name || 'Unknown'}</p>
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5">
+                        <span className="font-medium text-foreground">Room {tenant.roomNumber || 'N/A'}</span>
+                        <span>•</span>
+                        <span className="font-mono">₹{Number(tenant.rentAmount || 0).toLocaleString()}</span>
+                      </p>
                     </div>
                   </div>
-                ))}
-              </>
+                  <div className="text-right shrink-0">
+                    <Badge variant={tenant.rentStatus === 'Paid' ? 'default' : 'outline'} className="text-[10px]">
+                      {tenant.rentStatus || 'Pending'}
+                    </Badge>
+                  </div>
+                </div>
+              ))
             ) : (
-              <div className="flex flex-col items-center justify-center h-full text-center p-6">
+              <div className="flex flex-col items-center justify-center py-10 text-center">
                 <Users className="size-10 text-muted-foreground/40 mb-2" />
                 <p className="text-sm font-medium text-muted-foreground">No tenants yet</p>
                 <Link to="/tenants" className="text-xs text-primary hover:underline mt-1">
