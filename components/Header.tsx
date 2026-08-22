@@ -168,7 +168,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
         description: `${unpaidTenants.length} active tenant${unpaidTenants.length > 1 ? 's have' : ' has'} pending dues for this month.`,
         timestamp: Date.now(),
         type: 'due',
-        link: '/dashboard',
+        link: '/dashboard?modal=dues',
       });
     }
 

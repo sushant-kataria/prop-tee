@@ -4,9 +4,11 @@ import {
   Loader2, Download, Calendar, Phone, MessageSquare, BedDouble, CheckCircle2, 
   ExternalLink, Search, Sparkles, X, ChevronRight, ChevronDown, MessageCircle, QrCode
 } from 'lucide-react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import StatCard from '../components/StatCard';
 import RevenueChart from '../components/RevenueChart';
+import TenantDetailsModal from '../components/TenantDetailsModal';
+import RoomDetailsModal from '../components/RoomDetailsModal';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
 import { Tenant, Room, Payment, Expense } from '../types';
@@ -27,6 +29,7 @@ import {
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { role } = useAuth();
   const { data: tenants, loading: l1 } = useSupabase<Tenant>('tenants');
   const { data: rooms, loading: l2 } = useSupabase<Room>('rooms');
@@ -38,6 +41,16 @@ const Dashboard: React.FC = () => {
   // Drilldown Modal States
   const [activeModal, setActiveModal] = useState<'tenants' | 'collection' | 'occupancy' | 'dues' | null>(null);
   const [tenantSearchQuery, setTenantSearchQuery] = useState('');
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
+  const [viewingRoom, setViewingRoom] = useState<Room | null>(null);
+
+  useEffect(() => {
+    const modalParam = searchParams.get('modal');
+    if (modalParam === 'dues' || modalParam === 'tenants' || modalParam === 'collection' || modalParam === 'occupancy') {
+      setActiveModal(modalParam);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (role === 'tenant') {
@@ -124,6 +137,48 @@ const Dashboard: React.FC = () => {
       t.status?.toLowerCase().includes(q)
     );
   }, [tenants, tenantSearchQuery]);
+
+  // Global Search across Tenants and Rooms
+  const searchedTenants = useMemo(() => {
+    if (!globalSearch.trim()) return [];
+    const q = globalSearch.toLowerCase().trim();
+    return tenants.filter(t => 
+      t.name?.toLowerCase().includes(q) ||
+      t.phone?.replace(/\D/g, '').includes(q.replace(/\D/g, '')) ||
+      String(t.roomNumber || '').toLowerCase().includes(q) ||
+      t.email?.toLowerCase().includes(q)
+    ).slice(0, 8);
+  }, [tenants, globalSearch]);
+
+  const searchedRooms = useMemo(() => {
+    if (!globalSearch.trim()) return [];
+    const q = globalSearch.toLowerCase().trim();
+    return rooms.filter(r => {
+      const num = String(r.number || (r as any).roomNumber || '').toLowerCase();
+      const type = (r.type || '').toLowerCase();
+      return num.includes(q) || type.includes(q) || `room ${num}`.includes(q);
+    }).slice(0, 8);
+  }, [rooms, globalSearch]);
+
+  // Categorized Room Occupancy Breakdown (Unoccupied First, then Occupied)
+  const roomOccupancyData = useMemo(() => {
+    return rooms.map(room => {
+      const roomNum = room.number || (room as any).roomNumber;
+      const roomTenants = tenants.filter(t => String(t.roomNumber) === String(roomNum) && t.status !== 'Left');
+      const cap = Number(room.capacity) || (room.type?.toLowerCase().includes('double') ? 2 : room.type?.toLowerCase().includes('triple') ? 3 : 1);
+      const vacantCount = Math.max(0, cap - roomTenants.length);
+      const isFullyOccupied = vacantCount === 0;
+      return { room, roomNum, roomTenants, cap, vacantCount, isFullyOccupied };
+    });
+  }, [rooms, tenants]);
+
+  const vacantRoomsList = useMemo(() => {
+    return roomOccupancyData.filter(r => r.vacantCount > 0).sort((a, b) => b.vacantCount - a.vacantCount);
+  }, [roomOccupancyData]);
+
+  const occupiedRoomsList = useMemo(() => {
+    return roomOccupancyData.filter(r => r.vacantCount === 0);
+  }, [roomOccupancyData]);
 
   // Recent 5 tenants
   const recentTenants = useMemo(() => tenants.slice(0, 5), [tenants]);
@@ -257,6 +312,148 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
             <span>Report</span>
           </Button>
         </div>
+      </div>
+
+      {/* Global Search Bar for Tenants & Rooms */}
+      <div className="relative">
+        <div className="relative">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <Input
+            placeholder="Search tenant name, phone, or room number (e.g. Rajesh, 102)..."
+            value={globalSearch}
+            onChange={(e) => setGlobalSearch(e.target.value)}
+            className="pl-10 pr-9 h-10 text-xs sm:text-sm bg-card border-border shadow-sm rounded-xl"
+          />
+          {globalSearch && (
+            <button
+              onClick={() => setGlobalSearch('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-full hover:bg-secondary"
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Real-time Global Search Results Dropdown */}
+        {globalSearch.trim() && (
+          <div className="absolute top-full left-0 right-0 z-30 mt-1.5 bg-background/95 backdrop-blur-md rounded-xl border border-border shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 max-h-[75vh] flex flex-col">
+            <div className="p-2.5 bg-secondary/40 border-b border-border flex items-center justify-between text-xs text-muted-foreground">
+              <span>
+                Search results for "<strong className="text-foreground">{globalSearch}</strong>"
+              </span>
+              <span className="text-[10px] font-mono">
+                {searchedTenants.length} Tenants • {searchedRooms.length} Rooms
+              </span>
+            </div>
+
+            <div className="overflow-y-auto p-2 space-y-3 divide-y divide-border/50">
+              {/* Tenants Category */}
+              {searchedTenants.length > 0 && (
+                <div className="space-y-1 pt-1 first:pt-0">
+                  <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Users className="size-3" />
+                    Tenants ({searchedTenants.length})
+                  </p>
+                  <div className="space-y-1">
+                    {searchedTenants.map((t) => (
+                      <div
+                        key={t.id}
+                        onClick={() => {
+                          setViewingTenant(t);
+                          setGlobalSearch('');
+                        }}
+                        className="p-2.5 rounded-lg hover:bg-accent cursor-pointer flex items-center justify-between gap-2 transition-colors group"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="size-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform">
+                            {(t.name || 'U').charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-xs sm:text-sm text-foreground truncate group-hover:text-primary">
+                              {t.name}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground font-mono">
+                              Room <span className="text-foreground font-semibold">#{t.roomNumber || 'N/A'}</span> • ₹{Number(t.rentAmount || 0).toLocaleString()} • {t.phone}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Badge variant={t.rentStatus === 'Paid' ? 'default' : 'outline'} className="text-[10px]">
+                            {t.rentStatus || 'Pending'}
+                          </Badge>
+                          <span className="text-[10px] text-primary font-medium group-hover:underline flex items-center">
+                            Profile <ChevronRight className="size-3" />
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Rooms Category */}
+              {searchedRooms.length > 0 && (
+                <div className="space-y-1 pt-2">
+                  <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <BedDouble className="size-3" />
+                    Rooms ({searchedRooms.length})
+                  </p>
+                  <div className="space-y-1">
+                    {searchedRooms.map((r) => {
+                      const roomNum = r.number || (r as any).roomNumber;
+                      const roomTenants = tenants.filter(t => String(t.roomNumber) === String(roomNum) && t.status !== 'Left');
+                      const cap = Number(r.capacity) || (r.type?.toLowerCase().includes('double') ? 2 : r.type?.toLowerCase().includes('triple') ? 3 : 1);
+                      const vacantCount = Math.max(0, cap - roomTenants.length);
+                      const isFullyOccupied = vacantCount === 0;
+
+                      return (
+                        <div
+                          key={r.id}
+                          onClick={() => {
+                            setViewingRoom(r);
+                            setGlobalSearch('');
+                          }}
+                          className="p-2.5 rounded-lg hover:bg-accent cursor-pointer flex items-center justify-between gap-2 transition-colors group"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="size-8 rounded-lg bg-secondary flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform">
+                              <BedDouble className="size-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-xs sm:text-sm text-foreground truncate group-hover:text-primary">
+                                Room #{roomNum}
+                              </p>
+                              <p className="text-[11px] text-muted-foreground">
+                                {r.type || 'Standard'} • ₹{Number(r.price || 0).toLocaleString()}/mo • {roomTenants.length}/{cap} Beds Occupied
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Badge variant={isFullyOccupied ? 'default' : vacantCount === cap ? 'outline' : 'secondary'} className="text-[10px]">
+                              {isFullyOccupied ? 'Fully Occupied' : `${vacantCount} Bed${vacantCount > 1 ? 's' : ''} Free`}
+                            </Badge>
+                            <span className="text-[10px] text-primary font-medium group-hover:underline flex items-center">
+                              Details <ChevronRight className="size-3" />
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* No results state */}
+              {searchedTenants.length === 0 && searchedRooms.length === 0 && (
+                <div className="py-8 text-center text-xs text-muted-foreground">
+                  <Search className="size-8 mx-auto mb-2 opacity-30" />
+                  <p className="font-medium text-foreground">No matches found for "{globalSearch}"</p>
+                  <p className="mt-0.5">Try searching by tenant name, phone number, or room number like "102".</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Stats Cards — 2 Columns on Mobile, 4 Columns on Desktop */}
@@ -566,57 +763,122 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
 
           <Separator className="my-1" />
 
-          {/* Room List with Bed Status */}
-          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+          {/* Room List with Bed Status - Unoccupied First, then Occupied */}
+          <div className="flex-1 overflow-y-auto space-y-4 pr-1">
             {rooms.length === 0 ? (
               <p className="text-center py-8 text-xs text-muted-foreground">No rooms configured.</p>
             ) : (
-              rooms.map(room => {
-                const roomNum = room.number || (room as any).roomNumber;
-                const roomTenants = tenants.filter(t => String(t.roomNumber) === String(roomNum) && t.status !== 'Left');
-                const cap = Number(room.capacity) || (room.type?.toLowerCase().includes('double') ? 2 : room.type?.toLowerCase().includes('triple') ? 3 : 1);
-                const vacantCount = Math.max(0, cap - roomTenants.length);
-                const isFullyOccupied = vacantCount === 0;
-
-                return (
-                  <div key={room.id} className="p-3 rounded-xl border border-border bg-card space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="size-7 rounded-lg bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
-                          <BedDouble className="size-3.5" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-bold text-xs sm:text-sm text-foreground truncate">Room {roomNum}</p>
-                          <p className="text-[10px] text-muted-foreground capitalize truncate">{room.type || 'Standard Room'} • {cap} beds</p>
-                        </div>
-                      </div>
-                      <Badge variant={isFullyOccupied ? 'default' : vacantCount === cap ? 'outline' : 'secondary'} className="text-[10px] shrink-0">
-                        {isFullyOccupied ? 'Fully Occupied' : vacantCount === cap ? 'All Beds Vacant' : `${vacantCount} Bed${vacantCount > 1 ? 's' : ''} Vacant`}
-                      </Badge>
+              <>
+                {/* 1. Unoccupied / Available Rooms Section */}
+                {vacantRoomsList.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between px-1">
+                      <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 uppercase tracking-wider">
+                        <CheckCircle2 className="size-3.5" />
+                        Available Rooms ({vacantRoomsList.length} Rooms • {bedStats.vacantBeds} Free Beds)
+                      </p>
                     </div>
+                    <div className="space-y-2">
+                      {vacantRoomsList.map(({ room, roomNum, roomTenants, cap, vacantCount, isFullyOccupied }) => (
+                        <div
+                          key={room.id}
+                          className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/10 transition-colors space-y-2 cursor-pointer group"
+                          onClick={() => setViewingRoom(room)}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="size-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">
+                                <BedDouble className="size-3.5" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-bold text-xs sm:text-sm text-foreground truncate group-hover:text-emerald-600">
+                                  Room {roomNum}
+                                </p>
+                                <p className="text-[10px] text-muted-foreground capitalize truncate">
+                                  {room.type || 'Standard'} • ₹{Number(room.price || 0).toLocaleString()}/mo • {cap} beds total
+                                </p>
+                              </div>
+                            </div>
+                            <Badge variant="outline" className="text-[10px] shrink-0 border-emerald-500/50 text-emerald-600 dark:text-emerald-400 bg-background font-bold">
+                              {vacantCount === cap ? 'All Beds Vacant' : `${vacantCount} Bed${vacantCount > 1 ? 's' : ''} Free`}
+                            </Badge>
+                          </div>
 
-                    {/* Occupants & Available Beds */}
-                    <div className="pl-9 space-y-1 text-xs">
-                      {roomTenants.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1 text-muted-foreground">
-                          <span className="text-[10px] font-medium text-foreground">Tenants:</span>
-                          {roomTenants.map((t) => (
-                            <span key={t.id} className="bg-secondary px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground">
-                              {t.name}
-                            </span>
-                          ))}
+                          {/* Occupants & Available Beds */}
+                          <div className="pl-9 space-y-1 text-xs">
+                            {roomTenants.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1 text-muted-foreground">
+                                <span className="text-[10px] font-medium text-foreground">Current Occupants:</span>
+                                {roomTenants.map((t) => (
+                                  <span key={t.id} className="bg-secondary px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground">
+                                    {t.name}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            <p className="text-emerald-600 dark:text-emerald-400 font-medium text-[10px] flex items-center gap-1">
+                              <CheckCircle2 className="size-3 shrink-0" />
+                              {vacantCount} bed{vacantCount > 1 ? 's' : ''} ready for immediate booking
+                            </p>
+                          </div>
                         </div>
-                      )}
-                      {vacantCount > 0 && (
-                        <p className="text-emerald-600 dark:text-emerald-400 font-medium text-[10px] flex items-center gap-1">
-                          <CheckCircle2 className="size-3 shrink-0" />
-                          {vacantCount} unoccupied bed{vacantCount > 1 ? 's' : ''} available
-                        </p>
-                      )}
+                      ))}
                     </div>
                   </div>
-                );
-              })
+                )}
+
+                {/* 2. Fully Occupied Rooms Section */}
+                {occupiedRoomsList.length > 0 && (
+                  <div className="space-y-2 pt-2">
+                    <div className="flex items-center justify-between px-1">
+                      <p className="text-xs font-bold text-muted-foreground flex items-center gap-1.5 uppercase tracking-wider">
+                        <Users className="size-3.5" />
+                        Fully Occupied Rooms ({occupiedRoomsList.length})
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      {occupiedRoomsList.map(({ room, roomNum, roomTenants, cap }) => (
+                        <div
+                          key={room.id}
+                          className="p-3 rounded-xl border border-border bg-card hover:bg-accent/40 transition-colors space-y-2 cursor-pointer group"
+                          onClick={() => setViewingRoom(room)}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="size-7 rounded-lg bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
+                                <BedDouble className="size-3.5" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-bold text-xs sm:text-sm text-foreground truncate group-hover:text-primary">
+                                  Room {roomNum}
+                                </p>
+                                <p className="text-[10px] text-muted-foreground capitalize truncate">
+                                  {room.type || 'Standard'} • {cap} beds total
+                                </p>
+                              </div>
+                            </div>
+                            <Badge variant="default" className="text-[10px] shrink-0">
+                              Fully Occupied
+                            </Badge>
+                          </div>
+
+                          {/* Occupants */}
+                          <div className="pl-9 space-y-1 text-xs">
+                            <div className="flex flex-wrap items-center gap-1 text-muted-foreground">
+                              <span className="text-[10px] font-medium text-foreground">Tenants:</span>
+                              {roomTenants.map((t) => (
+                                <span key={t.id} className="bg-secondary px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground">
+                                  {t.name}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </DialogContent>
@@ -713,6 +975,24 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Global Modals for Profile and Room View */}
+      <TenantDetailsModal
+        isOpen={!!viewingTenant}
+        onClose={() => setViewingTenant(null)}
+        tenant={viewingTenant}
+      />
+
+      <RoomDetailsModal
+        isOpen={!!viewingRoom}
+        onClose={() => setViewingRoom(null)}
+        room={viewingRoom}
+        tenants={tenants}
+        onSelectTenant={(t) => {
+          setViewingRoom(null);
+          setViewingTenant(t);
+        }}
+      />
     </div>
   );
 };
