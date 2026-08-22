@@ -383,14 +383,98 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-secondary/50 text-muted-foreground font-medium border-b border-border">
+        {/* Mobile View: Clean Card List */}
+        <div className="block sm:hidden divide-y divide-border">
+          {filteredTenants.length === 0 ? (
+            <div className="p-8 text-center text-xs text-muted-foreground">
+              {loading ? 'Loading...' : 'No tenants found.'}
+            </div>
+          ) : (
+            filteredTenants.map((tenant) => (
+              <div 
+                key={tenant.id}
+                onClick={() => setViewingTenant(tenant)}
+                className="p-3.5 flex flex-col gap-2.5 hover:bg-muted/40 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="size-8 rounded-full bg-secondary text-foreground flex items-center justify-center font-bold text-xs shrink-0">
+                      {tenant.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-xs text-foreground truncate">{tenant.name}</p>
+                      <p className="text-[10px] text-muted-foreground font-mono">{tenant.phone || 'No phone'}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10px] font-mono font-bold bg-secondary/80 px-2 py-0.5 rounded border border-border">
+                      Room {tenant.roomNumber || 'N/A'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-1 border-t border-border/50 text-xs">
+                  <div className="flex items-center gap-2">
+                    <button 
+                      onClick={(e) => handleToggleRentStatus(tenant, e)}
+                      title={tenant.rentStatus === 'Paid' ? 'Mark as Pending' : 'Mark as Paid'}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        tenant.rentStatus === 'Paid' ? 'bg-foreground' : 'bg-muted-foreground/40'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none inline-block size-4 transform rounded-full bg-white shadow transition duration-200 ease-in-out ${
+                          tenant.rentStatus === 'Paid' ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                    <span className={`text-xs font-bold ${tenant.rentStatus === 'Paid' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'}`}>
+                      {tenant.rentStatus || 'Pending'}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground font-mono">
+                      (₹{tenant.rentAmount?.toLocaleString()})
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button 
+                      onClick={(e) => handleInvite(tenant, e)}
+                      title="Send WhatsApp Invitation"
+                      className="p-1.5 text-foreground hover:bg-accent rounded transition-colors"
+                    >
+                      <MessageCircle className="size-3.5" />
+                    </button>
+                    <button 
+                      onClick={(e) => { e.stopPropagation(); setEditingTenant(tenant); }}
+                      title="Edit Tenant"
+                      className="p-1.5 text-foreground hover:bg-accent rounded transition-colors"
+                    >
+                      <Edit2 className="size-3.5" />
+                    </button>
+                    <button 
+                      onClick={(e) => handleDeleteClick(tenant, e)}
+                      title="Delete Tenant"
+                      className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop / Tablet View: Tight Compact Table */}
+        <div className="hidden sm:block overflow-x-auto">
+          <table className="w-full text-left text-xs sm:text-sm">
+            <thead className="bg-secondary/40 text-muted-foreground font-medium border-b border-border text-xs">
               <tr>
-                <th className="px-6 py-3 font-medium">Name</th>
-                <th className="px-6 py-3 font-medium">Room</th>
-                <th className="px-6 py-3 font-medium">Rent Status</th>
-                <th className="px-6 py-3 font-medium text-right">Actions</th>
+                <th className="px-3.5 py-2.5 font-medium">Tenant</th>
+                <th className="px-3.5 py-2.5 font-medium">Room</th>
+                <th className="px-3.5 py-2.5 font-medium">Rent Status</th>
+                <th className="px-3.5 py-2.5 font-medium text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -398,79 +482,74 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                 <tr 
                   key={tenant.id} 
                   onClick={() => setViewingTenant(tenant)}
-                  className="hover:bg-muted/50 transition-colors group cursor-pointer"
+                  className="hover:bg-muted/40 transition-colors group cursor-pointer"
                 >
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-md bg-secondary text-secondary-foreground flex items-center justify-center font-bold text-xs">
+                  <td className="px-3.5 py-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="size-7 rounded-md bg-secondary text-secondary-foreground flex items-center justify-center font-bold text-xs shrink-0">
                         {tenant.name.charAt(0).toUpperCase()}
                       </div>
-                      <div className="flex flex-col">
-                        <span className="font-medium text-foreground">{tenant.name}</span>
-                        <span className="text-[10px] text-muted-foreground">{tenant.phone}</span>
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-medium text-foreground text-xs sm:text-sm">{tenant.name}</span>
+                        <span className="text-[10px] text-muted-foreground font-mono">{tenant.phone}</span>
                       </div>
                     </div>
                   </td>
-                  <td className="px-6 py-4 font-mono text-xs text-muted-foreground">
+                  <td className="px-3.5 py-2.5 font-mono text-xs text-muted-foreground">
                     #{tenant.roomNumber || 'N/A'}
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-4">
+                  <td className="px-3.5 py-2.5">
+                    <div className="flex items-center gap-3">
                       <button 
                         onClick={(e) => handleToggleRentStatus(tenant, e)}
                         title={tenant.rentStatus === 'Paid' ? 'Mark as Pending' : 'Mark as Paid'}
-                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          tenant.rentStatus === 'Paid' ? 'bg-foreground' : 'bg-muted-foreground'
+                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                          tenant.rentStatus === 'Paid' ? 'bg-foreground' : 'bg-muted-foreground/40'
                         }`}
                       >
                         <span className="sr-only">Toggle rent status</span>
                         <span
                           aria-hidden="true"
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                            tenant.rentStatus === 'Paid' ? 'translate-x-5' : 'translate-x-0'
+                          className={`pointer-events-none inline-block size-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                            tenant.rentStatus === 'Paid' ? 'translate-x-4' : 'translate-x-0'
                           }`}
                         />
                       </button>
-                      <div className="flex flex-col">
-                        <span className={`text-sm font-bold tracking-tight ${
-                          tenant.rentStatus === 'Paid' ? 'text-foreground' : 'text-muted-foreground'
+                      <div className="flex items-center gap-1.5">
+                        <span className={`text-xs font-bold ${
+                          tenant.rentStatus === 'Paid' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'
                         }`}>
                           {tenant.rentStatus}
                         </span>
-                        <span className="text-[10px] text-muted-foreground font-mono">
+                        <span className="text-[11px] text-muted-foreground font-mono">
                           ₹{tenant.rentAmount?.toLocaleString()}
                         </span>
                       </div>
                     </div>
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center justify-end gap-2">
-                      {/* Invite Button - Green WhatsApp Icon */}
+                  <td className="px-3.5 py-2.5">
+                    <div className="flex items-center justify-end gap-1.5">
                       <button 
                         onClick={(e) => handleInvite(tenant, e)}
                         title="Send WhatsApp Invitation"
-                        className="p-2 text-foreground hover:bg-accent rounded-md transition-colors"
+                        className="p-1.5 text-foreground hover:bg-accent rounded-md transition-colors"
                       >
-                        <MessageCircle className="w-4 h-4" />
+                        <MessageCircle className="size-3.5" />
                       </button>
-                      
-                      {/* Edit Button - Orange */}
                       <button 
                         onClick={(e) => { e.stopPropagation(); setEditingTenant(tenant); }}
                         title="Edit Tenant"
-                        className="p-2 text-foreground hover:bg-accent rounded-md transition-colors"
+                        className="p-1.5 text-foreground hover:bg-accent rounded-md transition-colors"
                       >
-                        <Edit2 className="w-4 h-4" />
+                        <Edit2 className="size-3.5" />
                       </button>
-                      
-                      {/* Delete Button - Red */}
                       <button 
                         onClick={(e) => handleDeleteClick(tenant, e)}
                         title="Delete Tenant"
-                        className="p-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md transition-colors"
+                        className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md transition-colors"
                         type="button"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="size-3.5" />
                       </button>
                     </div>
                   </td>
@@ -478,7 +557,7 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
               ))}
               {filteredTenants.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-6 py-8 text-center text-muted-foreground">
+                  <td colSpan={4} className="px-4 py-8 text-center text-xs text-muted-foreground">
                     {loading ? 'Loading...' : 'No tenants found.'}
                   </td>
                 </tr>

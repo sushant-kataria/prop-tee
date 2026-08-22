@@ -100,128 +100,217 @@ const Applications: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 animate-in fade-in duration-300 pb-28 md:pb-12">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Applications</h1>
-        <p className="text-sm text-muted-foreground mt-1">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Applications</h1>
+        <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
           Approve a signup (assign a room) or deny it. Tenants can use the portal only after approval.
         </p>
       </div>
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && <p className="text-xs sm:text-sm text-destructive">{error}</p>}
 
       {loading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="size-6 animate-spin text-muted-foreground" />
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-sm">
-            <thead className="bg-secondary/40 text-left">
-              <tr>
-                <th className="px-3 py-3 font-medium">Name</th>
-                <th className="px-3 py-3 font-medium">Father's Name</th>
-                <th className="px-3 py-3 font-medium">Mobile</th>
-                <th className="px-3 py-3 font-medium">Permanent address</th>
-                <th className="px-3 py-3 font-medium">Room No.</th>
-                <th className="px-3 py-3 font-medium">Decision</th>
-                <th className="px-3 py-3 font-medium">Police verification</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-3 py-10 text-center text-muted-foreground">
-                    No applications yet.
-                  </td>
-                </tr>
-              ) : (
-                rows.map((row) => {
-                  const room = row.roomNumber?.trim();
-                  return (
-                    <tr key={row.id} className="border-t border-border align-top">
-                      <td className="px-3 py-3">
-                        <p className="font-medium uppercase">{row.name}</p>
-                        <p className="text-xs text-muted-foreground">{row.email}</p>
-                        <Badge variant="outline" className="mt-1 text-[10px]">
+        <div className="rounded-xl border border-border overflow-hidden bg-card">
+          {/* Mobile View: Cards */}
+          <div className="block sm:hidden divide-y divide-border">
+            {rows.length === 0 ? (
+              <div className="px-3 py-10 text-center text-xs text-muted-foreground">
+                No applications yet.
+              </div>
+            ) : (
+              rows.map((row) => {
+                const room = row.roomNumber?.trim();
+                return (
+                  <div key={row.id} className="p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-xs text-foreground uppercase">{row.name}</p>
+                        <p className="text-[10px] text-muted-foreground">{row.email}</p>
+                        <p className="text-[10px] text-muted-foreground font-mono mt-0.5">{row.phone || 'No mobile'}</p>
+                      </div>
+                      <div className="text-right">
+                        <Badge variant={row.application_status === 'approved' ? 'default' : 'outline'} className="text-[10px]">
                           {row.application_status || 'pending'}
                         </Badge>
-                      </td>
-                      <td className="px-3 py-3 uppercase">{row.father_name || row.emergency_name || '—'}</td>
-                      <td className="px-3 py-3 whitespace-nowrap">{row.phone || '—'}</td>
-                      <td className="px-3 py-3 max-w-[220px]">{row.home_address || row.address || '—'}</td>
-                      <td className="px-3 py-3">
-                        {room ? <p className="font-semibold">{room}</p> : <span className="text-muted-foreground">—</span>}
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="flex flex-col gap-2 min-w-[140px]">
-                          {row.application_status !== 'approved' && (
-                            <Button
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => {
-                                setAllotFor(row);
-                                setRoomNumber(room || '');
-                                setRentAmount(String(row.rentAmount || 6500));
-                              }}
-                            >
-                              Approve
-                            </Button>
-                          )}
-                          {row.application_status === 'approved' && (
+                        {room && (
+                          <p className="text-[10px] font-mono font-bold text-foreground mt-1">
+                            Room {room}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1 border-t border-border/50">
+                      {row.application_status !== 'approved' && (
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          className="flex-1 h-8 text-xs font-semibold"
+                          onClick={() => {
+                            setAllotFor(row);
+                            setRoomNumber(room || '');
+                            setRentAmount(String(row.rentAmount || 6500));
+                          }}
+                        >
+                          Approve
+                        </Button>
+                      )}
+                      {row.application_status === 'approved' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          className="flex-1 h-8 text-xs"
+                          onClick={() => {
+                            setAllotFor(row);
+                            setRoomNumber(room || '');
+                            setRentAmount(String(row.rentAmount || 6500));
+                          }}
+                        >
+                          Change Room
+                        </Button>
+                      )}
+                      {row.application_status !== 'rejected' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          className="h-8 text-xs text-destructive hover:text-destructive"
+                          onClick={() => handleDeny(row)}
+                        >
+                          Deny
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={pvrBusyId === row.id}
+                        className="h-8 text-xs px-2"
+                        title="Police Verification PDF"
+                        onClick={() => handlePvr(row, 'open')}
+                      >
+                        <FileText className="size-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop / Tablet View: Table */}
+          <div className="hidden sm:block overflow-x-auto">
+            <table className="w-full text-xs sm:text-sm">
+              <thead className="bg-secondary/40 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-3.5 py-2.5 font-medium">Applicant</th>
+                  <th className="px-3.5 py-2.5 font-medium">Father's Name</th>
+                  <th className="px-3.5 py-2.5 font-medium">Mobile</th>
+                  <th className="px-3.5 py-2.5 font-medium">Permanent Address</th>
+                  <th className="px-3.5 py-2.5 font-medium">Room No.</th>
+                  <th className="px-3.5 py-2.5 font-medium">Decision</th>
+                  <th className="px-3.5 py-2.5 font-medium">PVR</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-3 py-10 text-center text-muted-foreground text-xs">
+                      No applications yet.
+                    </td>
+                  </tr>
+                ) : (
+                  rows.map((row) => {
+                    const room = row.roomNumber?.trim();
+                    return (
+                      <tr key={row.id} className="hover:bg-muted/30 align-top">
+                        <td className="px-3.5 py-2.5">
+                          <p className="font-medium uppercase text-xs text-foreground">{row.name}</p>
+                          <p className="text-[10px] text-muted-foreground">{row.email}</p>
+                          <Badge variant="outline" className="mt-1 text-[9px] h-4 py-0">
+                            {row.application_status || 'pending'}
+                          </Badge>
+                        </td>
+                        <td className="px-3.5 py-2.5 uppercase text-xs">{row.father_name || row.emergency_name || '—'}</td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs">{row.phone || '—'}</td>
+                        <td className="px-3.5 py-2.5 max-w-[200px] text-xs text-muted-foreground">{row.home_address || row.address || '—'}</td>
+                        <td className="px-3.5 py-2.5">
+                          {room ? <span className="font-mono font-semibold text-xs">#{room}</span> : <span className="text-muted-foreground text-xs">—</span>}
+                        </td>
+                        <td className="px-3.5 py-2.5">
+                          <div className="flex flex-col gap-1.5 min-w-[110px]">
+                            {row.application_status !== 'approved' && (
+                              <Button
+                                size="sm"
+                                disabled={busy}
+                                className="h-7 text-xs"
+                                onClick={() => {
+                                  setAllotFor(row);
+                                  setRoomNumber(room || '');
+                                  setRentAmount(String(row.rentAmount || 6500));
+                                }}
+                              >
+                                Approve
+                              </Button>
+                            )}
+                            {row.application_status === 'approved' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                className="h-7 text-xs"
+                                onClick={() => {
+                                  setAllotFor(row);
+                                  setRoomNumber(room || '');
+                                  setRentAmount(String(row.rentAmount || 6500));
+                                }}
+                              >
+                                Change room
+                              </Button>
+                            )}
+                            {row.application_status !== 'rejected' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                className="h-7 text-xs text-destructive hover:text-destructive"
+                                onClick={() => handleDeny(row)}
+                              >
+                                Deny
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3.5 py-2.5">
+                          <div className="flex flex-col gap-1.5 min-w-[120px]">
                             <Button
                               size="sm"
                               variant="outline"
-                              disabled={busy}
-                              onClick={() => {
-                                setAllotFor(row);
-                                setRoomNumber(room || '');
-                                setRentAmount(String(row.rentAmount || 6500));
-                              }}
+                              className="h-7 text-xs gap-1"
+                              disabled={pvrBusyId === row.id}
+                              onClick={() => handlePvr(row, 'open')}
                             >
-                              Change room
+                              {pvrBusyId === row.id ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <Printer className="size-3.5" />
+                              )}
+                              View PVR
                             </Button>
-                          )}
-                          {row.application_status !== 'rejected' && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => handleDeny(row)}
-                            >
-                              Deny
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="flex flex-col gap-2 min-w-[150px]">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={pvrBusyId === row.id}
-                            onClick={() => handlePvr(row, 'open')}
-                          >
-                            {pvrBusyId === row.id ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}
-                            Open PVR
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={pvrBusyId === row.id}
-                            onClick={() => handlePvr(row, 'download')}
-                          >
-                            <Printer className="size-4" />
-                            Print / save
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

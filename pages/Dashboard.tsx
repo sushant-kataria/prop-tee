@@ -215,39 +215,38 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300 pb-28 md:pb-12">
-      {/* Header with Title & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
+          <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
             Overview for <span className="font-semibold text-foreground">{formattedMonthName}</span>
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-          <div className="relative flex-1 sm:flex-none">
-            <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="relative w-[138px] sm:w-[165px]">
+            <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
             <Input
               type="month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
               max={new Date().toISOString().slice(0, 7)}
-              className="pl-9 h-9 sm:h-10 text-xs sm:text-sm cursor-pointer w-full sm:w-[170px]"
+              className="pl-8 pr-1.5 h-8 sm:h-9 text-xs cursor-pointer w-full font-medium"
             />
           </div>
           <Button
             size="sm"
             onClick={generatePDF}
             disabled={isLoading}
-            className="h-9 sm:h-10 text-xs sm:text-sm font-medium shrink-0"
+            className="h-8 sm:h-9 px-2.5 sm:px-3 text-xs font-medium shrink-0 gap-1.5"
           >
-            <Download className="size-3.5 sm:size-4" />
-            <span className="hidden xs:inline">Generate</span> Report
+            <Download className="size-3.5" />
+            <span>Report</span>
           </Button>
         </div>
       </div>
 
       {/* Stats Cards — 2 Columns on Mobile, 4 Columns on Desktop */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <StatCard 
           title="Total Tenants" 
           value={totalTenants} 
@@ -389,28 +388,28 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
               <p className="text-center py-8 text-sm text-muted-foreground">No matching tenants found.</p>
             ) : (
               filteredTenants.map(t => (
-                <div key={t.id} className="p-3 rounded-lg border border-border bg-card hover:bg-accent/40 transition-colors flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="size-9 rounded-full bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
+                <div key={t.id} className="p-3 rounded-xl border border-border bg-card hover:bg-accent/40 transition-colors flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="size-8 rounded-full bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
                       {(t.name || 'U').charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-semibold text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
-                      <p className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
-                        <span>Room <strong className="text-foreground">{t.roomNumber || 'N/A'}</strong></span>
+                      <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground mt-0.5">
+                        <span className="font-medium text-foreground">Room {t.roomNumber || 'N/A'}</span>
                         <span>•</span>
-                        <span>Rent: <strong className="text-foreground">₹{Number(t.rentAmount || 0).toLocaleString()}</strong></span>
+                        <span>₹{Number(t.rentAmount || 0).toLocaleString()}/mo</span>
                         {t.phone && (
                           <>
                             <span>•</span>
-                            <span className="font-mono text-[11px]">{t.phone}</span>
+                            <span className="font-mono text-[10px]">{t.phone}</span>
                           </>
                         )}
-                      </p>
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <Badge variant={t.status === 'Active' ? 'default' : t.status === 'Notice Period' ? 'secondary' : 'outline'}>
+                    <Badge variant={t.status === 'Active' ? 'default' : t.status === 'Notice Period' ? 'secondary' : 'outline'} className="text-[10px]">
                       {t.status || 'Active'}
                     </Badge>
                   </div>
@@ -467,29 +466,29 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
               currentMonthPayments.map(p => {
                 const tenant = tenants.find(t => t.id === p.tenantId);
                 return (
-                  <div key={p.id} className="p-3 rounded-lg border border-border bg-card flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                  <div key={p.id} className="p-3 rounded-xl border border-border bg-card flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div className="size-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">
                         <IndianRupee className="size-4" />
                       </div>
                       <div className="min-w-0">
-                        <p className="font-semibold text-sm text-foreground truncate">
-                          {tenant?.name || 'Tenant ID ' + p.tenantId}
+                        <p className="font-semibold text-xs sm:text-sm text-foreground truncate">
+                          {tenant?.name || 'Tenant #' + p.tenantId}
                         </p>
-                        <p className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
-                          <span>Room {tenant?.roomNumber || 'N/A'}</span>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground mt-0.5">
+                          <span className="font-medium text-foreground">Room {tenant?.roomNumber || (tenant as any)?.room_number || 'N/A'}</span>
                           <span>•</span>
-                          <span>{p.date ? new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date'}</span>
+                          <span>{p.date ? new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'No date'}</span>
                           <span>•</span>
-                          <span className="font-medium text-foreground">{p.method || 'UPI'}</span>
-                        </p>
+                          <span>{p.method || 'Cash'}</span>
+                        </div>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="font-mono font-bold text-base text-emerald-600 dark:text-emerald-400">
+                      <p className="font-mono font-bold text-sm sm:text-base text-emerald-600 dark:text-emerald-400">
                         +₹{Number(p.amount || 0).toLocaleString()}
                       </p>
-                      <Badge variant="outline" className="text-[10px] mt-0.5">
+                      <Badge variant="outline" className="text-[9px] h-4 py-0 px-1 mt-0.5">
                         {p.type || 'Rent'}
                       </Badge>
                     </div>

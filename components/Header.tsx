@@ -33,6 +33,9 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
   const navigate = useNavigate();
   const { signOut, user, role } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
+  const [clearedTimestamp, setClearedTimestamp] = useState<number>(() => {
+    return Number(localStorage.getItem('pg_notifications_cleared_at') || 0);
+  });
 
   const { data: allPayments } = useSupabase<Payment>('payments');
   const { data: allComplaints } = useSupabase<Complaint>('complaints');
@@ -42,12 +45,13 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
   const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
 
   // Compute dynamic notifications
-  const notifications = useMemo(() => {
+  const rawNotifications = useMemo(() => {
     const list: Array<{
       id: string;
       title: string;
       description: string;
       time?: string;
+      timestamp: number;
       type: 'payment' | 'due' | 'complaint' | 'application';
       link: string;
     }> = [];
@@ -59,11 +63,13 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
 
     recentPayments.forEach(p => {
       const tenant = allTenants.find(t => t.id === p.tenantId);
+      const timeMs = p.date ? new Date(p.date).getTime() : Date.now();
       list.push({
         id: `pay-${p.id}`,
         title: 'Rent Payment Received',
         description: `₹${Number(p.amount || 0).toLocaleString()} received from ${tenant?.name || 'Tenant'} (Room ${tenant?.roomNumber || 'N/A'})`,
         time: p.date ? new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Recently',
+        timestamp: timeMs,
         type: 'payment',
         link: '/payments',
       });
@@ -76,6 +82,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
         id: `app-${app.id}`,
         title: 'New Room Application',
         description: `${app.name || 'Applicant'} applied for ${app.room_type || 'a room'}`,
+        timestamp: app.created_at ? new Date(app.created_at).getTime() : Date.now(),
         type: 'application',
         link: '/applications',
       });
@@ -88,6 +95,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
         id: `comp-${c.id}`,
         title: 'Maintenance Issue',
         description: `${c.title || 'Complaint'} lodged for room maintenance`,
+        timestamp: c.created_at ? new Date(c.created_at).getTime() : Date.now(),
         type: 'complaint',
         link: '/complaints',
       });
@@ -106,6 +114,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
         id: 'dues-summary',
         title: 'Rent Payment Pending',
         description: `${unpaidTenants.length} active tenant${unpaidTenants.length > 1 ? 's have' : ' has'} pending dues for this month.`,
+        timestamp: Date.now(),
         type: 'due',
         link: '/dashboard',
       });
@@ -113,6 +122,19 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
 
     return list;
   }, [allPayments, allComplaints, allTenants, allApplications, currentMonth]);
+
+  // Filter by cleared timestamp
+  const notifications = useMemo(() => {
+    if (!clearedTimestamp) return rawNotifications;
+    return rawNotifications.filter(n => n.timestamp > clearedTimestamp);
+  }, [rawNotifications, clearedTimestamp]);
+
+  const handleClearAll = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const now = Date.now();
+    localStorage.setItem('pg_notifications_cleared_at', String(now));
+    setClearedTimestamp(now);
+  };
 
   const handleNotificationClick = (link: string) => {
     setShowNotifications(false);
@@ -179,7 +201,18 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
                   </Badge>
                 )}
               </div>
-              <span className="text-[11px] text-muted-foreground font-medium">Real-time alerts</span>
+              {notifications.length > 0 ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleClearAll}
+                  className="text-xs h-7 text-muted-foreground hover:text-foreground px-2"
+                >
+                  Clear All
+                </Button>
+              ) : (
+                <span className="text-[11px] text-muted-foreground font-medium">Real-time alerts</span>
+              )}
             </div>
             
             <div className="max-h-[340px] overflow-y-auto divide-y divide-border">

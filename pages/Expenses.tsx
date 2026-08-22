@@ -174,80 +174,126 @@ const Expenses: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-28 md:pb-12">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-           <h1 className="text-2xl font-bold tracking-tight text-foreground">Expenses</h1>
-           <p className="text-sm text-muted-foreground">Track property maintenance and operational costs.</p>
+           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">Expenses</h1>
+           <p className="text-xs sm:text-sm text-muted-foreground">Track property maintenance and operational costs.</p>
         </div>
-        <div className="flex items-center gap-4">
-            <div className="bg-secondary text-foreground px-4 py-2 rounded-lg flex items-center gap-2">
-                <Receipt className="w-5 h-5" />
-                <span className="font-bold text-lg">₹{totalExpenses.toLocaleString()}</span>
-                <span className="text-xs text-muted-foreground font-medium">Total Spent</span>
+        <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
+            <div className="bg-secondary/60 border border-border text-foreground px-3 py-1.5 rounded-lg flex items-center gap-2">
+                <Receipt className="size-4 text-muted-foreground" />
+                <span className="font-bold text-base sm:text-lg font-mono">₹{totalExpenses.toLocaleString()}</span>
+                <span className="text-[11px] text-muted-foreground font-medium">Spent</span>
             </div>
             <button 
                 onClick={() => setIsModalOpen(true)}
-                className="bg-primary text-primary-foreground px-4 py-2 rounded-md text-sm font-medium hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-2 h-full"
+                className="bg-primary text-primary-foreground px-3 py-2 rounded-lg text-xs font-semibold hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-1.5"
             >
-                <Plus className="w-4 h-4" /> Add Expense
+                <Plus className="size-3.5" /> Add Expense
             </button>
         </div>
       </div>
 
       <div className="bg-card rounded-xl border border-border shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-secondary/50 text-muted-foreground font-medium border-b border-border">
+        {/* Mobile View: Cards */}
+        <div className="block sm:hidden divide-y divide-border">
+          {expenses.length === 0 ? (
+            <div className="p-8 text-center text-xs text-muted-foreground">
+              {loading ? 'Loading...' : 'No expenses recorded.'}
+            </div>
+          ) : (
+            expenses.sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((expense) => (
+              <div key={expense.id} className="p-3 flex items-center justify-between gap-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-xs text-foreground truncate">{expense.title}</p>
+                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground mt-0.5">
+                    <span>{expense.date}</span>
+                    <span>•</span>
+                    <span className="text-foreground">{expense.category}</span>
+                    {expense.description && (
+                      <>
+                        <span>•</span>
+                        <span className="truncate max-w-[120px]">{expense.description}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <p className="font-mono font-bold text-xs text-destructive">
+                    -₹{expense.amount.toLocaleString()}
+                  </p>
+                  <button 
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleDelete(expense.id);
+                    }}
+                    className="p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors"
+                    title="Delete Expense"
+                    type="button"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop / Tablet View: Tight Compact Table */}
+        <div className="hidden sm:block overflow-x-auto">
+          <table className="w-full text-left text-xs sm:text-sm">
+            <thead className="bg-secondary/40 text-muted-foreground font-medium border-b border-border text-xs">
               <tr>
-                <th className="px-6 py-3">Date</th>
-                <th className="px-6 py-3">Title</th>
-                <th className="px-6 py-3">Category</th>
-                <th className="px-6 py-3">Description</th>
-                <th className="px-6 py-3 text-right">Amount</th>
-                <th className="px-6 py-3 text-right">Action</th>
+                <th className="px-3.5 py-2.5">Date</th>
+                <th className="px-3.5 py-2.5">Title</th>
+                <th className="px-3.5 py-2.5">Category</th>
+                <th className="px-3.5 py-2.5">Description</th>
+                <th className="px-3.5 py-2.5 text-right">Amount</th>
+                <th className="px-3.5 py-2.5 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {expenses.sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((expense) => (
-                <tr key={expense.id} className="hover:bg-muted/50 transition-colors">
-                  <td className="px-6 py-4 text-muted-foreground font-mono text-xs">
+                <tr key={expense.id} className="hover:bg-muted/40 transition-colors">
+                  <td className="px-3.5 py-2.5 text-muted-foreground font-mono text-xs">
                     {expense.date}
                   </td>
-                  <td className="px-6 py-4 font-medium text-foreground">
+                  <td className="px-3.5 py-2.5 font-medium text-foreground">
                     {expense.title}
                   </td>
-                  <td className="px-6 py-4">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-secondary text-foreground border border-border">
+                  <td className="px-3.5 py-2.5">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-secondary text-foreground border border-border">
                         {expense.category}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-muted-foreground max-w-xs truncate">
+                  <td className="px-3.5 py-2.5 text-muted-foreground max-w-xs truncate text-xs">
                     {expense.description || '-'}
                   </td>
-                  <td className="px-6 py-4 text-right font-mono font-medium">
+                  <td className="px-3.5 py-2.5 text-right font-mono font-bold text-xs text-foreground">
                     - ₹{expense.amount.toLocaleString()}
                   </td>
-                   <td className="px-6 py-4 text-right">
+                   <td className="px-3.5 py-2.5 text-right">
                     <button 
                         onClick={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          console.log('🖱️ Delete button clicked for expense:', expense.id);
                           handleDelete(expense.id);
                         }}
-                        className="p-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md transition-colors"
+                        className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md transition-colors"
                         title="Delete Expense"
                         type="button"
                     >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="size-3.5" />
                     </button>
                    </td>
                 </tr>
               ))}
               {expenses.length === 0 && (
                 <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-muted-foreground">
+                    <td colSpan={6} className="px-4 py-8 text-center text-xs text-muted-foreground">
                         {loading ? 'Loading...' : 'No expenses recorded.'}
                     </td>
                 </tr>
