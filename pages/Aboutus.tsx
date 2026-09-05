@@ -51,6 +51,24 @@ const GoogleG: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
+const AVERAGE_RATING = 4.8;
+
+const RatingStars: React.FC<{ rating: number }> = ({ rating }) => (
+  <span className="inline-flex items-center" aria-hidden="true">
+    {Array.from({ length: 5 }).map((_, starIndex) => {
+      const fill = Math.min(1, Math.max(0, rating - starIndex));
+      return (
+        <span key={starIndex} className="relative size-2.5 shrink-0">
+          <Star className="absolute inset-0 size-2.5 fill-[#FABB05]/25 text-[#FABB05]/25" />
+          <span className="absolute inset-0 overflow-hidden" style={{ width: `${fill * 100}%` }}>
+            <Star className="size-2.5 fill-[#FABB05] text-[#FABB05]" />
+          </span>
+        </span>
+      );
+    })}
+  </span>
+);
+
 const statSignClassName =
   'mt-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-semibold tracking-wide text-foreground';
 
@@ -75,12 +93,19 @@ const AboutUs: React.FC = () => {
     index: number;
   } | null>(null);
 
+  const openWhatsApp = (message: string) => {
+    window.open(`https://wa.me/919818302465?text=${encodeURIComponent(message)}`, '_blank');
+  };
+
   const handleBookRoom = (roomType?: string) => {
-    const phoneNumber = '919818302465';
     const message = roomType
       ? `Hi! I'm interested in booking a ${roomType} at AshirwadPG. Can you please provide more details?`
       : `Hi! I'm interested in booking a room at AshirwadPG. Can you please provide more details?`;
-    window.open(`https://wa.me/${phoneNumber}?text=${encodeURIComponent(message)}`, '_blank');
+    openWhatsApp(message);
+  };
+
+  const handleSupport = () => {
+    openWhatsApp('Hi! I need help with AshirwadPG. Can you please assist?');
   };
 
   const scrollToSection = (sectionId: string) => {
@@ -147,7 +172,7 @@ const AboutUs: React.FC = () => {
     { value: '2008', label: 'Since', sign: 'since' as const },
     { value: '1000+', label: 'Happy Residents', sign: 'residents' as const },
     { value: '₹4,500', label: 'Starting From', sign: 'price' as const },
-    { value: '4.8', label: 'Average Rating', sign: 'google' as const },
+    { value: AVERAGE_RATING.toFixed(1), label: 'Average Rating', sign: 'google' as const },
     { value: '24/7', label: 'Support', sign: 'support' as const },
   ];
 
@@ -290,11 +315,7 @@ const AboutUs: React.FC = () => {
                     <GoogleG className="size-3.5 shrink-0" />
                     Google Reviews
                   </span>
-                  <span className="inline-flex items-center text-[#FABB05]" aria-hidden="true">
-                    {Array.from({ length: 5 }).map((_, starIndex) => (
-                      <Star key={starIndex} className="size-2.5 fill-current" />
-                    ))}
-                  </span>
+                  <RatingStars rating={AVERAGE_RATING} />
                 </a>
               ) : stat.sign === 'since' ? (
                 <div className={statSignClassName}>
@@ -312,7 +333,7 @@ const AboutUs: React.FC = () => {
                   Per bed
                 </button>
               ) : (
-                <button type="button" onClick={() => handleBookRoom()} className={`${statSignClassName} hover:bg-accent`}>
+                <button type="button" onClick={handleSupport} className={`${statSignClassName} hover:bg-accent`}>
                   <Headphones className="size-3.5 shrink-0" />
                   WhatsApp
                 </button>
