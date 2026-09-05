@@ -127,7 +127,9 @@ const PostLoginRedirect: React.FC = () => {
 
   const isOwner = role === 'owner' || (user?.email && ADMIN_EMAILS.has(user.email.toLowerCase()));
   if ((session || isDemo) && isOwner) {
-    const authPages = new Set(['/', '/login', '/auth', '/login/owner', '/admin', '/my-dashboard', '/my-payments', '/my-complaints']);
+    // Keep the public homepage (/) reachable while logged in as owner/admin.
+    // Only bounce away from auth/login portals and tenant-only pages.
+    const authPages = new Set(['/login', '/auth', '/login/owner', '/admin', '/my-dashboard', '/my-payments', '/my-complaints']);
     if (authPages.has(location.pathname)) {
       console.log(`[POST_LOGIN_REDIRECT] Authenticated owner on '${location.pathname}' -> forwarding to /dashboard`);
       return <Navigate to="/dashboard" replace />;
@@ -295,7 +297,9 @@ const AppContent: React.FC = () => {
     const isOwner = role === 'owner' || (user?.email && ADMIN_EMAILS.has(user.email.toLowerCase()));
     if (!loading && (session || isDemo) && isOwner) {
       const hash = window.location.hash;
-      if (!hash || hash === '#/' || hash === '#/login' || hash === '#/admin' || hash === '#/auth' || hash === '#/my-dashboard') {
+      // Allow the public site root (no hash / #/) while logged in.
+      // Only bounce owners away from auth portals and tenant pages.
+      if (hash === '#/login' || hash === '#/admin' || hash === '#/auth' || hash === '#/my-dashboard') {
         window.location.hash = '#/dashboard';
       }
     }
