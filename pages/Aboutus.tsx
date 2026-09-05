@@ -3,7 +3,8 @@ import {
   Home, Wifi, Utensils, MapPin, Navigation, Phone, Mail, CheckCircle2,
   Users, Tv, Droplet, Wind, Camera, BedDouble, BedSingle, Coffee,
   Menu, Shield, Clock, ChevronLeft, ChevronRight,
-  Smartphone, MessageSquare, Receipt, IndianRupee
+  Smartphone, MessageSquare, Receipt, IndianRupee,
+  CalendarDays, Headphones, Star,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
@@ -39,6 +40,38 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
+const GOOGLE_REVIEWS_URL = 'https://maps.app.goo.gl/LeHBbHMtAKrABLYh8';
+
+const GoogleG: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.46c-.28 1.5-1.13 2.77-2.4 3.62v3.01h3.88c2.27-2.09 3.55-5.17 3.55-8.87z" />
+    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.88-3.01c-1.08.72-2.45 1.15-4.05 1.15-3.11 0-5.75-2.1-6.69-4.92H1.3v3.09C3.28 21.3 7.31 24 12 24z" />
+    <path fill="#FBBC05" d="M5.31 14.31A7.2 7.2 0 0 1 4.94 12c0-.8.14-1.58.37-2.31V6.6H1.3A12 12 0 0 0 0 12c0 1.94.46 3.77 1.3 5.4l4.01-3.09z" />
+    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.45-3.45C17.95 1.14 15.24 0 12 0 7.31 0 3.28 2.7 1.3 6.6l4.01 3.09C6.25 6.87 8.89 4.75 12 4.75z" />
+  </svg>
+);
+
+const AVERAGE_RATING = 4.8;
+
+const RatingStars: React.FC<{ rating: number }> = ({ rating }) => (
+  <span className="inline-flex items-center" aria-hidden="true">
+    {Array.from({ length: 5 }).map((_, starIndex) => {
+      const fill = Math.min(1, Math.max(0, rating - starIndex));
+      return (
+        <span key={starIndex} className="relative size-2.5 shrink-0">
+          <Star className="absolute inset-0 size-2.5 fill-[#FABB05]/25 text-[#FABB05]/25" />
+          <span className="absolute inset-0 overflow-hidden" style={{ width: `${fill * 100}%` }}>
+            <Star className="size-2.5 fill-[#FABB05] text-[#FABB05]" />
+          </span>
+        </span>
+      );
+    })}
+  </span>
+);
+
+const statSignClassName =
+  'mt-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-semibold tracking-wide text-foreground';
+
 const IMAGES = {
   hero: '/images/heroo.jpg',
   single: '/images/1room1.jpg',
@@ -60,12 +93,19 @@ const AboutUs: React.FC = () => {
     index: number;
   } | null>(null);
 
+  const openWhatsApp = (message: string) => {
+    window.open(`https://wa.me/919818302465?text=${encodeURIComponent(message)}`, '_blank');
+  };
+
   const handleBookRoom = (roomType?: string) => {
-    const phoneNumber = '919818302465';
     const message = roomType
       ? `Hi! I'm interested in booking a ${roomType} at AshirwadPG. Can you please provide more details?`
       : `Hi! I'm interested in booking a room at AshirwadPG. Can you please provide more details?`;
-    window.open(`https://wa.me/${phoneNumber}?text=${encodeURIComponent(message)}`, '_blank');
+    openWhatsApp(message);
+  };
+
+  const handleSupport = () => {
+    openWhatsApp('Hi! I need help with AshirwadPG. Can you please assist?');
   };
 
   const scrollToSection = (sectionId: string) => {
@@ -129,11 +169,11 @@ const AboutUs: React.FC = () => {
   ];
 
   const stats = [
-    { value: '2008', label: 'Since' },
-    { value: '1000+', label: 'Happy Residents' },
-    { value: '₹4,500', label: 'Starting From' },
-    { value: '4.8', label: 'Average Rating' },
-    { value: '24/7', label: 'Support' },
+    { value: '2008', label: 'Since', sign: 'since' as const },
+    { value: '1000+', label: 'Happy Residents', sign: 'residents' as const },
+    { value: '₹4,500', label: 'Starting From', sign: 'price' as const },
+    { value: AVERAGE_RATING.toFixed(1), label: 'Average Rating', sign: 'google' as const },
+    { value: '24/7', label: 'Support', sign: 'support' as const },
   ];
 
   const appFeatures = [
@@ -263,6 +303,41 @@ const AboutUs: React.FC = () => {
             <FadeIn key={stat.label} delay={i * 0.08} className="text-center">
               <div className="text-3xl md:text-4xl font-bold">{stat.value}</div>
               <div className="mt-1 text-sm font-medium">{stat.label}</div>
+              {stat.sign === 'google' ? (
+                <a
+                  href={GOOGLE_REVIEWS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 inline-flex flex-col items-center gap-0.5 rounded-xl border border-border bg-card px-3 py-1.5 hover:bg-accent"
+                  aria-label="Read Ashirwad PG Google reviews"
+                >
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide">
+                    <GoogleG className="size-3.5 shrink-0" />
+                    Google Reviews
+                  </span>
+                  <RatingStars rating={AVERAGE_RATING} />
+                </a>
+              ) : stat.sign === 'since' ? (
+                <div className={statSignClassName}>
+                  <CalendarDays className="size-3.5 shrink-0" />
+                  Established
+                </div>
+              ) : stat.sign === 'residents' ? (
+                <div className={statSignClassName}>
+                  <Users className="size-3.5 shrink-0" />
+                  Community
+                </div>
+              ) : stat.sign === 'price' ? (
+                <button type="button" onClick={() => scrollToSection('rooms')} className={`${statSignClassName} hover:bg-accent`}>
+                  <IndianRupee className="size-3.5 shrink-0" />
+                  Per bed
+                </button>
+              ) : (
+                <button type="button" onClick={handleSupport} className={`${statSignClassName} hover:bg-accent`}>
+                  <Headphones className="size-3.5 shrink-0" />
+                  WhatsApp
+                </button>
+              )}
             </FadeIn>
           ))}
         </div>
