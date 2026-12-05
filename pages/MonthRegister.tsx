@@ -9,6 +9,13 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import TenantDetailsModal from '../components/TenantDetailsModal';
 import { RoomDetailsModal } from '../components/RoomDetailsModal';
+import PendingBreakdownModal from '../components/PendingBreakdownModal';
+import {
+  computeTenantBalanceSummary,
+  formatBillingMonthShort,
+  getPaymentBillingMonth,
+  TenantBalanceSummary,
+} from '../lib/balances';
 
 interface RegisterRow {
   key: string;
@@ -21,6 +28,9 @@ interface RegisterRow {
   paidAmount: number;
   expectedRent: number;
   balance: number;
+  currentMonthBalance: number;
+  previousPendingTotal: number;
+  balanceSummary: TenantBalanceSummary | null;
   installments: number[];
   modes: string[];
   notes: string[];
@@ -29,14 +39,7 @@ interface RegisterRow {
   transferLabel?: string;
 }
 
-const formatMonthLabel = (ym: string) => {
-  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym;
-  const [y, m] = ym.split('-');
-  return new Date(Number(y), Number(m) - 1, 1).toLocaleString('en-US', {
-    month: 'short',
-    year: 'numeric',
-  });
-};
+const formatMonthLabel = formatBillingMonthShort;
 
 const formatShortDate = (isoDate: string) => {
   if (!isoDate || !/^\d{4}-\d{2}-\d{2}/.test(isoDate)) return isoDate;
@@ -52,14 +55,12 @@ const formatRegisterMode = (method: string) => {
   return m;
 };
 
-const getPaymentBillingMonth = (p: Payment) =>
-  p.billing_month || (p.date ? p.date.substring(0, 7) : '');
-
 const MonthRegister: React.FC = () => {
   const { data: rooms, loading: l1 } = useSupabase<Room>('rooms');
   const { data: tenants, loading: l2 } = useSupabase<Tenant>('tenants');
   const { data: payments, loading: l3 } = useSupabase<Payment>('payments');
   const { data: roomHistory, loading: l4 } = useSupabase<RoomHistoryEntry>('room_history');
+  const [breakdownTarget, setBreakdownTarget] = useState<{ tenant: Tenant; summary: TenantBalanceSummary } | null>(null);
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
@@ -250,7 +251,15 @@ const MonthRegister: React.FC = () => {
         ];
 
         const expectedRent = seed.isTransferred && paidAmount === 0 ? 0 : seed.expectedRent;
-        const balance = Math.max(0, expectedRent - paidAmount);
+        const summary =
+          seed.tenant && !(seed.isTransferred && paidAmount === 0)
+            ? computeTenantBalanceSummary(seed.tenant, activeMonth, payments, roomHistory)
+            : null;
+        const currentMonthBalance = summary
+          ? summary.currentMonthBalance
+          : Math.max(0, expectedRent - paidAmount);
+        const previousPendingTotal = summary ? summary.previousPendingTotal : 0;
+        const balance = summary ? summary.totalPending : currentMonthBalance;
 
         rows.push({
           key: `${roomNum}-${seed.tenant?.id ?? seed.name}-${idx}`,
@@ -263,6 +272,9 @@ const MonthRegister: React.FC = () => {
           paidAmount,
           expectedRent,
           balance,
+          currentMonthBalance,
+          previousPendingTotal,
+          balanceSummary: summary,
           installments,
           modes,
           notes: Array.from(new Set(notesList)),
@@ -291,6 +303,9 @@ const MonthRegister: React.FC = () => {
           paidAmount: 0,
           expectedRent: 0,
           balance: 0,
+          currentMonthBalance: 0,
+          previousPendingTotal: 0,
+          balanceSummary: null,
           installments: [],
           modes: [],
           notes: ['Double room occupied by single tenant (No vacant bed)'],
@@ -310,6 +325,9 @@ const MonthRegister: React.FC = () => {
             paidAmount: 0,
             expectedRent: Number(room.price || 0),
             balance: 0,
+            currentMonthBalance: 0,
+            previousPendingTotal: 0,
+            balanceSummary: null,
             installments: [],
             modes: [],
             notes: [],
@@ -331,6 +349,9 @@ const MonthRegister: React.FC = () => {
             paidAmount: 0,
             expectedRent: Number(room.price || 0),
             balance: 0,
+            currentMonthBalance: 0,
+            previousPendingTotal: 0,
+            balanceSummary: null,
             installments: [],
             modes: [],
             notes: [],
@@ -707,15 +728,36 @@ const MonthRegister: React.FC = () => {
                             {row.transferLabel}
                           </span>
                         ) : row.balance > 0 ? (
-                          <div className="inline-flex flex-col items-end">
-                            <span className="inline-flex items-center gap-1 font-mono font-bold text-amber-600 dark:text-amber-400">
-                              <AlertCircle className="size-3" />
-                              ₹{row.balance.toLocaleString()} Bal.
-                            </span>
-                            <span className="text-[10px] text-muted-foreground font-mono">
-                              of ₹{row.expectedRent.toLocaleString()}
-                            </span>
-                          </div>
+                          row.tenant && row.balanceSummary ? (
+                            <button
+                              type="button"
+                              onClick={() => setBreakdownTarget({ tenant: row.tenant!, summary: row.balanceSummary! })}
+                              className="inline-flex flex-col items-end group text-right"
+                              title="Click to inspect monthly balance breakdown"
+                            >
+                              <span className="inline-flex items-center gap-1 font-mono font-bold text-amber-600 dark:text-amber-400 underline decoration-dotted underline-offset-2 group-hover:text-amber-500">
+                                <AlertCircle className="size-3" />
+                                ₹{row.balance.toLocaleString()} Bal. ▾
+                              </span>
+                              <span className="text-[10px] text-muted-foreground font-mono">
+                                {row.previousPendingTotal > 0 && row.currentMonthBalance > 0
+                                  ? `₹${row.currentMonthBalance.toLocaleString()} mo + ₹${row.previousPendingTotal.toLocaleString()} prev`
+                                  : row.previousPendingTotal > 0
+                                  ? `Prev month due`
+                                  : `of ₹${row.expectedRent.toLocaleString()}`}
+                              </span>
+                            </button>
+                          ) : (
+                            <div className="inline-flex flex-col items-end">
+                              <span className="inline-flex items-center gap-1 font-mono font-bold text-amber-600 dark:text-amber-400">
+                                <AlertCircle className="size-3" />
+                                ₹{row.balance.toLocaleString()} Bal.
+                              </span>
+                              <span className="text-[10px] text-muted-foreground font-mono">
+                                of ₹{row.expectedRent.toLocaleString()}
+                              </span>
+                            </div>
+                          )
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                             <CheckCircle2 className="size-3" /> Paid
@@ -747,6 +789,15 @@ const MonthRegister: React.FC = () => {
           setViewingRoom(null);
           setViewingTenant(t);
         }}
+      />
+
+      <PendingBreakdownModal
+        isOpen={!!breakdownTarget}
+        onClose={() => setBreakdownTarget(null)}
+        tenant={breakdownTarget?.tenant || null}
+        selectedMonth={activeMonth}
+        summary={breakdownTarget?.summary || null}
+        onOpenProfile={(t) => setViewingTenant(t)}
       />
     </div>
   );

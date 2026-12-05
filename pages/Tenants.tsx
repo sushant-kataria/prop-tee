@@ -9,18 +9,15 @@ import TenantDetailsModal from '../components/TenantDetailsModal';
 import { Tenant, Payment, RoomHistoryEntry } from '../types';
 import { createInvitation, generateInvitationLink } from '../lib/invitations';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
+import PendingBreakdownModal from '../components/PendingBreakdownModal';
+import {
+  computeTenantBalanceSummary,
+  formatBillingMonthShort,
+  getPaymentBillingMonth,
+  TenantBalanceSummary,
+} from '../lib/balances';
 
-const formatMonthLabel = (ym: string) => {
-  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym;
-  const [y, m] = ym.split('-');
-  return new Date(Number(y), Number(m) - 1, 1).toLocaleString('en-US', {
-    month: 'short',
-    year: 'numeric',
-  });
-};
-
-const getPaymentBillingMonth = (p: Payment) =>
-  p.billing_month || (p.date ? p.date.substring(0, 7) : '');
+const formatMonthLabel = formatBillingMonthShort;
 
 const Tenants: React.FC = () => {
   const { data: tenants, loading, setData: setTenants } = useSupabase<Tenant>('tenants');
@@ -38,6 +35,7 @@ const Tenants: React.FC = () => {
   const [rentFilter, setRentFilter] = useState<'All' | 'Paid' | 'Pending' | 'Overdue'>('All');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Notice Period' | 'Left'>('All');
   const [selectedMonth, setSelectedMonth] = useState<string>('');
+  const [breakdownTarget, setBreakdownTarget] = useState<{ tenant: Tenant; summary: TenantBalanceSummary } | null>(null);
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
@@ -227,32 +225,21 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
   };
 
   const getTenantMonthSummary = (t: Tenant) => {
-    const monthPays = payments.filter(
-      (p) =>
-        String(p.tenantId) === String(t.id) &&
-        getPaymentBillingMonth(p) === activeMonth &&
-        (p.type || 'Rent') === 'Rent'
-    );
-    const paidAmount = monthPays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-    const histMatch = roomHistory.find(
-      (h) =>
-        h.billing_month === activeMonth &&
-        h.tenant_id &&
-        String(h.tenant_id) === String(t.id) &&
-        Number(h.monthly_rent || 0) > 0
-    );
-    const expectedRent = Number(histMatch?.monthly_rent ?? t.rentAmount ?? 0);
-    const pendingBalance = Math.max(0, expectedRent - paidAmount);
+    const summary = computeTenantBalanceSummary(t, activeMonth, payments, roomHistory);
     const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' =
-      t.status === 'Left' && paidAmount === 0 && !histMatch
-        ? t.rentStatus
-        : pendingBalance === 0 && expectedRent > 0
+      summary.totalPending === 0
         ? 'Paid'
         : t.rentStatus === 'Overdue'
         ? 'Overdue'
         : 'Pending';
 
-    return { paidAmount, expectedRent, pendingBalance, effectiveRentStatus };
+    return {
+      ...summary,
+      paidAmount: summary.currentMonthPaid,
+      expectedRent: summary.currentMonthExpected,
+      pendingBalance: summary.totalPending,
+      effectiveRentStatus,
+    };
   };
 
   const filteredTenants = tenants.filter(t => {
@@ -367,7 +354,8 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
             </div>
           ) : (
             filteredTenants.map((tenant) => {
-              const { paidAmount, expectedRent, pendingBalance, effectiveRentStatus } = getTenantMonthSummary(tenant);
+              const summary = getTenantMonthSummary(tenant);
+              const { paidAmount, expectedRent, pendingBalance, previousPendingTotal, currentMonthBalance, effectiveRentStatus } = summary;
               return (
               <div 
                 key={tenant.id}
@@ -416,21 +404,39 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                         }`}
                       />
                     </button>
-                    <div className="flex flex-col">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`text-xs font-bold ${effectiveRentStatus === 'Paid' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'}`}>
-                          {pendingBalance > 0 ? `₹${pendingBalance.toLocaleString()} Pending` : 'Paid'}
-                        </span>
-                        {pendingBalance === 0 && (
+                    <div className="flex flex-col items-start">
+                      {pendingBalance > 0 ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setBreakdownTarget({ tenant, summary });
+                          }}
+                          className="text-left group"
+                          title="Click to see month-by-month pending breakdown"
+                        >
+                          <span className="text-xs font-bold text-amber-600 dark:text-amber-400 underline decoration-dotted underline-offset-2 group-hover:text-amber-500">
+                            ₹{pendingBalance.toLocaleString()} Pending ▾
+                          </span>
+                          <span className="block text-[10px] text-muted-foreground font-mono">
+                            {previousPendingTotal > 0 && currentMonthBalance > 0
+                              ? `₹${currentMonthBalance.toLocaleString()} cur + ₹${previousPendingTotal.toLocaleString()} prev`
+                              : previousPendingTotal > 0
+                              ? `From ${summary.previousDueItems.map((i) => i.monthLabel.split(' ')[0]).join(', ')}`
+                              : paidAmount > 0
+                              ? `Paid ₹${paidAmount.toLocaleString()} / ₹${expectedRent.toLocaleString()}`
+                              : `Rent ₹${expectedRent.toLocaleString()}`}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                            Paid
+                          </span>
                           <span className="text-[11px] text-muted-foreground font-mono">
                             (₹{expectedRent.toLocaleString()})
                           </span>
-                        )}
-                      </div>
-                      {pendingBalance > 0 && paidAmount > 0 && (
-                        <span className="text-[10px] text-muted-foreground font-mono">
-                          Paid ₹{paidAmount.toLocaleString()} of ₹{expectedRent.toLocaleString()}
-                        </span>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -478,7 +484,8 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
             </thead>
             <tbody className="divide-y divide-border">
               {filteredTenants.map((tenant) => {
-                const { paidAmount, expectedRent, pendingBalance, effectiveRentStatus } = getTenantMonthSummary(tenant);
+                const summary = getTenantMonthSummary(tenant);
+                const { paidAmount, expectedRent, pendingBalance, previousPendingTotal, currentMonthBalance, effectiveRentStatus } = summary;
                 return (
                 <tr 
                   key={tenant.id} 
@@ -525,23 +532,39 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                           }`}
                         />
                       </button>
-                      <div className="flex flex-col">
-                        <div className="flex items-center gap-1.5">
-                          <span className={`text-xs font-bold ${
-                            effectiveRentStatus === 'Paid' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'
-                          }`}>
-                            {pendingBalance > 0 ? `₹${pendingBalance.toLocaleString()} Pending` : 'Paid'}
-                          </span>
-                          {pendingBalance === 0 && (
+                      <div className="flex flex-col items-start">
+                        {pendingBalance > 0 ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setBreakdownTarget({ tenant, summary });
+                            }}
+                            className="text-left group"
+                            title="Click to see month-by-month pending breakdown"
+                          >
+                            <span className="text-xs font-bold text-amber-600 dark:text-amber-400 underline decoration-dotted underline-offset-2 group-hover:text-amber-500">
+                              ₹{pendingBalance.toLocaleString()} Pending ▾
+                            </span>
+                            <span className="block text-[10px] text-muted-foreground font-mono">
+                              {previousPendingTotal > 0 && currentMonthBalance > 0
+                                ? `₹${currentMonthBalance.toLocaleString()} this mo + ₹${previousPendingTotal.toLocaleString()} prev due`
+                                : previousPendingTotal > 0
+                                ? `Previous balance (${summary.previousDueItems.map((i) => i.monthLabel).join(', ')})`
+                                : paidAmount > 0
+                                ? `Paid ₹${paidAmount.toLocaleString()} / ₹${expectedRent.toLocaleString()}`
+                                : `Full rent ₹${expectedRent.toLocaleString()}`}
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                              Paid
+                            </span>
                             <span className="text-[11px] text-muted-foreground font-mono">
                               ₹{expectedRent.toLocaleString()}
                             </span>
-                          )}
-                        </div>
-                        {pendingBalance > 0 && paidAmount > 0 && (
-                          <span className="text-[10px] text-muted-foreground font-mono">
-                            Paid ₹{paidAmount.toLocaleString()} / ₹{expectedRent.toLocaleString()}
-                          </span>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -626,6 +649,15 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
         isOpen={!!viewingTenant}
         onClose={() => setViewingTenant(null)}
         tenant={viewingTenant}
+      />
+
+      <PendingBreakdownModal
+        isOpen={!!breakdownTarget}
+        onClose={() => setBreakdownTarget(null)}
+        tenant={breakdownTarget?.tenant || null}
+        selectedMonth={activeMonth}
+        summary={breakdownTarget?.summary || null}
+        onOpenProfile={(t) => setViewingTenant(t)}
       />
     </div>
   );

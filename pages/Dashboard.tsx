@@ -9,9 +9,11 @@ import StatCard from '../components/StatCard';
 import RevenueChart from '../components/RevenueChart';
 import TenantDetailsModal from '../components/TenantDetailsModal';
 import RoomDetailsModal from '../components/RoomDetailsModal';
+import PendingBreakdownModal from '../components/PendingBreakdownModal';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
-import { Tenant, Room, Payment, Expense } from '../types';
+import { Tenant, Room, Payment, Expense, RoomHistoryEntry } from '../types';
+import { computeTenantBalanceSummary, TenantBalanceSummary } from '../lib/balances';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import { Button } from '@/components/ui/button';
@@ -35,6 +37,7 @@ const Dashboard: React.FC = () => {
   const { data: rooms, loading: l2 } = useSupabase<Room>('rooms');
   const { data: payments, loading: l3 } = useSupabase<Payment>('payments');
   const { data: expenses, loading: l4 } = useSupabase<Expense>('expenses');
+  const { data: roomHistory, loading: l5 } = useSupabase<RoomHistoryEntry>('room_history');
   
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7)); // YYYY-MM
 
@@ -44,6 +47,7 @@ const Dashboard: React.FC = () => {
   const [globalSearch, setGlobalSearch] = useState('');
   const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
   const [viewingRoom, setViewingRoom] = useState<Room | null>(null);
+  const [breakdownTarget, setBreakdownTarget] = useState<{ tenant: Tenant; summary: TenantBalanceSummary } | null>(null);
 
   useEffect(() => {
     const modalParam = searchParams.get('modal');
@@ -58,7 +62,7 @@ const Dashboard: React.FC = () => {
     }
   }, [role, navigate]);
 
-  const isLoading = l1 || l2 || l3 || l4;
+  const isLoading = l1 || l2 || l3 || l4 || l5;
 
   const formattedMonthName = useMemo(() => {
     try {
@@ -112,22 +116,19 @@ const Dashboard: React.FC = () => {
     return currentMonthPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   }, [currentMonthPayments]);
 
-  // Calculate unpaid tenants & dues for the selected month
+  // Calculate unpaid tenants & cumulative dues through the selected month
   const unpaidTenantsList = useMemo(() => {
     const active = tenants.filter(t => t.status !== 'Left');
     return active.map(t => {
-      const paidThisMonth = payments
-        .filter(p => p.tenantId === t.id && getPaymentBillingMonth(p) === selectedMonth && p.type === 'Rent')
-        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-      const rent = Number(t.rentAmount) || 0;
-      const due = Math.max(0, rent - paidThisMonth);
+      const summary = computeTenantBalanceSummary(t, selectedMonth, payments, roomHistory);
       return {
         ...t,
-        paidThisMonth,
-        dueAmount: due,
+        paidThisMonth: summary.currentMonthPaid,
+        dueAmount: summary.totalPending,
+        summary,
       };
     }).filter(t => t.dueAmount > 0);
-  }, [tenants, payments, selectedMonth]);
+  }, [tenants, payments, roomHistory, selectedMonth]);
 
   const totalDues = useMemo(() => {
     return unpaidTenantsList.reduce((sum, t) => sum + t.dueAmount, 0);
@@ -970,12 +971,24 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-border/60">
-                    <div>
-                      <p className="text-[9px] uppercase font-bold tracking-wider text-muted-foreground">Due Amount</p>
-                      <p className="font-mono font-bold text-sm sm:text-base text-destructive">
-                        ₹{t.dueAmount.toLocaleString()}
+                    <button
+                      type="button"
+                      onClick={() => setBreakdownTarget({ tenant: t, summary: t.summary })}
+                      className="text-left group"
+                      title="Click to see month-by-month breakdown"
+                    >
+                      <p className="text-[9px] uppercase font-bold tracking-wider text-muted-foreground">
+                        Due Amount {t.summary.previousPendingTotal > 0 ? '(Incl. Prev Months)' : ''}
                       </p>
-                    </div>
+                      <p className="font-mono font-bold text-sm sm:text-base text-destructive underline decoration-dotted underline-offset-2 group-hover:opacity-80">
+                        ₹{t.dueAmount.toLocaleString()} ▾
+                      </p>
+                      {t.summary.previousPendingTotal > 0 && (
+                        <p className="text-[10px] text-muted-foreground font-mono">
+                          ₹{t.summary.currentMonthBalance.toLocaleString()} cur + ₹{t.summary.previousPendingTotal.toLocaleString()} prev
+                        </p>
+                      )}
+                    </button>
 
                     <Button
                       size="sm"
@@ -1007,6 +1020,18 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
         tenants={tenants}
         onSelectTenant={(t) => {
           setViewingRoom(null);
+          setViewingTenant(t);
+        }}
+      />
+
+      <PendingBreakdownModal
+        isOpen={!!breakdownTarget}
+        onClose={() => setBreakdownTarget(null)}
+        tenant={breakdownTarget?.tenant || null}
+        selectedMonth={selectedMonth}
+        summary={breakdownTarget?.summary || null}
+        onOpenProfile={(t) => {
+          setActiveModal(null);
           setViewingTenant(t);
         }}
       />
