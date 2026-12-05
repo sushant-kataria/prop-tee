@@ -122,7 +122,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
             <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Occupancy Status</p>
             <div className="flex items-center gap-1.5 mt-0.5">
               <Badge variant={isFullyOccupied ? 'default' : vacantBeds === capacity ? 'outline' : 'secondary'} className="text-[10px]">
-                {roomTenants.length} / {capacity} Beds Occupied
+                {effectiveOccupied} / {capacity} Beds Occupied
               </Badge>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, Users, BedDouble, Wallet, FileWarning, Settings, LogOut, X, Receipt, Inbox } from 'lucide-react';
+import { LayoutDashboard, Users, BedDouble, Wallet, FileWarning, Settings, LogOut, X, Receipt, Inbox, BookOpen } from 'lucide-react';
 
 import BrandWordmark from './BrandWordmark';
 import { useLocation, Link } from 'react-router-dom';
@@ -19,6 +19,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   const menuItems = role === 'owner' ? [
     { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' },
+    { icon: BookOpen, label: 'Month Register', path: '/register' },
     { icon: Inbox, label: 'Applications', path: '/applications' },
     { icon: Users, label: 'Tenants', path: '/tenants' },
     { icon: BedDouble, label: 'Rooms', path: '/rooms' },

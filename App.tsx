@@ -15,6 +15,7 @@ import TenantDashboard from './pages/TenantDashboard';
 import AcceptInvite from './pages/AcceptInvite';
 import AboutUs from './pages/Aboutus';
 import Applications from './pages/Applications';
+import MonthRegister from './pages/MonthRegister';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AuthKitProvider, useAuth as useWorkOSAuth } from '@workos-inc/authkit-react';
@@ -137,7 +138,7 @@ const PostLoginRedirect: React.FC = () => {
   }
 
   if (session && role === 'tenant') {
-    const tenantBypassPages = new Set(['/dashboard', '/tenants', '/applications', '/rooms', '/payments', '/expenses', '/complaints', '/settings', '/', '/login', '/auth', '/login/owner', '/admin']);
+    const tenantBypassPages = new Set(['/dashboard', '/register', '/tenants', '/applications', '/rooms', '/payments', '/expenses', '/complaints', '/settings', '/', '/login', '/auth', '/login/owner', '/admin']);
     if (tenantBypassPages.has(location.pathname) || location.pathname.startsWith('/tenants/')) {
       console.log(`[POST_LOGIN_REDIRECT] Authenticated tenant on '${location.pathname}' -> forwarding to /my-dashboard`);
       return <Navigate to="/my-dashboard" replace />;
@@ -170,6 +171,16 @@ const AppRoutes: React.FC = () => {
             <ProtectedRoute>
               <RoleRoute allowed="owner">
                 <Layout><Dashboard /></Layout>
+              </RoleRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <ProtectedRoute>
+              <RoleRoute allowed="owner">
+                <Layout><MonthRegister /></Layout>
               </RoleRoute>
             </ProtectedRoute>
           }
