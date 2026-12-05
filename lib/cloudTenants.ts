@@ -58,6 +58,8 @@ export interface CloudTenant {
   created_at?: string;
   approved_at?: string | null;
   rejected_at?: string | null;
+  application_token?: string | null;
+  application_submitted_at?: string | null;
 }
 
 export function isApprovedTenant(tenant: CloudTenant | null | undefined): boolean {
@@ -202,6 +204,18 @@ export async function approveCloudTenant(
   });
 
   invalidateTables('tenants', 'rooms', 'applications');
+}
+
+export function buildApplicationFormLink(token?: string | null): string {
+  const base = `${window.location.origin}/#/apply`;
+  return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+}
+
+export async function ensureTenantApplicationLink(tenantId: string | number): Promise<string> {
+  const res = await apiRequest<{ token: string }>(`/admin/tenants/${tenantId}/application-link`, {
+    method: 'POST',
+  });
+  return buildApplicationFormLink(res.token);
 }
 
 export async function rejectCloudTenant(id: string | number): Promise<void> {

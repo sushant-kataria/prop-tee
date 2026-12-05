@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { fileToDataUrl, isPdfDataUrl } from '../lib/files';
+import { compressFileWithStats, formatFileSize, isPdfDataUrl } from '../lib/files';
 import {
   POR_OPTIONS,
   POI_OPTIONS,
@@ -38,12 +38,32 @@ const TenantAuth: React.FC = () => {
   const [idFile1, setIdFile1] = useState('');
   const [idFile2, setIdFile2] = useState('');
 
+  const [photoStats, setPhotoStats] = useState('');
+  const [id1Stats, setId1Stats] = useState('');
+  const [id2Stats, setId2Stats] = useState('');
+
   const onPick = async (
     file: File | undefined,
-    setter: (v: string) => void
+    setter: (v: string) => void,
+    statsSetter: (v: string) => void,
+    isPhoto = false
   ) => {
     if (!file) return;
-    setter(await fileToDataUrl(file));
+    setError('');
+    try {
+      const res = await compressFileWithStats(file, {
+        maxEdge: isPhoto ? 650 : 1100,
+        targetBytes: isPhoto ? 150 * 1024 : 230 * 1024,
+      });
+      setter(res.dataUrl);
+      statsSetter(
+        res.mimeType === 'application/pdf'
+          ? `PDF (${formatFileSize(res.compressedBytes)})`
+          : `Compressed: ${formatFileSize(res.originalBytes)} → ${formatFileSize(res.compressedBytes)}`
+      );
+    } catch (err: any) {
+      setError(err?.message || 'Could not process image file.');
+    }
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -185,7 +205,8 @@ const TenantAuth: React.FC = () => {
 
                 <div className="space-y-2">
                   <Label>Profile photo</Label>
-                  <Input type="file" accept="image/*" required onChange={(e) => onPick(e.target.files?.[0], setPhoto)} />
+                  <Input type="file" accept="image/*,.heic,.heif,.avif,.webp" required onChange={(e) => onPick(e.target.files?.[0], setPhoto, setPhotoStats, true)} />
+                  {photoStats && <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{photoStats}</p>}
                   {photo && <img src={photo} alt="Profile preview" className="mt-2 size-20 rounded-full object-cover" />}
                 </div>
 
@@ -209,9 +230,10 @@ const TenantAuth: React.FC = () => {
                     </select>
                     <Input
                       type="file"
-                      accept="image/*,application/pdf,.pdf"
-                      onChange={(e) => onPick(e.target.files?.[0], setIdFile1)}
+                      accept="image/*,.heic,.heif,.avif,.webp,application/pdf,.pdf"
+                      onChange={(e) => onPick(e.target.files?.[0], setIdFile1, setId1Stats)}
                     />
+                    {id1Stats && <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{id1Stats}</p>}
                     {idFile1 && (
                       isPdfDataUrl(idFile1) ? (
                         <a href={idFile1} target="_blank" rel="noreferrer" className="text-xs underline">
@@ -235,9 +257,10 @@ const TenantAuth: React.FC = () => {
                     </select>
                     <Input
                       type="file"
-                      accept="image/*,application/pdf,.pdf"
-                      onChange={(e) => onPick(e.target.files?.[0], setIdFile2)}
+                      accept="image/*,.heic,.heif,.avif,.webp,application/pdf,.pdf"
+                      onChange={(e) => onPick(e.target.files?.[0], setIdFile2, setId2Stats)}
                     />
+                    {id2Stats && <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{id2Stats}</p>}
                     {idFile2 && (
                       isPdfDataUrl(idFile2) ? (
                         <a href={idFile2} target="_blank" rel="noreferrer" className="text-xs underline">

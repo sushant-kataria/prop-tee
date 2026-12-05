@@ -1,7 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { X, Calendar, DollarSign, Phone, Mail, Home } from 'lucide-react';
+import {
+  X,
+  Calendar,
+  DollarSign,
+  Phone,
+  Mail,
+  Home,
+  User,
+  MapPin,
+  Building2,
+  FileText,
+  Copy,
+  Check,
+  Printer,
+  MessageCircle,
+  Loader2,
+} from 'lucide-react';
 import { Tenant, Payment } from '../types';
 import { apiRequest } from '../lib/api';
+import { buildApplicationFormLink, ensureTenantApplicationLink, type CloudTenant } from '../lib/cloudTenants';
+import { buildFilledPvrPdf, openPdfBytes } from '../lib/pvr';
+import { isPdfDataUrl } from '../lib/files';
+import { Button } from '@/components/ui/button';
 
 interface TenantDetailsModalProps {
   isOpen: boolean;
@@ -10,125 +30,320 @@ interface TenantDetailsModalProps {
 }
 
 const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant }) => {
+  const [profile, setProfile] = useState<Tenant | null>(tenant);
   const [history, setHistory] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [pvrLoading, setPvrLoading] = useState(false);
 
   useEffect(() => {
+    setProfile(tenant);
     if (isOpen && tenant?.id) {
-      fetchHistory(tenant.id);
+      fetchDetails(tenant.id);
     }
   }, [isOpen, tenant]);
 
-  const fetchHistory = async (tenantId: string | number) => {
+  const fetchDetails = async (tenantId: string | number) => {
     setLoading(true);
     try {
-      const res = await apiRequest<{ payments: Payment[] }>(`/admin/tenants/${tenantId}`);
+      const res = await apiRequest<{ tenant?: Tenant | null; payments: Payment[] }>(
+        `/admin/tenants/${tenantId}`
+      );
+      if (res?.tenant) {
+        setProfile(res.tenant);
+      }
       setHistory(res?.payments || []);
     } catch (err) {
-      console.error('Failed to fetch payment history:', err);
+      console.error('Failed to fetch tenant profile & payment history:', err);
       setHistory([]);
     } finally {
       setLoading(false);
     }
   };
 
-  if (!isOpen || !tenant) return null;
+  if (!isOpen || !profile) return null;
+
+  const getFormLink = async () => {
+    if (profile.application_token) {
+      return buildApplicationFormLink(profile.application_token);
+    }
+    if (profile.id) {
+      const link = await ensureTenantApplicationLink(profile.id);
+      return link;
+    }
+    return buildApplicationFormLink();
+  };
+
+  const handleCopyFormLink = async () => {
+    try {
+      const link = await getFormLink();
+      await navigator.clipboard.writeText(link);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleWhatsAppFormLink = async () => {
+    try {
+      const link = await getFormLink();
+      const cleanPhone = (profile.phone || '').replace(/\D/g, '').slice(-10);
+      const msg =
+        `Hi ${profile.name}${profile.roomNumber ? ` (Room ${profile.roomNumber})` : ''}!\n\n` +
+        `Please fill your Ashirwad PG Verification & Profile Form here:\n${link}`;
+      const waUrl =
+        cleanPhone.length === 10
+          ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(msg)}`
+          : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleOpenPvr = async () => {
+    setPvrLoading(true);
+    try {
+      const bytes = await buildFilledPvrPdf(profile as unknown as CloudTenant);
+      openPdfBytes(bytes);
+    } catch (err) {
+      console.error('PVR build error:', err);
+    } finally {
+      setPvrLoading(false);
+    }
+  };
+
+  const openDocument = (dataUrl: string) => {
+    const win = window.open('', '_blank', 'noopener,noreferrer');
+    if (!win) return;
+    if (isPdfDataUrl(dataUrl)) {
+      win.location.href = dataUrl;
+    } else {
+      win.document.write(
+        `<html><head><title>Document Preview</title></head><body style="margin:0;background:#111;display:flex;align-items:center;justify-content:center;min-height:100vh;"><img src="${dataUrl}" style="max-width:100%;max-height:100vh;object-fit:contain;" /></body></html>`
+      );
+      win.document.close();
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-background w-full max-w-2xl rounded-xl shadow-2xl border border-border flex flex-col animate-in zoom-in-95 duration-200 max-h-[85vh]">
-        <div className="flex justify-between items-center p-6 border-b border-border">
-          <div className="flex items-center gap-4">
-             <div className="w-12 h-12 bg-primary rounded-full flex items-center justify-center text-primary-foreground text-xl font-bold">
-                {tenant.name.charAt(0)}
-             </div>
-             <div>
-                 <h3 className="text-xl font-bold text-foreground">{tenant.name}</h3>
-                 <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wide ${
-                    tenant.status === 'Active' ? 'bg-foreground text-background' : 'bg-secondary text-foreground'
-                 }`}>
-                     {tenant.status}
-                 </span>
-             </div>
+      <div className="bg-background w-full max-w-2xl rounded-xl shadow-2xl border border-border flex flex-col animate-in zoom-in-95 duration-200 max-h-[88vh]">
+        {/* Header */}
+        <div className="flex justify-between items-center p-5 sm:p-6 border-b border-border gap-3">
+          <div className="flex items-center gap-4 min-w-0">
+            {profile.photo ? (
+              <img
+                src={profile.photo}
+                alt={profile.name}
+                onClick={() => openDocument(profile.photo!)}
+                className="w-14 h-14 rounded-full object-cover border-2 border-primary/30 cursor-pointer shrink-0"
+                title="Click to view full photo"
+              />
+            ) : (
+              <div className="w-12 h-12 bg-primary rounded-full flex items-center justify-center text-primary-foreground text-xl font-bold shrink-0">
+                {profile.name.charAt(0)}
+              </div>
+            )}
+            <div className="min-w-0">
+              <h3 className="text-lg sm:text-xl font-bold text-foreground truncate">{profile.name}</h3>
+              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                <span
+                  className={`inline-block px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wide ${
+                    profile.status === 'Active' ? 'bg-foreground text-background' : 'bg-secondary text-foreground'
+                  }`}
+                >
+                  {profile.status}
+                </span>
+                {profile.application_submitted_at && (
+                  <span className="inline-block px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                    KYC Verified
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
+
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground shrink-0">
             <X className="w-6 h-6" />
           </button>
         </div>
 
-        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 border-b border-border">
-             <div className="space-y-3">
-                 <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                     <Home className="w-4 h-4" /> Room {tenant.roomNumber}
-                 </div>
-                 <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                     <Calendar className="w-4 h-4" /> Joined {tenant.joinDate || 'N/A'}
-                     {tenant.status === 'Left' && tenant.left_date ? ` • Left ${tenant.left_date}` : ''}
-                 </div>
-                 <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                     <DollarSign className="w-4 h-4" /> Rent: ₹{tenant.rentAmount}
-                 </div>
-             </div>
-             <div className="space-y-3">
-                 <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                     <Phone className="w-4 h-4" /> {tenant.phone}
-                 </div>
-                 <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                     <Mail className="w-4 h-4" /> {tenant.email || 'No email'}
-                 </div>
-                 <div className="flex items-center gap-3 text-sm">
-                     <span className="font-medium text-foreground">Current Status:</span>
-                     <span className={tenant.rentStatus === 'Paid' ? 'font-bold' : 'font-bold text-muted-foreground'}>
-                        {tenant.rentStatus}
-                     </span>
-                 </div>
-             </div>
-        </div>
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto divide-y divide-border">
+          {/* Core Details Grid */}
+          <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <Home className="w-4 h-4 shrink-0" /> Room {profile.roomNumber || 'Unassigned'}
+              </div>
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <Calendar className="w-4 h-4 shrink-0" /> Joined {profile.joinDate || 'N/A'}
+                {profile.status === 'Left' && profile.left_date ? ` • Left ${profile.left_date}` : ''}
+              </div>
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <DollarSign className="w-4 h-4 shrink-0" /> Rent: ₹{Number(profile.rentAmount || 0).toLocaleString()}
+              </div>
+              {(profile.father_name || profile.emergency_name) && (
+                <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                  <User className="w-4 h-4 shrink-0" /> Father: {profile.father_name || profile.emergency_name}
+                </div>
+              )}
+            </div>
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <Phone className="w-4 h-4 shrink-0" /> {profile.phone || 'No mobile'}
+                {profile.emergency_phone ? ` (Emg: ${profile.emergency_phone})` : ''}
+              </div>
+              <div className="flex items-center gap-3 text-sm text-muted-foreground break-all">
+                <Mail className="w-4 h-4 shrink-0" /> {profile.email || 'No email'}
+              </div>
+              {(profile.home_address || profile.address) && (
+                <div className="flex items-start gap-3 text-sm text-muted-foreground">
+                  <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{profile.home_address || profile.address}</span>
+                </div>
+              )}
+              {profile.office_name && (
+                <div className="flex items-start gap-3 text-sm text-muted-foreground">
+                  <Building2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    {profile.office_name}
+                    {profile.office_address ? ` — ${profile.office_address}` : ''}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
 
-        <div className="flex-1 overflow-y-auto p-6">
-            {tenant.notes && (
+          {/* Application Link & PVR Quick Actions */}
+          <div className="px-5 sm:px-6 py-3 bg-secondary/20 flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={handleCopyFormLink}>
+              {copiedLink ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
+              {copiedLink ? 'Copied Prefilled Link!' : 'Copy Application Link'}
+            </Button>
+            <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 text-emerald-600" onClick={handleWhatsAppFormLink}>
+              <MessageCircle className="size-3.5" /> Send Form on WhatsApp
+            </Button>
+            <Button size="sm" variant="secondary" className="h-8 text-xs gap-1.5 ml-auto" disabled={pvrLoading} onClick={handleOpenPvr}>
+              {pvrLoading ? <Loader2 className="size-3.5 animate-spin" /> : <Printer className="size-3.5" />}
+              View PVR PDF
+            </Button>
+          </div>
+
+          {/* KYC Documents */}
+          {(profile.id_file_1 || profile.id_file_2) && (
+            <div className="p-5 sm:p-6 space-y-3">
+              <h4 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                <FileText className="size-3.5" /> Uploaded KYC Documents
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {profile.id_file_1 && (
+                  <div className="p-3 rounded-lg border border-border bg-secondary/20 space-y-2">
+                    <p className="text-[11px] font-semibold text-foreground truncate">
+                      ID 1: {profile.id_type_1 || 'POI Document'}
+                    </p>
+                    {isPdfDataUrl(profile.id_file_1) ? (
+                      <Button size="sm" variant="outline" className="h-7 text-xs w-full" onClick={() => openDocument(profile.id_file_1!)}>
+                        Open PDF Document
+                      </Button>
+                    ) : (
+                      <img
+                        src={profile.id_file_1}
+                        alt="ID 1"
+                        onClick={() => openDocument(profile.id_file_1!)}
+                        className="h-24 w-full rounded object-cover border border-border cursor-pointer hover:opacity-90"
+                        title="Click to enlarge"
+                      />
+                    )}
+                  </div>
+                )}
+                {profile.id_file_2 && (
+                  <div className="p-3 rounded-lg border border-border bg-secondary/20 space-y-2">
+                    <p className="text-[11px] font-semibold text-foreground truncate">
+                      ID 2: {profile.id_type_2 || 'POR Document'}
+                    </p>
+                    {isPdfDataUrl(profile.id_file_2) ? (
+                      <Button size="sm" variant="outline" className="h-7 text-xs w-full" onClick={() => openDocument(profile.id_file_2!)}>
+                        Open PDF Document
+                      </Button>
+                    ) : (
+                      <img
+                        src={profile.id_file_2}
+                        alt="ID 2"
+                        onClick={() => openDocument(profile.id_file_2!)}
+                        className="h-24 w-full rounded object-cover border border-border cursor-pointer hover:opacity-90"
+                        title="Click to enlarge"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Notes & Payment History */}
+          <div className="p-5 sm:p-6">
+            {profile.notes && (
               <div className="mb-4 p-3 rounded-lg bg-secondary/40 border border-border text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">Note: </span>{tenant.notes}
+                <span className="font-semibold text-foreground">Note: </span>
+                {profile.notes}
               </div>
             )}
-            <h4 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted-foreground">Payment History ({history.length})</h4>
+            <h4 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted-foreground">
+              Payment History ({history.length})
+            </h4>
             {loading ? (
-                <div className="text-center py-4">Loading history...</div>
+              <div className="text-center py-4 text-sm text-muted-foreground">Loading history...</div>
             ) : history.length === 0 ? (
-                <div className="text-center py-4 text-muted-foreground">No payment history found.</div>
+              <div className="text-center py-4 text-muted-foreground text-sm">No payment history found.</div>
             ) : (
-                <div className="space-y-2">
-                    {history.map(pay => {
-                        const bm = pay.billing_month && /^\d{4}-\d{2}$/.test(pay.billing_month)
-                          ? new Date(Number(pay.billing_month.split('-')[0]), Number(pay.billing_month.split('-')[1]) - 1, 1).toLocaleString('en-US', { month: 'short', year: 'numeric' })
-                          : null;
-                        return (
-                          <div key={pay.id} className="flex justify-between items-center p-3 rounded-lg bg-secondary/30 border border-border gap-3">
-                              <div className="min-w-0">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <p className="font-medium text-sm text-foreground">{pay.type}</p>
-                                    {bm && (
-                                      <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-semibold">
-                                        {bm}
-                                      </span>
-                                    )}
-                                    {pay.room_number && (
-                                      <span className="px-1.5 py-0.5 rounded bg-secondary text-foreground text-[10px] font-mono">
-                                        Room {pay.room_number}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="text-xs text-muted-foreground mt-0.5">{pay.date} • {pay.method}</p>
-                                  {pay.notes && (
-                                    <p className="text-[11px] text-muted-foreground italic mt-0.5">{pay.notes}</p>
-                                  )}
-                              </div>
-                              <span className="font-mono font-medium shrink-0">+ ₹{Number(pay.amount || 0).toLocaleString()}</span>
-                          </div>
-                        );
-                    })}
-                </div>
+              <div className="space-y-2">
+                {history.map((pay) => {
+                  const bm =
+                    pay.billing_month && /^\d{4}-\d{2}$/.test(pay.billing_month)
+                      ? new Date(
+                          Number(pay.billing_month.split('-')[0]),
+                          Number(pay.billing_month.split('-')[1]) - 1,
+                          1
+                        ).toLocaleString('en-US', { month: 'short', year: 'numeric' })
+                      : null;
+                  return (
+                    <div
+                      key={pay.id}
+                      className="flex justify-between items-center p-3 rounded-lg bg-secondary/30 border border-border gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="font-medium text-sm text-foreground">{pay.type}</p>
+                          {bm && (
+                            <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-semibold">
+                              {bm}
+                            </span>
+                          )}
+                          {pay.room_number && (
+                            <span className="px-1.5 py-0.5 rounded bg-secondary text-foreground text-[10px] font-mono">
+                              Room {pay.room_number}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {pay.date} • {pay.method}
+                        </p>
+                        {pay.notes && (
+                          <p className="text-[11px] text-muted-foreground italic mt-0.5">{pay.notes}</p>
+                        )}
+                      </div>
+                      <span className="font-mono font-medium shrink-0">
+                        + ₹{Number(pay.amount || 0).toLocaleString()}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             )}
+          </div>
         </div>
       </div>
     </div>

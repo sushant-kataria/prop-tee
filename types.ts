@@ -24,10 +24,23 @@ export interface Tenant {
   left_date?: string | null;
   status: 'Active' | 'Notice Period' | 'Left';
   address?: string;
+  home_address?: string | null;
+  father_name?: string | null;
+  emergency_name?: string | null;
+  emergency_phone?: string | null;
+  office_name?: string | null;
+  office_address?: string | null;
+  photo?: string | null;
+  id_type_1?: string | null;
+  id_file_1?: string | null;
+  id_type_2?: string | null;
+  id_file_2?: string | null;
   notes?: string | null;
   auth_user_id?: string;
   workos_user_id?: string | null;
   application_status?: 'pending' | 'approved' | 'rejected' | null;
+  application_token?: string | null;
+  application_submitted_at?: string | null;
   created_at?: string; // Add this
 }
 

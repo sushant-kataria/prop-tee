@@ -16,6 +16,7 @@ import AcceptInvite from './pages/AcceptInvite';
 import AboutUs from './pages/Aboutus';
 import Applications from './pages/Applications';
 import MonthRegister from './pages/MonthRegister';
+import TenantApplicationForm from './pages/TenantApplicationForm';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AuthKitProvider, useAuth as useWorkOSAuth } from '@workos-inc/authkit-react';
@@ -163,6 +164,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/admin" element={<AdminLogin />} />
         <Route path="/login/owner" element={<Login />} />
         <Route path="/accept-invite" element={<AcceptInvite />} />
+        <Route path="/apply" element={<TenantApplicationForm />} />
 
         {/* Owner Routes */}
         <Route

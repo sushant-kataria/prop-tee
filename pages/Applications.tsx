@@ -1,5 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { FileText, Loader2, Printer } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  FileText,
+  Loader2,
+  Printer,
+  Link2,
+  Copy,
+  Check,
+  MessageCircle,
+  Search,
+  UserCheck,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,11 +23,27 @@ import {
 import { useAuth } from '../context/AuthContext';
 import {
   approveCloudTenant,
+  buildApplicationFormLink,
+  ensureTenantApplicationLink,
   listAllApplications,
   rejectCloudTenant,
   type CloudTenant,
 } from '../lib/cloudTenants';
 import { buildFilledPvrPdf, downloadPdfBytes, openPdfBytes } from '../lib/pvr';
+import TenantDetailsModal from '../components/TenantDetailsModal';
+import { Tenant } from '../types';
+
+type FilterTab = 'submitted' | 'current' | 'approved' | 'rejected';
+
+const hasSubmittedFormDetails = (t: CloudTenant) =>
+  Boolean(
+    t.application_submitted_at ||
+      t.photo ||
+      t.id_file_1 ||
+      t.id_file_2 ||
+      t.father_name ||
+      t.home_address
+  );
 
 const Applications: React.FC = () => {
   const { user } = useAuth();
@@ -30,12 +56,32 @@ const Applications: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [pvrBusyId, setPvrBusyId] = useState<string | number | null>(null);
 
+  const [tab, setTab] = useState<FilterTab>('submitted');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
+
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const list = await listAllApplications();
-      const rank = (s?: string | null) => (s === 'pending' || !s ? 0 : s === 'approved' ? 1 : 2);
-      setRows([...list].sort((a, b) => rank(a.application_status) - rank(b.application_status)));
+      const rank = (s?: string | null, submitted?: string | null) => {
+        if (s === 'pending' || !s) return 0;
+        if (submitted) return 1;
+        if (s === 'approved') return 2;
+        return 3;
+      };
+      setRows(
+        [...list].sort((a, b) => {
+          const rDiff =
+            rank(a.application_status, a.application_submitted_at) -
+            rank(b.application_status, b.application_submitted_at);
+          if (rDiff !== 0) return rDiff;
+          return (b.application_submitted_at || b.created_at || '').localeCompare(
+            a.application_submitted_at || a.created_at || ''
+          );
+        })
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load applications');
     } finally {
@@ -46,6 +92,77 @@ const Applications: React.FC = () => {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  const filteredRows = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return rows.filter((r) => {
+      const matchesTab =
+        tab === 'submitted'
+          ? r.application_status === 'pending' || hasSubmittedFormDetails(r)
+          : tab === 'current'
+          ? r.status !== 'Left'
+          : tab === 'approved'
+          ? r.application_status === 'approved'
+          : r.application_status === 'rejected';
+
+      const matchesSearch =
+        !q ||
+        (r.name || '').toLowerCase().includes(q) ||
+        String(r.roomNumber || '').toLowerCase().includes(q) ||
+        (r.phone || '').toLowerCase().includes(q) ||
+        (r.father_name || '').toLowerCase().includes(q);
+
+      return matchesTab && matchesSearch;
+    });
+  }, [rows, tab, searchTerm]);
+
+  const copyGeneralLink = async () => {
+    const url = buildApplicationFormLink();
+    await navigator.clipboard.writeText(url);
+    setCopiedId('general');
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const getTenantLink = async (row: CloudTenant): Promise<string> => {
+    if (row.application_token) {
+      return buildApplicationFormLink(row.application_token);
+    }
+    const url = await ensureTenantApplicationLink(row.id);
+    await refresh();
+    return url;
+  };
+
+  const handleCopyTenantLink = async (row: CloudTenant) => {
+    setError('');
+    try {
+      const link = await getTenantLink(row);
+      await navigator.clipboard.writeText(link);
+      setCopiedId(String(row.id));
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch (err: any) {
+      setError(err?.message || 'Could not generate application link');
+    }
+  };
+
+  const handleWhatsAppTenantLink = async (row: CloudTenant) => {
+    setError('');
+    try {
+      const link = await getTenantLink(row);
+      const cleanPhone = (row.phone || '').replace(/\D/g, '').slice(-10);
+      const msg =
+        `Hi ${row.name}${row.roomNumber ? ` (Room ${row.roomNumber})` : ''}!\n\n` +
+        `Please complete your Ashirwad PG Resident Verification & Profile Form using your personal prefilled link:\n` +
+        `${link}\n\n` +
+        `Your registered details are already prefilled. Please add your Father's Name, Permanent Address, Photo, and ID proof.`;
+      const waUrl =
+        cleanPhone.length === 10
+          ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(msg)}`
+          : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    } catch (err: any) {
+      setError(err?.message || 'Could not open WhatsApp link');
+    }
+  };
 
   const handleDeny = async (row: CloudTenant) => {
     if (!window.confirm(`Deny application for ${row.name}? They will not be able to use the tenant portal.`)) return;
@@ -101,11 +218,65 @@ const Applications: React.FC = () => {
 
   return (
     <div className="space-y-5 animate-in fade-in duration-300 pb-28 md:pb-12">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Applications</h1>
-        <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-          Approve a signup (assign a room) or deny it. Tenants can use the portal only after approval.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Applications & Resident KYC Links</h1>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            Share prefilled application links with current tenants or review new signups & PVR forms.
+          </p>
+        </div>
+
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={copyGeneralLink}
+          className="h-9 text-xs gap-1.5 self-start sm:self-auto"
+        >
+          {copiedId === 'general' ? (
+            <>
+              <Check className="size-3.5 text-emerald-600" /> Copied Form Link!
+            </>
+          ) : (
+            <>
+              <Link2 className="size-3.5" /> Copy General Application Link
+            </>
+          )}
+        </Button>
+      </div>
+
+      {/* Filter Tabs + Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5 p-1 bg-secondary/40 rounded-lg border border-border w-fit">
+          {[
+            { id: 'submitted' as const, label: 'Submitted & Pending' },
+            { id: 'current' as const, label: 'Current Tenants (Share Links)' },
+            { id: 'approved' as const, label: 'Approved' },
+            { id: 'rejected' as const, label: 'Rejected' },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+                tab === item.id
+                  ? 'bg-background shadow text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full sm:w-64">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+          <Input
+            placeholder="Search name, room, mobile..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="pl-8 h-8 text-xs"
+          />
+        </div>
       </div>
 
       {error && <p className="text-xs sm:text-sm text-destructive">{error}</p>}
@@ -118,24 +289,36 @@ const Applications: React.FC = () => {
         <div className="rounded-xl border border-border overflow-hidden bg-card">
           {/* Mobile View: Cards */}
           <div className="block sm:hidden divide-y divide-border">
-            {rows.length === 0 ? (
+            {filteredRows.length === 0 ? (
               <div className="px-3 py-10 text-center text-xs text-muted-foreground">
-                No applications yet.
+                No matching records in this tab.
               </div>
             ) : (
-              rows.map((row) => {
+              filteredRows.map((row) => {
                 const room = row.roomNumber?.trim();
+                const formFilled = hasSubmittedFormDetails(row);
                 return (
                   <div key={row.id} className="p-3.5 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-semibold text-xs text-foreground uppercase">{row.name}</p>
-                        <p className="text-[10px] text-muted-foreground">{row.email}</p>
-                        <p className="text-[10px] text-muted-foreground font-mono mt-0.5">{row.phone || 'No mobile'}</p>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {row.photo ? (
+                          <img src={row.photo} alt={row.name} className="size-9 rounded-full object-cover border border-border shrink-0" />
+                        ) : (
+                          <div className="size-9 rounded-full bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
+                            {(row.name || 'U').charAt(0)}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-semibold text-xs text-foreground uppercase truncate">{row.name}</p>
+                          <p className="text-[10px] text-muted-foreground font-mono">{row.phone || 'No mobile'}</p>
+                          {row.father_name && (
+                            <p className="text-[10px] text-muted-foreground truncate">S/O {row.father_name}</p>
+                          )}
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <Badge variant={row.application_status === 'approved' ? 'default' : 'outline'} className="text-[10px]">
-                          {row.application_status || 'pending'}
+                      <div className="text-right shrink-0">
+                        <Badge variant={formFilled ? 'default' : 'outline'} className="text-[10px]">
+                          {formFilled ? 'Form Filled' : row.application_status || 'pending'}
                         </Badge>
                         {room && (
                           <p className="text-[10px] font-mono font-bold text-foreground mt-1">
@@ -145,12 +328,46 @@ const Applications: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 pt-1 border-t border-border/50">
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/50">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[11px] px-2 gap-1"
+                        onClick={() => handleCopyTenantLink(row)}
+                      >
+                        {copiedId === String(row.id) ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
+                        {copiedId === String(row.id) ? 'Copied' : 'Copy Link'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[11px] px-2 gap-1 text-emerald-600"
+                        onClick={() => handleWhatsAppTenantLink(row)}
+                      >
+                        <MessageCircle className="size-3" /> Send WA
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-[11px] px-2 gap-1"
+                        onClick={() => setViewingTenant(row as unknown as Tenant)}
+                      >
+                        <UserCheck className="size-3" /> Profile
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={pvrBusyId === row.id}
+                        className="h-7 text-[11px] px-2 gap-1"
+                        onClick={() => handlePvr(row, 'open')}
+                      >
+                        <FileText className="size-3" /> PVR
+                      </Button>
                       {row.application_status !== 'approved' && (
                         <Button
                           size="sm"
                           disabled={busy}
-                          className="flex-1 h-8 text-xs font-semibold"
+                          className="h-7 text-[11px] px-2.5 ml-auto"
                           onClick={() => {
                             setAllotFor(row);
                             setRoomNumber(room || '');
@@ -160,42 +377,6 @@ const Applications: React.FC = () => {
                           Approve
                         </Button>
                       )}
-                      {row.application_status === 'approved' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          className="flex-1 h-8 text-xs"
-                          onClick={() => {
-                            setAllotFor(row);
-                            setRoomNumber(room || '');
-                            setRentAmount(String(row.rentAmount || 6500));
-                          }}
-                        >
-                          Change Room
-                        </Button>
-                      )}
-                      {row.application_status !== 'rejected' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          className="h-8 text-xs text-destructive hover:text-destructive"
-                          onClick={() => handleDeny(row)}
-                        >
-                          Deny
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={pvrBusyId === row.id}
-                        className="h-8 text-xs px-2"
-                        title="Police Verification PDF"
-                        onClick={() => handlePvr(row, 'open')}
-                      >
-                        <FileText className="size-3.5" />
-                      </Button>
                     </div>
                   </div>
                 );
@@ -208,33 +389,55 @@ const Applications: React.FC = () => {
             <table className="w-full text-xs sm:text-sm">
               <thead className="bg-secondary/40 text-left text-xs text-muted-foreground">
                 <tr>
-                  <th className="px-3.5 py-2.5 font-medium">Applicant</th>
+                  <th className="px-3.5 py-2.5 font-medium">Resident / Applicant</th>
                   <th className="px-3.5 py-2.5 font-medium">Father's Name</th>
                   <th className="px-3.5 py-2.5 font-medium">Mobile</th>
                   <th className="px-3.5 py-2.5 font-medium">Permanent Address</th>
-                  <th className="px-3.5 py-2.5 font-medium">Room No.</th>
-                  <th className="px-3.5 py-2.5 font-medium">Decision</th>
-                  <th className="px-3.5 py-2.5 font-medium">PVR</th>
+                  <th className="px-3.5 py-2.5 font-medium">Room</th>
+                  <th className="px-3.5 py-2.5 font-medium">Prefilled Form Link</th>
+                  <th className="px-3.5 py-2.5 font-medium">Decision & PVR</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {rows.length === 0 ? (
+                {filteredRows.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-3 py-10 text-center text-muted-foreground text-xs">
-                      No applications yet.
+                      No matching records in this tab. Switch to "Current Tenants" to send prefilled links.
                     </td>
                   </tr>
                 ) : (
-                  rows.map((row) => {
+                  filteredRows.map((row) => {
                     const room = row.roomNumber?.trim();
+                    const formFilled = hasSubmittedFormDetails(row);
                     return (
                       <tr key={row.id} className="hover:bg-muted/30 align-top">
                         <td className="px-3.5 py-2.5">
-                          <p className="font-medium uppercase text-xs text-foreground">{row.name}</p>
-                          <p className="text-[10px] text-muted-foreground">{row.email}</p>
-                          <Badge variant="outline" className="mt-1 text-[9px] h-4 py-0">
-                            {row.application_status || 'pending'}
-                          </Badge>
+                          <div
+                            className="flex items-center gap-2.5 cursor-pointer group"
+                            onClick={() => setViewingTenant(row as unknown as Tenant)}
+                          >
+                            {row.photo ? (
+                              <img src={row.photo} alt={row.name} className="size-8 rounded-full object-cover border border-border shrink-0" />
+                            ) : (
+                              <div className="size-8 rounded-full bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
+                                {(row.name || 'U').charAt(0)}
+                              </div>
+                            )}
+                            <div>
+                              <p className="font-medium uppercase text-xs text-foreground group-hover:underline">{row.name}</p>
+                              <p className="text-[10px] text-muted-foreground">{row.email || 'No email'}</p>
+                              <div className="flex items-center gap-1 mt-1">
+                                <Badge variant={row.application_status === 'approved' ? 'secondary' : 'outline'} className="text-[9px] h-4 py-0">
+                                  {row.application_status || 'pending'}
+                                </Badge>
+                                {formFilled && (
+                                  <Badge variant="default" className="text-[9px] h-4 py-0">
+                                    KYC Filled
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+                          </div>
                         </td>
                         <td className="px-3.5 py-2.5 uppercase text-xs">{row.father_name || row.emergency_name || '—'}</td>
                         <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs">{row.phone || '—'}</td>
@@ -243,47 +446,31 @@ const Applications: React.FC = () => {
                           {room ? <span className="font-mono font-semibold text-xs">#{room}</span> : <span className="text-muted-foreground text-xs">—</span>}
                         </td>
                         <td className="px-3.5 py-2.5">
-                          <div className="flex flex-col gap-1.5 min-w-[110px]">
-                            {row.application_status !== 'approved' && (
-                              <Button
-                                size="sm"
-                                disabled={busy}
-                                className="h-7 text-xs"
-                                onClick={() => {
-                                  setAllotFor(row);
-                                  setRoomNumber(room || '');
-                                  setRentAmount(String(row.rentAmount || 6500));
-                                }}
-                              >
-                                Approve
-                              </Button>
-                            )}
-                            {row.application_status === 'approved' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={busy}
-                                className="h-7 text-xs"
-                                onClick={() => {
-                                  setAllotFor(row);
-                                  setRoomNumber(room || '');
-                                  setRentAmount(String(row.rentAmount || 6500));
-                                }}
-                              >
-                                Change room
-                              </Button>
-                            )}
-                            {row.application_status !== 'rejected' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={busy}
-                                className="h-7 text-xs text-destructive hover:text-destructive"
-                                onClick={() => handleDeny(row)}
-                              >
-                                Deny
-                              </Button>
-                            )}
+                          <div className="flex flex-col gap-1.5 min-w-[120px]">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs gap-1 justify-start"
+                              onClick={() => handleCopyTenantLink(row)}
+                            >
+                              {copiedId === String(row.id) ? (
+                                <>
+                                  <Check className="size-3 text-emerald-600" /> Copied!
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="size-3" /> Copy Link
+                                </>
+                              )}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs gap-1 justify-start text-emerald-600"
+                              onClick={() => handleWhatsAppTenantLink(row)}
+                            >
+                              <MessageCircle className="size-3" /> WhatsApp Link
+                            </Button>
                           </div>
                         </td>
                         <td className="px-3.5 py-2.5">
@@ -302,6 +489,41 @@ const Applications: React.FC = () => {
                               )}
                               View PVR
                             </Button>
+                            {row.application_status !== 'approved' ? (
+                              <Button
+                                size="sm"
+                                disabled={busy}
+                                className="h-7 text-xs"
+                                onClick={() => {
+                                  setAllotFor(row);
+                                  setRoomNumber(room || '');
+                                  setRentAmount(String(row.rentAmount || 6500));
+                                }}
+                              >
+                                Approve
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy}
+                                className="h-7 text-xs"
+                                onClick={() => setViewingTenant(row as unknown as Tenant)}
+                              >
+                                View Profile
+                              </Button>
+                            )}
+                            {row.application_status !== 'rejected' && row.application_status !== 'approved' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                className="h-7 text-xs text-destructive hover:text-destructive"
+                                onClick={() => handleDeny(row)}
+                              >
+                                Deny
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -343,6 +565,12 @@ const Applications: React.FC = () => {
           )}
         </DialogContent>
       </Dialog>
+
+      <TenantDetailsModal
+        isOpen={!!viewingTenant}
+        onClose={() => setViewingTenant(null)}
+        tenant={viewingTenant}
+      />
     </div>
   );
 };

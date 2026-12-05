@@ -305,6 +305,160 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // Public: load prefilled application form via per-tenant token OR (room + 10-digit phone)
+    if (method === "GET" && path === "/application-form") {
+      const token = url.searchParams.get("token")?.trim();
+      const room = url.searchParams.get("room")?.trim();
+      const phoneDigits = (url.searchParams.get("phone") || "").replace(/\D/g, "").slice(-10);
+
+      let matched: any = null;
+      if (token) {
+        const { data, error } = await supabaseAdmin
+          .from("tenants")
+          .select(
+            "id, name, roomNumber, phone, email, father_name, home_address, address, office_name, office_address, emergency_name, emergency_phone, photo, id_type_1, id_file_1, id_type_2, id_file_2, application_token, application_submitted_at, application_status"
+          )
+          .eq("application_token", token)
+          .maybeSingle();
+        if (error) throw new HttpError(error.message, 500);
+        matched = data;
+      } else if (room && phoneDigits.length === 10) {
+        const { data, error } = await supabaseAdmin
+          .from("tenants")
+          .select(
+            "id, name, roomNumber, phone, email, father_name, home_address, address, office_name, office_address, emergency_name, emergency_phone, photo, id_type_1, id_file_1, id_type_2, id_file_2, application_token, application_submitted_at, application_status"
+          )
+          .eq("roomNumber", room)
+          .neq("status", "Left");
+        if (error) throw new HttpError(error.message, 500);
+        matched = (data || []).find(
+          (t: any) => String(t.phone || "").replace(/\D/g, "").slice(-10) === phoneDigits
+        ) || null;
+      } else {
+        throw new HttpError("Provide an application token or both room number and 10-digit phone.", 400);
+      }
+
+      if (!matched) {
+        return json({ found: false }, 404);
+      }
+      return json({ found: true, tenant: matched });
+    }
+
+    // Public: submit prefilled tenant KYC/application form (or new applicant form)
+    if (method === "POST" && path === "/application-form") {
+      const body = await parseJson(req);
+      const token = typeof body.token === "string" ? body.token.trim() : "";
+      const name = String(body.name || "").trim().toUpperCase();
+      const fatherName = String(body.fatherName || "").trim().toUpperCase();
+      const homeAddress = String(body.homeAddress || "").trim();
+      const phone = String(body.phone || "").replace(/\D/g, "").slice(-10);
+      const email = typeof body.email === "string" ? body.email.toLowerCase().trim() : "";
+      const roomNumber = body.roomNumber ? String(body.roomNumber).trim() : "";
+      const officeName = String(body.officeName || "").trim();
+      const officeAddress = String(body.officeAddress || "").trim();
+      const emergencyPhone = String(body.emergencyPhone || "").replace(/\D/g, "").slice(-10);
+      const emergencyName = String(body.emergencyName || fatherName || "").trim();
+      const photo =
+        typeof body.photo === "string" && body.photo.startsWith("data:image")
+          ? body.photo
+          : "";
+      const idType1 = body.idType1 ? String(body.idType1) : null;
+      const idFile1 =
+        typeof body.idFile1 === "string" && body.idFile1.startsWith("data:")
+          ? body.idFile1
+          : "";
+      const idType2 = body.idType2 ? String(body.idType2) : null;
+      const idFile2 =
+        typeof body.idFile2 === "string" && body.idFile2.startsWith("data:")
+          ? body.idFile2
+          : "";
+
+      if (!name || !fatherName || !homeAddress) {
+        throw new HttpError("Name, father's name, and permanent address are required.", 400);
+      }
+      if (!/^\d{10}$/.test(phone)) {
+        throw new HttpError("Mobile number must be exactly 10 digits.", 400);
+      }
+      if (email && ADMIN_EMAILS.has(email)) {
+        throw new HttpError("This email is reserved for admin.", 403);
+      }
+      if (!photo) {
+        throw new HttpError("Profile photo is required.", 400);
+      }
+      if (!idFile1 && !idFile2) {
+        throw new HttpError("Upload at least one ID document (POI or POR).", 400);
+      }
+
+      let existing: any = null;
+      if (token) {
+        const { data } = await supabaseAdmin
+          .from("tenants")
+          .select("*")
+          .eq("application_token", token)
+          .maybeSingle();
+        existing = data;
+      } else if (roomNumber && phone) {
+        const { data } = await supabaseAdmin
+          .from("tenants")
+          .select("*")
+          .eq("roomNumber", roomNumber)
+          .neq("status", "Left");
+        existing = (data || []).find(
+          (t: any) => String(t.phone || "").replace(/\D/g, "").slice(-10) === phone
+        ) || null;
+      }
+
+      const nowIso = new Date().toISOString();
+      const sharedFields = {
+        name,
+        father_name: fatherName,
+        home_address: homeAddress,
+        address: homeAddress,
+        phone,
+        email: email || (existing?.email ?? ""),
+        office_name: officeName || existing?.office_name || null,
+        office_address: officeAddress || existing?.office_address || null,
+        emergency_name: emergencyName || fatherName,
+        emergency_phone: emergencyPhone || existing?.emergency_phone || null,
+        photo,
+        id_type_1: idType1,
+        id_file_1: idFile1 || existing?.id_file_1 || null,
+        id_type_2: idFile2 ? idType2 : existing?.id_type_2 || null,
+        id_file_2: idFile2 || existing?.id_file_2 || null,
+        application_submitted_at: nowIso,
+      };
+
+      if (existing) {
+        const { data: updated, error: updErr } = await supabaseAdmin
+          .from("tenants")
+          .update(sharedFields)
+          .eq("id", existing.id)
+          .select("id, name, roomNumber, phone, email, application_status, application_submitted_at")
+          .single();
+        if (updErr) throw new HttpError(updErr.message, 500);
+        return json({ ok: true, mode: "updated", tenant: updated });
+      }
+
+      const newToken = generateInviteToken().slice(0, 24);
+      const { data: inserted, error: insErr } = await supabaseAdmin
+        .from("tenants")
+        .insert({
+          ...sharedFields,
+          roomNumber: roomNumber || null,
+          rentAmount: 0,
+          rentStatus: "Pending",
+          status: "Notice Period",
+          application_status: "pending",
+          application_token: newToken,
+          joinDate: nowIso.slice(0, 10),
+          owner_id: null,
+        })
+        .select("id, name, roomNumber, phone, email, application_status, application_submitted_at")
+        .single();
+      if (insErr) throw new HttpError(insErr.message, 500);
+      return json({ ok: true, mode: "created", tenant: inserted }, 201);
+    }
+
     // All remaining routes require a cryptographically verified WorkOS JWT
     const caller = await authenticateRequest(req);
 
@@ -622,6 +776,7 @@ Deno.serve(async (req: Request) => {
           const { data, error } = await supabaseAdmin
             .from("tenants")
             .select("*")
+            .order("application_submitted_at", { ascending: false, nullsFirst: false })
             .order("created_at", { ascending: false });
           if (error) throw new HttpError(error.message, 500);
           return json({ data: data || [] });
@@ -845,17 +1000,44 @@ Deno.serve(async (req: Request) => {
         return json({ tenant: newTenant }, 201);
       }
 
+      const appLinkMatch = path.match(/^\/admin\/tenants\/(\d+)\/application-link$/);
+      if (method === "POST" && appLinkMatch) {
+        const id = Number(appLinkMatch[1]);
+        const { data: existing, error: exErr } = await supabaseAdmin
+          .from("tenants")
+          .select("id, name, application_token")
+          .eq("id", id)
+          .maybeSingle();
+        if (exErr) throw new HttpError(exErr.message, 500);
+        if (!existing) throw new HttpError("Tenant not found.", 404);
+
+        let token = existing.application_token;
+        if (!token) {
+          token = generateInviteToken().slice(0, 24);
+          const { error: updErr } = await supabaseAdmin
+            .from("tenants")
+            .update({ application_token: token })
+            .eq("id", id);
+          if (updErr) throw new HttpError(updErr.message, 500);
+        }
+        return json({ token, tenantId: existing.id });
+      }
+
       const tenantMatch = path.match(/^\/admin\/tenants\/(\d+)$/);
       if (tenantMatch) {
         const id = Number(tenantMatch[1]);
         if (method === "GET") {
-          const { data: payments, error } = await supabaseAdmin
-            .from("payments")
-            .select("*")
-            .eq("tenantId", id)
-            .order("date", { ascending: false });
-          if (error) throw new HttpError(error.message, 500);
-          return json({ payments: payments || [] });
+          const [tenRes, payRes] = await Promise.all([
+            supabaseAdmin.from("tenants").select("*").eq("id", id).maybeSingle(),
+            supabaseAdmin
+              .from("payments")
+              .select("*")
+              .eq("tenantId", id)
+              .order("date", { ascending: false }),
+          ]);
+          if (tenRes.error) throw new HttpError(tenRes.error.message, 500);
+          if (payRes.error) throw new HttpError(payRes.error.message, 500);
+          return json({ tenant: tenRes.data || null, payments: payRes.data || [] });
         }
         if (method === "PATCH") {
           const body = await parseJson(req);

@@ -376,9 +376,13 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="size-8 rounded-full bg-secondary text-foreground flex items-center justify-center font-bold text-xs shrink-0">
-                      {tenant.name.charAt(0).toUpperCase()}
-                    </div>
+                    {tenant.photo ? (
+                      <img src={tenant.photo} alt={tenant.name} className="size-8 rounded-full object-cover border border-border shrink-0" />
+                    ) : (
+                      <div className="size-8 rounded-full bg-secondary text-foreground flex items-center justify-center font-bold text-xs shrink-0">
+                        {tenant.name.charAt(0).toUpperCase()}
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <p className="font-semibold text-xs text-foreground truncate">
                         {tenant.name}
@@ -483,9 +487,13 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                 >
                   <td className="px-3.5 py-2.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="size-7 rounded-md bg-secondary text-secondary-foreground flex items-center justify-center font-bold text-xs shrink-0">
-                        {tenant.name.charAt(0).toUpperCase()}
-                      </div>
+                      {tenant.photo ? (
+                        <img src={tenant.photo} alt={tenant.name} className="size-7 rounded-md object-cover border border-border shrink-0" />
+                      ) : (
+                        <div className="size-7 rounded-md bg-secondary text-secondary-foreground flex items-center justify-center font-bold text-xs shrink-0">
+                          {tenant.name.charAt(0).toUpperCase()}
+                        </div>
+                      )}
                       <div className="flex flex-col min-w-0">
                         <span className="font-medium text-foreground text-xs sm:text-sm">
                           {tenant.name}
