@@ -12,6 +12,8 @@ import { Separator } from '@/components/ui/separator';
 import { BedDouble, Users, IndianRupee, Phone, MessageCircle, CheckCircle2, AlertCircle, History, Loader2, Plus, ArrowRightLeft } from 'lucide-react';
 import { Room, Tenant, Payment, RoomHistoryEntry } from '../types';
 import { apiRequest } from '../lib/api';
+import { useSupabase } from '../hooks/useSupabase';
+import { computeTenantBalanceSummary } from '../lib/balances';
 import RecordPaymentModal from './RecordPaymentModal';
 import MoveRoomModal from './MoveRoomModal';
 
@@ -36,6 +38,8 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
   tenants,
   onSelectTenant,
 }) => {
+  const { data: allPayments } = useSupabase<Payment>('payments');
+  const { data: allRoomHistory } = useSupabase<RoomHistoryEntry>('room_history');
   const [historyEntries, setHistoryEntries] = useState<RoomHistoryEntry[]>([]);
   const [roomPayments, setRoomPayments] = useState<Payment[]>([]);
   const [roomPastTenants, setRoomPastTenants] = useState<Tenant[]>([]);
@@ -44,6 +48,14 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
   const [isRoomPaymentOpen, setIsRoomPaymentOpen] = useState(false);
   const [moveTarget, setMoveTarget] = useState<Tenant | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+
+  const currentCalMonth = (() => {
+    const paidMonths = allPayments
+      .map((p) => p.billing_month || (p.date ? p.date.substring(0, 7) : ''))
+      .filter(Boolean)
+      .sort((a, b) => b.localeCompare(a));
+    return paidMonths[0] || new Date().toISOString().slice(0, 7);
+  })();
 
   const roomNum = room ? String(room.number || (room as any).room_number || '') : '';
 
@@ -161,7 +173,16 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
             </div>
           ) : (
             <div className="space-y-2">
-              {roomTenants.map((tenant) => (
+              {roomTenants.map((tenant) => {
+                const summary = computeTenantBalanceSummary(
+                  tenant,
+                  currentCalMonth,
+                  allPayments,
+                  allRoomHistory
+                );
+                const pendingAmt = summary.totalPending;
+                const isCleared = pendingAmt === 0;
+                return (
                 <div
                   key={tenant.id}
                   className="p-3 rounded-xl border border-border bg-card hover:bg-accent/50 transition-colors flex items-center justify-between gap-2.5"
@@ -179,8 +200,12 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                       </p>
                       <p className="text-[11px] text-muted-foreground font-mono">
                         Rent: ₹{Number(tenant.rentAmount || 0).toLocaleString()} • Status:{' '}
-                        <span className={tenant.rentStatus === 'Paid' ? 'text-emerald-600 font-bold' : 'text-amber-600 font-bold'}>
-                          {tenant.rentStatus || 'Pending'}
+                        <span className={isCleared ? 'text-emerald-600 font-bold' : 'text-amber-600 font-bold'}>
+                          {isCleared
+                            ? Number(tenant.rentAmount || 0) === 0
+                              ? 'Paid (Shared)'
+                              : 'Paid'
+                            : `₹${pendingAmt.toLocaleString()} Pending`}
                         </span>
                       </p>
                     </div>
@@ -233,7 +258,8 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
 

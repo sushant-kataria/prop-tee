@@ -68,6 +68,9 @@ export function computeTenantBalanceSummary(
   }
 
   const orderedMonths = Array.from(monthSet).sort((a, b) => a.localeCompare(b));
+  const snapshotMonths = new Set(
+    roomHistory.map((h) => h.billing_month).filter((m): m is string => Boolean(m))
+  );
 
   const items: MonthlyBalanceItem[] = orderedMonths.map((ym) => {
     const histForMonth = tenantHistory.filter((h) => h.billing_month === ym);
@@ -76,10 +79,11 @@ export function computeTenantBalanceSummary(
       (maxVal, h) => Math.max(maxVal, Number(h.monthly_rent ?? 0)),
       0
     );
+    const snapshotExistsForMonth = snapshotMonths.has(ym);
 
     const expected = hasHist
       ? histExpected
-      : ym === targetMonth && tenant.status !== 'Left'
+      : ym === targetMonth && tenant.status !== 'Left' && !snapshotExistsForMonth
       ? Number(tenant.rentAmount || 0)
       : 0;
 

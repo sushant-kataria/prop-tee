@@ -224,14 +224,32 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
     }
   };
 
+  const activeMonthHasSnapshot = useMemo(
+    () => roomHistory.some((h) => h.billing_month === activeMonth),
+    [roomHistory, activeMonth]
+  );
+
   const getTenantMonthSummary = (t: Tenant) => {
     const summary = computeTenantBalanceSummary(t, activeMonth, payments, roomHistory);
-    const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' =
-      summary.totalPending === 0
-        ? 'Paid'
-        : t.rentStatus === 'Overdue'
-        ? 'Overdue'
-        : 'Pending';
+    const monthHist = roomHistory.filter(
+      (h) => h.billing_month === activeMonth && String(h.tenant_id) === String(t.id)
+    );
+    const notPresentInMonth =
+      activeMonthHasSnapshot &&
+      monthHist.length === 0 &&
+      summary.currentMonthPaid === 0 &&
+      summary.currentMonthExpected === 0;
+    const monthRoomNumber =
+      monthHist.find((h) => h.event_type === 'Stay' || h.event_type === 'Moved Out')?.room_number ||
+      monthHist[0]?.room_number ||
+      t.roomNumber;
+    const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' | 'NotInMonth' = notPresentInMonth && summary.totalPending === 0
+      ? 'NotInMonth'
+      : summary.totalPending === 0
+      ? 'Paid'
+      : t.rentStatus === 'Overdue'
+      ? 'Overdue'
+      : 'Pending';
 
     return {
       ...summary,
@@ -239,6 +257,8 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
       expectedRent: summary.currentMonthExpected,
       pendingBalance: summary.totalPending,
       effectiveRentStatus,
+      monthRoomNumber,
+      notPresentInMonth,
     };
   };
 
@@ -355,7 +375,7 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
           ) : (
             filteredTenants.map((tenant) => {
               const summary = getTenantMonthSummary(tenant);
-              const { paidAmount, expectedRent, pendingBalance, previousPendingTotal, currentMonthBalance, effectiveRentStatus } = summary;
+              const { paidAmount, expectedRent, pendingBalance, previousPendingTotal, currentMonthBalance, effectiveRentStatus, monthRoomNumber } = summary;
               return (
               <div 
                 key={tenant.id}
@@ -383,7 +403,7 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="text-[10px] font-mono font-bold bg-secondary/80 px-2 py-0.5 rounded border border-border">
-                      Room {tenant.roomNumber || 'N/A'}
+                      Room {monthRoomNumber || 'N/A'}
                     </span>
                   </div>
                 </div>
@@ -428,10 +448,14 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                               : `Rent ₹${expectedRent.toLocaleString()}`}
                           </span>
                         </button>
+                      ) : effectiveRentStatus === 'NotInMonth' ? (
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                          Not in PG
+                        </span>
                       ) : (
                         <div className="flex items-center gap-1.5">
                           <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                            Paid
+                            {expectedRent === 0 && Number(tenant.rentAmount || 0) === 0 ? 'Paid (Shared)' : 'Paid'}
                           </span>
                           <span className="text-[11px] text-muted-foreground font-mono">
                             (₹{expectedRent.toLocaleString()})
@@ -485,7 +509,7 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
             <tbody className="divide-y divide-border">
               {filteredTenants.map((tenant) => {
                 const summary = getTenantMonthSummary(tenant);
-                const { paidAmount, expectedRent, pendingBalance, previousPendingTotal, currentMonthBalance, effectiveRentStatus } = summary;
+                const { paidAmount, expectedRent, pendingBalance, previousPendingTotal, currentMonthBalance, effectiveRentStatus, monthRoomNumber } = summary;
                 return (
                 <tr 
                   key={tenant.id} 
@@ -513,7 +537,7 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                     </div>
                   </td>
                   <td className="px-3.5 py-2.5 font-mono text-xs text-muted-foreground">
-                    #{tenant.roomNumber || 'N/A'}
+                    #{monthRoomNumber || 'N/A'}
                   </td>
                   <td className="px-3.5 py-2.5">
                     <div className="flex items-center gap-3">
@@ -556,10 +580,14 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                                 : `Full rent ₹${expectedRent.toLocaleString()}`}
                             </span>
                           </button>
+                        ) : effectiveRentStatus === 'NotInMonth' ? (
+                          <span className="text-xs font-medium text-muted-foreground">
+                            Not in PG ({formatMonthLabel(activeMonth)})
+                          </span>
                         ) : (
                           <div className="flex items-center gap-1.5">
                             <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                              Paid
+                              {expectedRent === 0 && Number(tenant.rentAmount || 0) === 0 ? 'Paid (Shared)' : 'Paid'}
                             </span>
                             <span className="text-[11px] text-muted-foreground font-mono">
                               ₹{expectedRent.toLocaleString()}

@@ -391,9 +391,15 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <Badge variant={t.rentStatus === 'Paid' ? 'default' : 'outline'} className="text-[10px]">
-                            {t.rentStatus || 'Pending'}
-                          </Badge>
+                          {(() => {
+                            const sum = computeTenantBalanceSummary(t, selectedMonth, payments, roomHistory);
+                            const isCleared = sum.totalPending === 0;
+                            return (
+                              <Badge variant={isCleared ? 'default' : 'outline'} className="text-[10px]">
+                                {isCleared ? 'Paid' : `₹${sum.totalPending.toLocaleString()} Pending`}
+                              </Badge>
+                            );
+                          })()}
                           <span className="text-[10px] text-primary font-medium group-hover:underline flex items-center">
                             Profile <ChevronRight className="size-3" />
                           </span>
@@ -552,9 +558,15 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <Badge variant={tenant.rentStatus === 'Paid' ? 'default' : 'outline'} className="text-[10px]">
-                      {tenant.rentStatus || 'Pending'}
-                    </Badge>
+                    {(() => {
+                      const sum = computeTenantBalanceSummary(tenant, selectedMonth, payments, roomHistory);
+                      const isCleared = sum.totalPending === 0;
+                      return (
+                        <Badge variant={isCleared ? 'default' : 'outline'} className="text-[10px]">
+                          {isCleared ? 'Paid' : `₹${sum.totalPending.toLocaleString()} Due`}
+                        </Badge>
+                      );
+                    })()}
                   </div>
                 </div>
               ))

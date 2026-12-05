@@ -996,6 +996,16 @@ Deno.serve(async (req: Request) => {
         if (tenErr) throw new HttpError(tenErr.message, 500);
         if (roomNumber) {
           await adjustRoomOccupancy(roomNumber, 1);
+          await supabaseAdmin.from("room_history").insert({
+            room_number: roomNumber,
+            tenant_id: newTenant.id,
+            tenant_name: name,
+            tenant_phone: phone || null,
+            billing_month: joinDate.slice(0, 7),
+            event_type: "Stay",
+            monthly_rent: rentAmount,
+            notes: `Added on ${joinDate}`,
+          });
         }
         return json({ tenant: newTenant }, 201);
       }
@@ -1347,6 +1357,26 @@ Deno.serve(async (req: Request) => {
               capacity: 1,
               current_occupancy: 1,
               owner_id: null,
+            });
+          }
+          const currentBm = new Date().toISOString().slice(0, 7);
+          const { data: existingStay } = await supabaseAdmin
+            .from("room_history")
+            .select("id")
+            .eq("tenant_id", id)
+            .eq("billing_month", currentBm)
+            .eq("room_number", roomNumber)
+            .maybeSingle();
+          if (!existingStay) {
+            await supabaseAdmin.from("room_history").insert({
+              room_number: roomNumber,
+              tenant_id: id,
+              tenant_name: existing.name,
+              tenant_phone: existing.phone || null,
+              billing_month: currentBm,
+              event_type: "Stay",
+              monthly_rent: rentAmount,
+              notes: "Application approved",
             });
           }
         }

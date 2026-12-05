@@ -248,12 +248,14 @@ const MonthRegister: React.FC = () => {
         const dates = tPays.map((p) => formatShortDate(p.date)).filter(Boolean);
         const installments = tPays.map((p) => Number(p.amount) || 0).filter((n) => n > 0);
         const modes = Array.from(new Set(tPays.map((p) => formatRegisterMode(p.method)).filter(Boolean)));
+        const expectedRent = seed.isTransferred && paidAmount === 0 ? 0 : seed.expectedRent;
         const notesList = [
           ...tPays.map((p) => p.notes).filter((n): n is string => Boolean(n && n.trim())),
           ...(seed.transferLabel ? [seed.transferLabel] : []),
+          ...((tPays.length === 0 || expectedRent === 0 || seed.isLeft) && seed.histNotes
+            ? [seed.histNotes]
+            : []),
         ];
-
-        const expectedRent = seed.isTransferred && paidAmount === 0 ? 0 : seed.expectedRent;
         const summary =
           seed.tenant && !(seed.isTransferred && paidAmount === 0)
             ? computeTenantBalanceSummary(seed.tenant, activeMonth, payments, roomHistory)
@@ -383,7 +385,7 @@ const MonthRegister: React.FC = () => {
 
       switch (statusFilter) {
         case 'Paid':
-          return row.rowKind === 'tenant' && row.balance === 0 && row.paidAmount > 0;
+          return row.rowKind === 'tenant' && row.balance === 0 && (row.paidAmount > 0 || row.expectedRent === 0);
         case 'Pending':
           return row.rowKind === 'tenant' && row.balance > 0;
         case 'Vacant':
@@ -771,7 +773,8 @@ const MonthRegister: React.FC = () => {
                           )
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                            <CheckCircle2 className="size-3" /> Paid
+                            <CheckCircle2 className="size-3" />{' '}
+                            {row.expectedRent === 0 && row.paidAmount === 0 ? 'Paid (Shared)' : 'Paid'}
                           </span>
                         )}
                       </td>
