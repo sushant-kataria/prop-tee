@@ -15,6 +15,8 @@ import {
   Printer,
   MessageCircle,
   Loader2,
+  Plus,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { Tenant, Payment } from '../types';
 import { apiRequest } from '../lib/api';
@@ -22,6 +24,8 @@ import { buildApplicationFormLink, ensureTenantApplicationLink, type CloudTenant
 import { buildFilledPvrPdf, openPdfBytes } from '../lib/pvr';
 import { isPdfDataUrl } from '../lib/files';
 import { Button } from '@/components/ui/button';
+import RecordPaymentModal from './RecordPaymentModal';
+import MoveRoomModal from './MoveRoomModal';
 
 interface TenantDetailsModalProps {
   isOpen: boolean;
@@ -35,6 +39,8 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   const [loading, setLoading] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [pvrLoading, setPvrLoading] = useState(false);
+  const [isRecordPaymentOpen, setIsRecordPaymentOpen] = useState(false);
+  const [isMoveRoomOpen, setIsMoveRoomOpen] = useState(false);
 
   useEffect(() => {
     setProfile(tenant);
@@ -217,18 +223,35 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
             </div>
           </div>
 
-          {/* Application Link & PVR Quick Actions */}
+          {/* Application Link, Payment, Move & PVR Quick Actions */}
           <div className="px-5 sm:px-6 py-3 bg-secondary/20 flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              className="h-8 text-xs gap-1.5"
+              onClick={() => setIsRecordPaymentOpen(true)}
+            >
+              <Plus className="size-3.5" /> Record Payment
+            </Button>
+            {profile.status !== 'Left' && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs gap-1.5"
+                onClick={() => setIsMoveRoomOpen(true)}
+              >
+                <ArrowRightLeft className="size-3.5" /> Move Room
+              </Button>
+            )}
             <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={handleCopyFormLink}>
               {copiedLink ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
-              {copiedLink ? 'Copied Prefilled Link!' : 'Copy Application Link'}
+              {copiedLink ? 'Copied Link!' : 'Copy Form Link'}
             </Button>
             <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 text-emerald-600" onClick={handleWhatsAppFormLink}>
-              <MessageCircle className="size-3.5" /> Send Form on WhatsApp
+              <MessageCircle className="size-3.5" /> WA Form
             </Button>
             <Button size="sm" variant="secondary" className="h-8 text-xs gap-1.5 ml-auto" disabled={pvrLoading} onClick={handleOpenPvr}>
               {pvrLoading ? <Loader2 className="size-3.5 animate-spin" /> : <Printer className="size-3.5" />}
-              View PVR PDF
+              PVR PDF
             </Button>
           </div>
 
@@ -346,6 +369,25 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
           </div>
         </div>
       </div>
+
+      <RecordPaymentModal
+        isOpen={isRecordPaymentOpen}
+        onClose={() => setIsRecordPaymentOpen(false)}
+        preselectedTenant={profile}
+        onSaved={() => {
+          if (profile?.id) fetchDetails(profile.id);
+        }}
+      />
+
+      <MoveRoomModal
+        isOpen={isMoveRoomOpen}
+        onClose={() => setIsMoveRoomOpen(false)}
+        tenant={profile}
+        onMoved={(updated) => {
+          setProfile(updated);
+          if (updated?.id) fetchDetails(updated.id);
+        }}
+      />
     </div>
   );
 };

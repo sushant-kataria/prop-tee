@@ -9,9 +9,11 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { BedDouble, Users, IndianRupee, Phone, MessageCircle, CheckCircle2, AlertCircle, History, Loader2 } from 'lucide-react';
+import { BedDouble, Users, IndianRupee, Phone, MessageCircle, CheckCircle2, AlertCircle, History, Loader2, Plus, ArrowRightLeft } from 'lucide-react';
 import { Room, Tenant, Payment, RoomHistoryEntry } from '../types';
 import { apiRequest } from '../lib/api';
+import RecordPaymentModal from './RecordPaymentModal';
+import MoveRoomModal from './MoveRoomModal';
 
 const formatBillingMonth = (ym?: string | null) => {
   if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '';
@@ -38,6 +40,10 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
   const [roomPayments, setRoomPayments] = useState<Payment[]>([]);
   const [roomPastTenants, setRoomPastTenants] = useState<Tenant[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [paymentTarget, setPaymentTarget] = useState<Tenant | null>(null);
+  const [isRoomPaymentOpen, setIsRoomPaymentOpen] = useState(false);
+  const [moveTarget, setMoveTarget] = useState<Tenant | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   const roomNum = room ? String(room.number || (room as any).room_number || '') : '';
 
@@ -68,7 +74,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
     return () => {
       active = false;
     };
-  }, [isOpen, roomNum]);
+  }, [isOpen, roomNum, refreshTick]);
 
   if (!room) return null;
 
@@ -180,7 +186,28 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[11px] px-2 gap-1"
+                      title="Record Payment"
+                      onClick={() => {
+                        setPaymentTarget(tenant);
+                        setIsRoomPaymentOpen(true);
+                      }}
+                    >
+                      <Plus className="size-3" /> Pay
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[11px] px-2 gap-1"
+                      title="Move to Another Room"
+                      onClick={() => setMoveTarget(tenant)}
+                    >
+                      <ArrowRightLeft className="size-3" /> Move
+                    </Button>
                     {tenant.phone && (
                       <a
                         href={`https://wa.me/91${tenant.phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
@@ -277,10 +304,25 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
             <>
               <Separator className="my-3" />
               <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <IndianRupee className="size-3.5" />
-                  Room Payment History ({roomPayments.length})
-                </h4>
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <IndianRupee className="size-3.5" />
+                    Room Payment History ({roomPayments.length})
+                  </h4>
+                  {roomTenants.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[11px] px-2 gap-1"
+                      onClick={() => {
+                        setPaymentTarget(roomTenants.length === 1 ? roomTenants[0] : null);
+                        setIsRoomPaymentOpen(true);
+                      }}
+                    >
+                      <Plus className="size-3" /> Add Payment
+                    </Button>
+                  )}
+                </div>
                 <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                   {roomPayments.map((pay) => (
                     <div
@@ -309,6 +351,24 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
           )}
         </div>
       </DialogContent>
+
+      <RecordPaymentModal
+        isOpen={isRoomPaymentOpen}
+        onClose={() => {
+          setIsRoomPaymentOpen(false);
+          setPaymentTarget(null);
+        }}
+        preselectedTenant={paymentTarget}
+        tenantsList={roomTenants}
+        onSaved={() => setRefreshTick((n) => n + 1)}
+      />
+
+      <MoveRoomModal
+        isOpen={!!moveTarget}
+        onClose={() => setMoveTarget(null)}
+        tenant={moveTarget}
+        onMoved={() => setRefreshTick((n) => n + 1)}
+      />
     </Dialog>
   );
 };

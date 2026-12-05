@@ -1,15 +1,17 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import {
   BookOpen, Calendar, Search, IndianRupee, CheckCircle2, AlertCircle,
-  Loader2, BedDouble, Phone, Filter
+  Loader2, BedDouble, Phone, Filter, Plus
 } from 'lucide-react';
 import { useSupabase } from '../hooks/useSupabase';
 import { Room, Tenant, Payment, RoomHistoryEntry } from '../types';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import TenantDetailsModal from '../components/TenantDetailsModal';
 import { RoomDetailsModal } from '../components/RoomDetailsModal';
 import PendingBreakdownModal from '../components/PendingBreakdownModal';
+import RecordPaymentModal from '../components/RecordPaymentModal';
 import {
   computeTenantBalanceSummary,
   formatBillingMonthShort,
@@ -90,6 +92,7 @@ const MonthRegister: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'All' | 'Paid' | 'Pending' | 'Vacant' | 'Cash' | 'YB' | 'SBI'>('All');
   const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
   const [viewingRoom, setViewingRoom] = useState<Room | null>(null);
+  const [isRecordPaymentOpen, setIsRecordPaymentOpen] = useState(false);
 
   useEffect(() => {
     if (!selectedMonth && latestPaidMonth) {
@@ -472,6 +475,14 @@ const MonthRegister: React.FC = () => {
               className="absolute inset-0 opacity-0 cursor-pointer"
             />
           </label>
+
+          <Button
+            size="sm"
+            onClick={() => setIsRecordPaymentOpen(true)}
+            className="h-8 text-xs gap-1.5"
+          >
+            <Plus className="size-3.5" /> Add Payment
+          </Button>
         </div>
       </div>
 
@@ -798,6 +809,13 @@ const MonthRegister: React.FC = () => {
         selectedMonth={activeMonth}
         summary={breakdownTarget?.summary || null}
         onOpenProfile={(t) => setViewingTenant(t)}
+      />
+
+      <RecordPaymentModal
+        isOpen={isRecordPaymentOpen}
+        onClose={() => setIsRecordPaymentOpen(false)}
+        tenantsList={tenants}
+        defaultMonth={activeMonth}
       />
     </div>
   );

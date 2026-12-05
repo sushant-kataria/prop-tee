@@ -88,7 +88,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
       });
 
       trackEvent('tenant_edited');
-      invalidateTables('tenants', 'rooms');
+      invalidateTables('tenants', 'rooms', 'room_history', 'payments');
       onUpdate();
       onClose();
     } catch (error: any) {

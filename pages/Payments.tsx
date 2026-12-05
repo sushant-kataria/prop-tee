@@ -2,10 +2,12 @@ import React, { useState, useMemo } from 'react';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
 import { Payment, Tenant } from '../types';
-import { IndianRupee, Trash2, Search } from 'lucide-react';
+import { IndianRupee, Trash2, Search, Plus } from 'lucide-react';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
+import RecordPaymentModal from '../components/RecordPaymentModal';
 
 const formatBillingMonthLabel = (ym?: string | null) => {
   if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return null;
@@ -21,6 +23,7 @@ const Payments: React.FC = () => {
   const [deleteConfirm, setDeleteConfirm] = useState<{show: boolean, id: number | null}>({show: false, id: null});
   const [billingMonthFilter, setBillingMonthFilter] = useState<string>('All');
   const [searchTerm, setSearchTerm] = useState('');
+  const [isRecordOpen, setIsRecordOpen] = useState(false);
 
   const availableMonths = useMemo(() => {
     const months = new Set<string>();
@@ -102,10 +105,15 @@ const Payments: React.FC = () => {
            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">Payments</h1>
            <p className="text-xs sm:text-sm text-muted-foreground">Transaction history and financial receipts.</p>
         </div>
-        <div className="bg-secondary/60 border border-border text-foreground px-3.5 py-1.5 rounded-lg flex items-center gap-2">
-            <IndianRupee className="size-4 text-emerald-600 dark:text-emerald-400" />
-            <span className="font-bold text-base sm:text-lg font-mono">₹{totalCollected.toLocaleString()}</span>
-            <span className="text-[11px] text-muted-foreground font-medium">Total</span>
+        <div className="flex items-center gap-2">
+          <div className="bg-secondary/60 border border-border text-foreground px-3.5 py-1.5 rounded-lg flex items-center gap-2">
+              <IndianRupee className="size-4 text-emerald-600 dark:text-emerald-400" />
+              <span className="font-bold text-base sm:text-lg font-mono">₹{totalCollected.toLocaleString()}</span>
+              <span className="text-[11px] text-muted-foreground font-medium">Total</span>
+          </div>
+          <Button size="sm" onClick={() => setIsRecordOpen(true)} className="h-9 text-xs gap-1.5">
+            <Plus className="size-3.5" /> Record Payment
+          </Button>
         </div>
       </div>
 
@@ -288,6 +296,12 @@ const Payments: React.FC = () => {
           ) : undefined
         }
         onConfirm={confirmDelete}
+      />
+      <RecordPaymentModal
+        isOpen={isRecordOpen}
+        onClose={() => setIsRecordOpen(false)}
+        tenantsList={tenants}
+        defaultMonth={billingMonthFilter !== 'All' ? billingMonthFilter : undefined}
       />
     </div>
   );

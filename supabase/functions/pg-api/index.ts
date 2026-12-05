@@ -1023,6 +1023,136 @@ Deno.serve(async (req: Request) => {
         return json({ token, tenantId: existing.id });
       }
 
+      const moveRoomMatch = path.match(/^\/admin\/tenants\/(\d+)\/move-room$/);
+      if (method === "POST" && moveRoomMatch) {
+        const id = Number(moveRoomMatch[1]);
+        const body = await parseJson(req);
+        const toRoomNumber = String(body.toRoomNumber || "").trim();
+        const effectiveMonth =
+          typeof body.effectiveMonth === "string" && /^\d{4}-\d{2}$/.test(body.effectiveMonth)
+            ? body.effectiveMonth
+            : new Date().toISOString().slice(0, 7);
+        const moveCurrentMonthPayments = body.moveCurrentMonthPayments !== false;
+        const moveNotes = String(body.notes || "").trim();
+
+        if (!toRoomNumber) {
+          throw new HttpError("Destination room number is required.", 400);
+        }
+
+        const { data: existing, error: exErr } = await supabaseAdmin
+          .from("tenants")
+          .select("*")
+          .eq("id", id)
+          .maybeSingle();
+        if (exErr) throw new HttpError(exErr.message, 500);
+        if (!existing) throw new HttpError("Tenant not found.", 404);
+
+        const fromRoom = existing.roomNumber ? String(existing.roomNumber).trim() : null;
+        if (fromRoom === toRoomNumber) {
+          throw new HttpError(`Tenant is already assigned to Room ${toRoomNumber}.`, 400);
+        }
+
+        const nextRent =
+          body.newRentAmount !== undefined && Number(body.newRentAmount) > 0
+            ? Number(body.newRentAmount)
+            : Number(existing.rentAmount || 0);
+
+        const { data: updated, error: updErr } = await supabaseAdmin
+          .from("tenants")
+          .update({
+            roomNumber: toRoomNumber,
+            rentAmount: nextRent,
+          })
+          .eq("id", id)
+          .select("*")
+          .single();
+        if (updErr) throw new HttpError(updErr.message, 500);
+
+        // Recalculate accurate occupancy on both source and destination rooms
+        const recomputeRoom = async (rNum: string | null) => {
+          if (!rNum) return;
+          const [roomRes, activeRes] = await Promise.all([
+            supabaseAdmin.from("rooms").select("*").eq("number", rNum).limit(1).maybeSingle(),
+            supabaseAdmin
+              .from("tenants")
+              .select("id, rentAmount")
+              .eq("roomNumber", rNum)
+              .neq("status", "Left"),
+          ]);
+          const roomRow = roomRes.data;
+          if (!roomRow) return;
+          const activeList = activeRes.data || [];
+          const cap = Number(roomRow.capacity || 1);
+          const isSingleTenantFullDouble =
+            cap === 2 &&
+            activeList.length === 1 &&
+            Number(activeList[0].rentAmount || 0) >= 7500;
+          const nextOcc = isSingleTenantFullDouble ? 2 : Math.min(cap, activeList.length);
+          const nextStatus = nextOcc === 0 ? "Available" : nextOcc >= cap ? "Occupied" : "Available";
+          await supabaseAdmin
+            .from("rooms")
+            .update({ current_occupancy: nextOcc, status: nextStatus })
+            .eq("id", roomRow.id);
+        };
+
+        await Promise.all([recomputeRoom(fromRoom), recomputeRoom(toRoomNumber)]);
+
+        // Move effective-month 'Stay' snapshot in room_history to the new room while preserving past months
+        const { data: existingStay } = await supabaseAdmin
+          .from("room_history")
+          .select("id")
+          .eq("tenant_id", id)
+          .eq("billing_month", effectiveMonth)
+          .eq("event_type", "Stay")
+          .maybeSingle();
+
+        if (existingStay?.id) {
+          await supabaseAdmin
+            .from("room_history")
+            .update({
+              room_number: toRoomNumber,
+              monthly_rent: nextRent,
+              notes: moveNotes || `Moved from Room ${fromRoom || "None"} to Room ${toRoomNumber}`,
+            })
+            .eq("id", existingStay.id);
+        } else {
+          await supabaseAdmin.from("room_history").insert({
+            room_number: toRoomNumber,
+            tenant_id: id,
+            tenant_name: existing.name,
+            tenant_phone: existing.phone || "",
+            billing_month: effectiveMonth,
+            event_type: "Stay",
+            monthly_rent: nextRent,
+            notes: moveNotes || `Moved into Room ${toRoomNumber}`,
+          });
+        }
+
+        // Insert permanent audit transfer record
+        await supabaseAdmin.from("room_history").insert({
+          room_number: toRoomNumber,
+          tenant_id: id,
+          tenant_name: existing.name,
+          tenant_phone: existing.phone || "",
+          billing_month: effectiveMonth,
+          event_type: "Transferred",
+          from_room: fromRoom,
+          to_room: toRoomNumber,
+          monthly_rent: nextRent,
+          notes: moveNotes || `Moved from Room ${fromRoom || "Unassigned"} to Room ${toRoomNumber}`,
+        });
+
+        if (moveCurrentMonthPayments) {
+          await supabaseAdmin
+            .from("payments")
+            .update({ room_number: toRoomNumber })
+            .eq("tenantId", id)
+            .eq("billing_month", effectiveMonth);
+        }
+
+        return json({ tenant: updated });
+      }
+
       const tenantMatch = path.match(/^\/admin\/tenants\/(\d+)$/);
       if (tenantMatch) {
         const id = Number(tenantMatch[1]);
@@ -1236,6 +1366,77 @@ Deno.serve(async (req: Request) => {
           .eq("id", id);
         if (error) throw new HttpError(error.message, 500);
         return json({ ok: true });
+      }
+
+      if (method === "POST" && path === "/admin/payments") {
+        const body = await parseJson(req);
+        const tenantId = Number(body.tenantId);
+        const amount = Number(body.amount);
+        const date = String(body.date || "").trim() || new Date().toISOString().split("T")[0];
+        const billingMonth =
+          typeof body.billing_month === "string" && /^\d{4}-\d{2}$/.test(body.billing_month.trim())
+            ? body.billing_month.trim()
+            : date.slice(0, 7);
+        const methodVal = String(body.method || "Cash").trim() || "Cash";
+        const typeVal = String(body.type || "Rent").trim() || "Rent";
+        const notes = body.notes ? String(body.notes).trim() : null;
+
+        if (!tenantId || !Number.isFinite(amount) || amount <= 0) {
+          throw new HttpError("Valid tenantId and positive amount are required.", 400);
+        }
+
+        const { data: tenantRow, error: tenErr } = await supabaseAdmin
+          .from("tenants")
+          .select("*")
+          .eq("id", tenantId)
+          .maybeSingle();
+        if (tenErr) throw new HttpError(tenErr.message, 500);
+        if (!tenantRow) throw new HttpError("Tenant not found.", 404);
+
+        const roomNumber = body.room_number
+          ? String(body.room_number).trim()
+          : tenantRow.roomNumber || null;
+
+        const { data: payment, error: insErr } = await supabaseAdmin
+          .from("payments")
+          .insert({
+            tenantId,
+            tenantName: tenantRow.name,
+            room_number: roomNumber,
+            billing_month: billingMonth,
+            amount,
+            date,
+            type: typeVal,
+            method: methodVal,
+            notes,
+            owner_id: tenantRow.owner_id || null,
+          })
+          .select("*")
+          .single();
+
+        if (insErr) throw new HttpError(insErr.message, 500);
+
+        // Update current month rentStatus on tenant if this payment settles the billing_month rent
+        const currentCalMonth = new Date().toISOString().slice(0, 7);
+        if (typeVal === "Rent" && billingMonth >= currentCalMonth && tenantRow.status !== "Left") {
+          const { data: monthPays } = await supabaseAdmin
+            .from("payments")
+            .select("amount")
+            .eq("tenantId", tenantId)
+            .eq("billing_month", billingMonth);
+          const totalPaidForMonth = (monthPays || []).reduce(
+            (s: number, p: any) => s + Number(p.amount || 0),
+            0
+          );
+          if (totalPaidForMonth >= Number(tenantRow.rentAmount || 0)) {
+            await supabaseAdmin
+              .from("tenants")
+              .update({ rentStatus: "Paid" })
+              .eq("id", tenantId);
+          }
+        }
+
+        return json({ payment }, 201);
       }
 
       const paymentMatch = path.match(/^\/admin\/payments\/(\d+)$/);
