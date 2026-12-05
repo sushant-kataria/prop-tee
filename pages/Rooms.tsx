@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { RoomStatus, Room, Tenant } from '../types';
 import { BedDouble, Wrench, Filter, Plus, Trash, User, AlertTriangle, UserMinus, Users } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
-import { useOwnerFilter } from '../hooks/useOwnerFilter'; // ADD THIS
+import { apiRequest, invalidateTables } from '../lib/api';
 import AddRoomModal from '../components/AddRoomModal';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
 
@@ -13,7 +12,6 @@ const Rooms: React.FC = () => {
   const { data: roomsRaw, loading: loadingRooms, setData: setRoomsRaw } = useSupabase<any>('rooms');
   const { data: tenants, loading: loadingTenants } = useSupabase<Tenant>('tenants');
   const { isDemo } = useAuth();
-  const { ownerId } = useOwnerFilter(); // ADD THIS - to get owner_id for inserts
   
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [filterStatus, setFilterStatus] = useState<RoomStatus | 'All'>('All');
@@ -93,17 +91,10 @@ const Rooms: React.FC = () => {
     setRooms(prev => prev.filter(r => r.id !== room.id));
 
     try {
-      const { error, data } = await supabase
-        .from('rooms')
-        .delete()
-        .eq('id', room.id)
-        .eq('owner_id', ownerId) // ADD THIS - ensure deleting only own rooms
-        .select();
-      
-      if (error) throw error;
-      if (!data || data.length === 0) throw new Error("Room not found or you don't have permission to delete it.");
-
-      console.log('✅ Room deleted successfully');
+      await apiRequest(`/admin/rooms/${room.id}`, {
+        method: 'DELETE',
+      });
+      invalidateTables('rooms');
     } catch (error: any) {
       console.error("Error deleting room:", error);
       setRooms(() => previousRooms);
@@ -129,15 +120,13 @@ const Rooms: React.FC = () => {
     setRooms(prev => prev.map(r => r.id === id ? { ...r, status: newStatus } : r));
 
     try {
-      // ADD owner_id filter to update
-      await supabase
-        .from('rooms')
-        .update({ status: newStatus })
-        .eq('id', id)
-        .eq('owner_id', ownerId);
+      await apiRequest(`/admin/rooms/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: newStatus }),
+      });
+      invalidateTables('rooms');
     } catch (error) {
       console.error("Error updating status:", error);
-      // Revert on error
       setRooms(prev => prev.map(r => r.id === id ? { ...r, status: room.status } : r));
     }
   };

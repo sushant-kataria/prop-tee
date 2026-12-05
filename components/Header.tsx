@@ -15,18 +15,11 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Tenant, Payment, Complaint } from '../types';
+import { type CloudTenant } from '../lib/cloudTenants';
 
 interface HeaderProps {
   onOpenAi: () => void;
   onToggleMenu: () => void;
-}
-
-interface Application {
-  id: number;
-  name: string;
-  room_type: string;
-  status: string;
-  created_at?: string;
 }
 
 const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
@@ -40,7 +33,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
   const { data: allPayments } = useSupabase<Payment>('payments');
   const { data: allComplaints } = useSupabase<Complaint>('complaints');
   const { data: allTenants } = useSupabase<Tenant>('tenants');
-  const { data: allApplications } = useSupabase<Application>('applications');
+  const { data: allApplications } = useSupabase<CloudTenant>('applications');
 
   const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
 
@@ -127,13 +120,15 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
       });
     });
 
-    // 2. Pending Applications
-    const pendingApps = allApplications.filter(a => a.status?.toLowerCase() === 'pending');
+    // 2. Pending Applications (from tenants with application_status = 'pending')
+    const pendingApps = allApplications.filter(
+      (a) => a.application_status?.toLowerCase() === 'pending'
+    );
     pendingApps.forEach(app => {
       list.push({
         id: `app-${app.id}`,
         title: 'New Room Application',
-        description: `${app.name || 'Applicant'} applied for ${app.room_type || 'a room'}`,
+        description: `${app.name || 'Applicant'} submitted an application for review`,
         timestamp: app.created_at ? new Date(app.created_at).getTime() : Date.now(),
         type: 'application',
         link: '/applications',
@@ -173,7 +168,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
     }
 
     return list;
-  }, [allPayments, allComplaints, allTenants, allApplications, currentMonth]);
+  }, [allPayments, allComplaints, allTenants, allApplications, currentMonth, role, user?.id, user?.email]);
 
   // Filter by cleared timestamp
   const notifications = useMemo(() => {

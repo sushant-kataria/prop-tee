@@ -9,9 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ShieldAlert, Lock, AlertCircle, Loader2 } from 'lucide-react';
-
-const REQUIRED_DELETE_PASSWORD = '091060';
+import { ShieldAlert, AlertCircle, Loader2 } from 'lucide-react';
 
 interface PasswordDeleteModalProps {
   open: boolean;
@@ -27,18 +25,18 @@ export const PasswordDeleteModal: React.FC<PasswordDeleteModalProps> = ({
   open,
   onOpenChange,
   title = 'Confirm Deletion',
-  description = 'This action is irreversible. Enter the admin security code to confirm deletion.',
+  description = 'This action is irreversible. Type DELETE below to confirm.',
   itemDetails,
   onConfirm,
   loading = false,
 }) => {
-  const [password, setPassword] = useState('');
+  const [confirmationText, setConfirmationText] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setPassword('');
+      setConfirmationText('');
       setError('');
       setIsSubmitting(false);
     }
@@ -46,8 +44,8 @@ export const PasswordDeleteModal: React.FC<PasswordDeleteModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password !== REQUIRED_DELETE_PASSWORD) {
-      setError('Incorrect security password. Deletion unauthorized.');
+    if (confirmationText.trim().toUpperCase() !== 'DELETE') {
+      setError('Type DELETE to confirm this action.');
       return;
     }
 
@@ -84,20 +82,19 @@ export const PasswordDeleteModal: React.FC<PasswordDeleteModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-              <Lock className="size-3.5 text-muted-foreground" />
-              Admin Security Code
+            <label className="text-xs font-semibold text-foreground">
+              Type <span className="font-mono text-destructive">DELETE</span> to confirm
             </label>
             <Input
-              type="password"
+              type="text"
               autoFocus
-              placeholder="Enter security code"
-              value={password}
+              placeholder="DELETE"
+              value={confirmationText}
               onChange={(e) => {
-                setPassword(e.target.value);
+                setConfirmationText(e.target.value);
                 if (error) setError('');
               }}
-              className="h-10 text-sm font-mono tracking-widest"
+              className="h-10 text-sm font-mono uppercase tracking-wider"
             />
             {error && (
               <p className="text-xs text-destructive font-medium flex items-center gap-1 mt-1">
@@ -120,7 +117,7 @@ export const PasswordDeleteModal: React.FC<PasswordDeleteModalProps> = ({
             <Button
               type="submit"
               variant="destructive"
-              disabled={isSubmitting || loading || !password}
+              disabled={isSubmitting || loading || confirmationText.trim().toUpperCase() !== 'DELETE'}
               className="w-full sm:w-auto h-9 text-xs font-semibold"
             >
               {isSubmitting || loading ? (
@@ -129,7 +126,7 @@ export const PasswordDeleteModal: React.FC<PasswordDeleteModalProps> = ({
                   Deleting...
                 </>
               ) : (
-                'Confirm & Delete'
+                'Confirm Delete'
               )}
             </Button>
           </DialogFooter>
@@ -138,4 +135,5 @@ export const PasswordDeleteModal: React.FC<PasswordDeleteModalProps> = ({
     </Dialog>
   );
 };
+
 export default PasswordDeleteModal;

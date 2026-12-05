@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Loader2 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { RoomType, RoomStatus } from '../types';
 import { trackEvent } from '../lib/analytics';
+import { apiRequest, invalidateTables } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 
 interface AddRoomModalProps {
   isOpen: boolean;
@@ -10,127 +11,81 @@ interface AddRoomModalProps {
 }
 
 const AddRoomModal: React.FC<AddRoomModalProps> = ({ isOpen, onClose }) => {
+  const { user, isDemo } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [currentOwnerId, setCurrentOwnerId] = useState<string | null>(null);
   const [error, setError] = useState('');
-  
+
   const [formData, setFormData] = useState({
     number: '',
     type: RoomType.SINGLE,
     price: '',
     floor: '',
-    status: RoomStatus.AVAILABLE
+    status: RoomStatus.AVAILABLE,
   });
 
   useEffect(() => {
     if (isOpen) {
-      fetchCurrentUser();
-      // Reset form
       setFormData({
         number: '',
         type: RoomType.SINGLE,
         price: '',
         floor: '',
-        status: RoomStatus.AVAILABLE
+        status: RoomStatus.AVAILABLE,
       });
       setError('');
     }
   }, [isOpen]);
 
-  const fetchCurrentUser = async () => {
-    try {
-      const { data: { user }, error: userError } = await supabase.auth.getUser();
-      
-      if (userError || !user) {
-        console.error('❌ Error getting user:', userError);
-        setError('Unable to fetch user. Please log in again.');
-        return;
-      }
-
-      console.log('✅ Current owner ID:', user.id);
-      setCurrentOwnerId(user.id);
-    } catch (err) {
-      console.error('❌ Error fetching current user:', err);
-      setError('Failed to authenticate user');
-    }
-  };
-
   if (!isOpen) return null;
 
-  // Calculate capacity based on room type
   const getCapacity = (type: RoomType): number => {
-    switch(type) {
-      case RoomType.SINGLE: 
+    switch (type) {
+      case RoomType.SINGLE:
         return 1;
-      case RoomType.DOUBLE: 
+      case RoomType.DOUBLE:
         return 2;
-      case RoomType.TRIPLE: 
+      case RoomType.TRIPLE:
         return 3;
-      default: 
+      default:
         return 1;
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      setError('Demo Mode: Cannot add rooms.');
+      return;
+    }
+    if (!user) {
+      setError('Admin session required. Please log in again.');
+      return;
+    }
+
     setIsSubmitting(true);
     setError('');
-    
+
     try {
-      if (!currentOwnerId) {
-        throw new Error('Owner ID not found. Please refresh and try again.');
-      }
-
       const capacity = getCapacity(formData.type);
-      
-      // Log for debugging
-      console.log('📝 Creating room with:', {
-        number: formData.number,
-        type: formData.type,
-        capacity: capacity,
-        price: Number(formData.price),
-        floor: Number(formData.floor),
-        status: formData.status,
-        owner_id: currentOwnerId
+
+      await apiRequest('/admin/rooms', {
+        method: 'POST',
+        body: JSON.stringify({
+          number: formData.number,
+          type: formData.type,
+          price: Number(formData.price),
+          floor: Number(formData.floor),
+          status: formData.status,
+          capacity,
+        }),
       });
-      
-      const { data, error } = await supabase.from('rooms').insert({
-        number: formData.number,
-        type: formData.type,
-        price: Number(formData.price),
-        floor: Number(formData.floor),
-        status: formData.status,
-        capacity: capacity,
-        current_occupancy: 0,
-        owner_id: currentOwnerId  // ✅ Set owner_id
-      }).select();
 
-      if (error) {
-        console.error('❌ Supabase error:', error);
-        throw error;
-      }
-
-      console.log('✅ Room created successfully:', data);
       trackEvent('room_added');
-      
-      alert(`✅ Room ${formData.number} has been created successfully!`);
-      
-      // Reset form and close
-      setFormData({
-        number: '',
-        type: RoomType.SINGLE,
-        price: '',
-        floor: '',
-        status: RoomStatus.AVAILABLE
-      });
-      
+      invalidateTables('rooms');
       onClose();
-      window.location.reload(); // Refresh to show new room
-      
-    } catch (error: any) {
-      console.error("❌ Failed to add room", error);
-      setError(error.message || 'Failed to add room');
-      alert(`Error adding room: ${error.message}`);
+    } catch (err: any) {
+      console.error('❌ Failed to add room', err);
+      setError(err?.message || 'Failed to add room');
     } finally {
       setIsSubmitting(false);
     }
@@ -240,7 +195,7 @@ const AddRoomModal: React.FC<AddRoomModalProps> = ({ isOpen, onClose }) => {
 
           <button 
             type="submit" 
-            disabled={isSubmitting || !currentOwnerId}
+            disabled={isSubmitting}
             className="w-full bg-primary text-primary-foreground py-2.5 rounded-lg text-sm font-medium hover:bg-primary/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 mt-2"
           >
             {isSubmitting ? (

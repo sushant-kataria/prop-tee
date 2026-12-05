@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { supabase } from '../lib/supabase';
 import { Payment, Tenant } from '../types';
+import { apiRequest } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 import { 
   CreditCard, IndianRupee, Calendar, Loader2, QrCode, Copy, Check, 
   ExternalLink, Smartphone, CheckCircle2, ArrowUpRight 
@@ -21,6 +22,7 @@ const UPI_ID = 'ashirwadpg@upi';
 const PG_NAME = 'Ashirwad PG';
 
 const TenantPayments: React.FC = () => {
+  const { user } = useAuth();
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,41 +37,21 @@ const TenantPayments: React.FC = () => {
   const [paymentSuccess, setPaymentSuccess] = useState(false);
 
   useEffect(() => {
-    fetchTenantAndPayments();
-  }, []);
+    if (user?.id) {
+      fetchTenantAndPayments();
+    } else {
+      setLoading(false);
+    }
+  }, [user?.id]);
 
   const fetchTenantAndPayments = async () => {
     try {
-      const userEmail = localStorage.getItem('pg_user_email');
-      const { data: { user } } = await supabase.auth.getUser();
-
-      let tenantQuery = supabase.from('tenants').select('*');
-
-      if (user?.id) {
-        tenantQuery = tenantQuery.eq('auth_user_id', user.id);
-      } else if (userEmail) {
-        tenantQuery = tenantQuery.eq('email', userEmail.toLowerCase().trim());
+      const res = await apiRequest<{ tenant: Tenant | null; payments: Payment[] }>('/my/dashboard');
+      if (res?.tenant) {
+        setTenant(res.tenant);
+        setPayAmount(Number(res.tenant.rentAmount) || 0);
+        setPayments(res.payments || []);
       }
-
-      const { data: tenantData, error: tenantError } = await tenantQuery.maybeSingle();
-
-      if (tenantError || !tenantData) {
-        console.error('Error fetching tenant:', tenantError);
-        setLoading(false);
-        return;
-      }
-
-      setTenant(tenantData);
-      setPayAmount(Number(tenantData.rentAmount) || 0);
-
-      // Fetch payments for this tenant
-      const { data: paymentsData } = await supabase
-        .from('payments')
-        .select('*')
-        .eq('tenantId', tenantData.id)
-        .order('date', { ascending: false });
-
-      setPayments(paymentsData || []);
     } catch (error) {
       console.error('Error fetching payments:', error);
     } finally {
@@ -109,25 +91,18 @@ const TenantPayments: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const today = new Date().toISOString().slice(0, 10);
-      const newPayment = {
-        tenantId: tenant.id,
-        amount: Number(payAmount) || Number(tenant.rentAmount) || 0,
-        date: today,
-        type: 'Rent',
-        method: paymentMethod || 'UPI',
-      };
-
-      const { data, error } = await supabase
-        .from('payments')
-        .insert([newPayment])
-        .select()
-        .single();
-
-      if (error) throw error;
+      const res = await apiRequest<{ payment: Payment }>('/my/payments', {
+        method: 'POST',
+        body: JSON.stringify({
+          amount: Number(payAmount) || Number(tenant.rentAmount) || 0,
+          method: paymentMethod || 'UPI',
+        }),
+      });
 
       setPaymentSuccess(true);
-      setPayments(prev => [data, ...prev]);
+      if (res?.payment) {
+        setPayments(prev => [res.payment, ...prev]);
+      }
       
       setTimeout(() => {
         setIsPayModalOpen(false);

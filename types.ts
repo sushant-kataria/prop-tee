@@ -24,6 +24,8 @@ export interface Tenant {
   status: 'Active' | 'Notice Period' | 'Left';
   address?: string;
   auth_user_id?: string;
+  workos_user_id?: string | null;
+  application_status?: 'pending' | 'approved' | 'rejected' | null;
   created_at?: string; // Add this
 }
 

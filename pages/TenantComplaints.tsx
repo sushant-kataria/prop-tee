@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
-import { Complaint } from '../types';
+import { Complaint, Tenant } from '../types';
 import { MessageSquare, Plus, AlertCircle, Loader2, X, Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { trackEvent } from '../lib/analytics';
+import { apiRequest } from '../lib/api';
 
 
 const TenantComplaints: React.FC = () => {
@@ -20,25 +20,18 @@ const TenantComplaints: React.FC = () => {
   });
 
   useEffect(() => {
-    fetchComplaints();
-  }, []);
+    if (authUser?.id) {
+      fetchComplaints();
+    } else {
+      setLoading(false);
+    }
+  }, [authUser?.id]);
 
   const fetchComplaints = async () => {
     try {
-      const userEmail = (authUser?.email || localStorage.getItem('pg_user_email') || '').toLowerCase().trim();
-      if (!userEmail) {
-        setAllowed(false);
-        setLoading(false);
-        return;
-      }
-
-      const { data: tenant, error: tenantError } = await supabase
-        .from('tenants')
-        .select('id, application_status')
-        .eq('email', userEmail)
-        .maybeSingle();
-
-      if (tenantError || !tenant || tenant.application_status === 'pending' || tenant.application_status === 'rejected') {
+      const res = await apiRequest<{ tenant: Tenant | null; complaints: Complaint[] }>('/my/dashboard');
+      const tenant = res?.tenant;
+      if (!tenant || tenant.application_status === 'pending' || tenant.application_status === 'rejected') {
         setAllowed(false);
         setLoading(false);
         return;
@@ -46,16 +39,7 @@ const TenantComplaints: React.FC = () => {
 
       setAllowed(true);
       setTenantId(tenant.id);
-
-      const { data: complaintsData, error: complaintsError } = await supabase
-        .from('complaints')
-        .select('*')
-        .eq('tenantId', tenant.id)
-        .order('created_at', { ascending: false });
-
-      if (!complaintsError) {
-        setComplaints(complaintsData || []);
-      }
+      setComplaints(res?.complaints || []);
     } catch (error) {
       console.error('Error fetching complaints:', error);
     } finally {
@@ -77,15 +61,14 @@ const TenantComplaints: React.FC = () => {
     }
     
     try {
-      const { error } = await supabase.from('complaints').insert({
-        tenantId: tenantId,
-        title: newComplaint.title,
-        description: newComplaint.description,
-        priority: newComplaint.priority,
-        status: 'Pending'
+      await apiRequest('/my/complaints', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: newComplaint.title,
+          description: newComplaint.description,
+          priority: newComplaint.priority,
+        }),
       });
-
-      if (error) throw error;
 
       trackEvent('complaint_submitted');
       setShowAddModal(false);

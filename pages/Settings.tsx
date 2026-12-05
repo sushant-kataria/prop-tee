@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
 import { Save } from 'lucide-react';
 import { SettingsData } from '../types';
 import { trackEvent } from '../lib/analytics';
+import { apiRequest } from '../lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,17 +14,22 @@ const Settings: React.FC = () => {
 
   useEffect(() => {
     const fetchSettings = async () => {
-        const { data } = await supabase.from('settings').select('*').single();
-        if (data) setSettings(data);
-        else {
-            setSettings({
-                pgName: '',
-                address: '',
-                defaultRentDay: 1,
-                managerName: '',
-                managerPhone: ''
-            });
+      try {
+        const res = await apiRequest<{ data: SettingsData | null }>('/admin/table?name=settings');
+        if (res?.data) {
+          setSettings(res.data);
+          return;
         }
+      } catch (err) {
+        console.error('Error fetching settings:', err);
+      }
+      setSettings({
+        pgName: '',
+        address: '',
+        defaultRentDay: 1,
+        managerName: '',
+        managerPhone: '',
+      });
     };
     fetchSettings();
   }, []);
@@ -32,13 +37,17 @@ const Settings: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (settings) {
-        const { error } = await supabase.from('settings').upsert({ ...settings, id: settings.id || 1 });
-        if (!error) {
-          trackEvent('settings_saved');
-          alert('Settings saved successfully!');
-        } else {
-          alert('Error saving settings');
-        }
+      try {
+        const res = await apiRequest<{ settings: SettingsData }>('/admin/settings', {
+          method: 'PUT',
+          body: JSON.stringify({ ...settings, id: settings.id || 1 }),
+        });
+        if (res?.settings) setSettings(res.settings);
+        trackEvent('settings_saved');
+        alert('Settings saved successfully!');
+      } catch (err: any) {
+        alert(err?.message || 'Error saving settings');
+      }
     }
   };
 

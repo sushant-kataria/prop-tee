@@ -13,12 +13,12 @@ import {
   Loader2,
   Info
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { Tenant, Payment, Complaint } from '../types';
 import StatCard from '../components/StatCard';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { insertPendingTenant } from '../lib/cloudTenants';
+import { apiRequest } from '../lib/api';
 
 const TenantDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -32,7 +32,7 @@ const TenantDashboard: React.FC = () => {
 
   useEffect(() => {
     fetchTenantData();
-  }, [authUser?.email]);
+  }, [authUser?.id, authUser?.email]);
 
   const fetchTenantData = async () => {
     try {
@@ -40,48 +40,31 @@ const TenantDashboard: React.FC = () => {
       setError('');
       setPending(false);
 
-      if (authUser?.id && authUser.email) {
+      if (!authUser?.id) {
+        throw new Error('No user session found. Please log in again.');
+      }
+
+      let res = await apiRequest<{
+        tenant: Tenant | null;
+        payments: Payment[];
+        complaints: Complaint[];
+      }>('/my/dashboard');
+
+      if (!res?.tenant && authUser.email) {
         try {
           await insertPendingTenant({ id: authUser.id, email: authUser.email });
+          res = await apiRequest<{
+            tenant: Tenant | null;
+            payments: Payment[];
+            complaints: Complaint[];
+          }>('/my/dashboard');
         } catch (saveErr) {
           console.error('Could not save application:', saveErr);
         }
       }
-      
-      const userEmail = (authUser?.email || localStorage.getItem('pg_user_email') || '').toLowerCase().trim();
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      console.log('🔍 Fetching tenant data for:', { 
-        userEmail, 
-        userId: user?.id,
-        authUser: user?.email
-      });
 
-      if (!user && !userEmail) {
-        throw new Error('No user session found. Please log in again.');
-      }
-
-      let tenantQuery = supabase
-        .from('tenants')
-        .select('*');
-
-      if (userEmail) {
-        tenantQuery = tenantQuery.eq('email', userEmail);
-      } else if (user?.id) {
-        tenantQuery = tenantQuery.eq('auth_user_id', user.id);
-      } else {
-        throw new Error('No user identification found');
-      }
-
-      const { data: tenant, error: tenantError } = await tenantQuery.maybeSingle();
-
-      if (tenantError) {
-        console.error('❌ Error fetching tenant:', tenantError);
-        throw new Error(`Database error: ${tenantError.message}`);
-      }
-
+      const tenant = res?.tenant;
       if (!tenant) {
-        console.error('❌ No tenant found for:', { userEmail, userId: user?.id });
         setError('Tenant Not Found');
         setLoading(false);
         return;
@@ -100,35 +83,9 @@ const TenantDashboard: React.FC = () => {
         return;
       }
 
-      console.log('✅ Tenant data loaded:', tenant);
       setTenantData(tenant);
-
-      // Fetch payments
-      const { data: paymentsData, error: paymentsError } = await supabase
-        .from('payments')
-        .select('*')
-        .eq('tenantId', tenant.id)
-        .order('date', { ascending: false });
-
-      if (paymentsError) {
-        console.error('❌ Error fetching payments:', paymentsError);
-      } else {
-        setPayments(paymentsData || []);
-      }
-
-      // Fetch complaints
-      const { data: complaintsData, error: complaintsError } = await supabase
-        .from('complaints')
-        .select('*')
-        .eq('tenantId', tenant.id)
-        .order('created_at', { ascending: false });
-
-      if (complaintsError) {
-        console.error('❌ Error fetching complaints:', complaintsError);
-      } else {
-        setComplaints(complaintsData || []);
-      }
-
+      setPayments(res?.payments || []);
+      setComplaints(res?.complaints || []);
     } catch (err: any) {
       console.error('❌ Error loading tenant data:', err);
       setError(err.message || 'Failed to load tenant data');

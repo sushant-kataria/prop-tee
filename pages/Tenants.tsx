@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Search, MessageCircle, Trash2, UserPlus, X, Edit2 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
+import { apiRequest, invalidateTables } from '../lib/api';
 import AddTenantModal from '../components/AddTenantModal';
 import EditTenantModal from '../components/EditTenantModal';
 import TenantDetailsModal from '../components/TenantDetailsModal';
-import { Tenant, RoomStatus } from '../types';
+import { Tenant } from '../types';
 import { createInvitation, generateInvitationLink } from '../lib/invitations';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
 
@@ -25,18 +25,12 @@ const Tenants: React.FC = () => {
   const [rentFilter, setRentFilter] = useState<'All' | 'Paid' | 'Pending' | 'Overdue'>('All');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Notice Period' | 'Left'>('All');
 
-  // Fetch settings for PG name and manager details
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        const { data, error } = await supabase
-          .from('settings')
-          .select('*')
-          .single();
-        
-        if (!error && data) {
-          setSettingsData(data);
-          console.log('⚙️ Settings loaded:', data);
+        const res = await apiRequest<{ data: any }>('/admin/table?name=settings');
+        if (res?.data) {
+          setSettingsData(res.data);
         }
       } catch (err) {
         console.error('Error fetching settings:', err);
@@ -69,80 +63,12 @@ const Tenants: React.FC = () => {
     if (!tenant || !tenant.id) return;
 
     try {
-      console.log('🗑️ Deleting tenant:', {
-        id: tenant.id,
-        name: tenant.name,
-        roomNumber: tenant.roomNumber
+      await apiRequest(`/admin/tenants/${tenant.id}`, {
+        method: 'DELETE',
       });
-
-      // FIRST: Decrease room occupancy BEFORE deleting tenant
-      if (tenant.roomNumber) {
-        console.log('📉 Decreasing room occupancy for room:', tenant.roomNumber);
-        
-        const { data: roomData, error: roomFetchError } = await supabase
-          .from('rooms')
-          .select('*')
-          .eq('number', tenant.roomNumber)
-          .maybeSingle();
-        
-        if (roomFetchError) {
-          console.error('Error fetching room:', roomFetchError);
-        } else if (roomData) {
-          const currentOccupancy = roomData.current_occupancy || 0;
-          const newOccupancy = Math.max(0, currentOccupancy - 1);
-          const capacity = roomData.capacity || 1;
-          
-          // Determine new status
-          const newStatus = newOccupancy === 0 
-            ? RoomStatus.AVAILABLE 
-            : newOccupancy >= capacity 
-              ? RoomStatus.OCCUPIED 
-              : RoomStatus.AVAILABLE;
-          
-          console.log(`Room ${tenant.roomNumber}: ${currentOccupancy} → ${newOccupancy}, status: ${newStatus}`);
-          
-          const { error: roomUpdateError } = await supabase
-            .from('rooms')
-            .update({ 
-              current_occupancy: newOccupancy,
-              status: newStatus
-            })
-            .eq('id', roomData.id);
-          
-          if (roomUpdateError) {
-            console.error('Error updating room:', roomUpdateError);
-            throw new Error(`Failed to update room: ${roomUpdateError.message}`);
-          }
-          
-          console.log('✅ Room occupancy updated successfully');
-        }
-      }
-
-      // THEN: Delete tenant (cascade will delete payments and complaints)
-      console.log('🗑️ Deleting tenant record...');
-      
-      const { error: deleteError, data: deletedData } = await supabase
-        .from('tenants')
-        .delete()
-        .eq('id', tenant.id)
-        .select();
-      
-      if (deleteError) {
-        console.error('Delete error:', deleteError);
-        throw new Error(`Failed to delete tenant: ${deleteError.message}`);
-      }
-
-      if (!deletedData || deletedData.length === 0) {
-        throw new Error("No rows deleted. RLS policy may have blocked the operation.");
-      }
-
-      console.log('✅ Tenant deleted successfully:', deletedData);
-
-      // Update UI - remove from list
       setTenants(prev => prev.filter(t => t.id !== tenant.id));
-      
+      invalidateTables('tenants', 'rooms', 'payments', 'complaints', 'applications');
       alert(`✅ ${tenant.name} has been deleted successfully.`);
-
     } catch (e: any) {
       console.error("❌ Delete failed:", e);
       alert(e.message || "Failed to delete tenant. Please check your connection or permissions.");
@@ -155,31 +81,22 @@ const Tenants: React.FC = () => {
     if (!tenant.id) return;
     
     const newStatus = tenant.rentStatus === 'Paid' ? 'Pending' : 'Paid';
+    const prevStatus = tenant.rentStatus;
 
     setTenants(prev => prev.map(t => t.id === tenant.id ? { ...t, rentStatus: newStatus } : t));
 
     try {
-      if (newStatus === 'Paid') {
-        // Record the payment automatically
-        await supabase.from('payments').insert({
-          tenantId: tenant.id,
-          tenantName: tenant.name,
-          amount: tenant.rentAmount,
-          date: new Date().toISOString().split('T')[0],
-          type: 'Rent',
-          method: 'Cash'
-        });
-      }
-
-      const { error } = await supabase
-        .from('tenants')
-        .update({ rentStatus: newStatus })
-        .eq('id', tenant.id);
-        
-      if (error) throw error;
-
+      await apiRequest(`/admin/tenants/${tenant.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          rentStatus: newStatus,
+          recordPayment: newStatus === 'Paid',
+        }),
+      });
+      invalidateTables('tenants', 'payments');
     } catch (e: any) {
       console.error("Status update failed", e);
+      setTenants(prev => prev.map(t => t.id === tenant.id ? { ...t, rentStatus: prevStatus } : t));
     }
   };
 
@@ -208,51 +125,12 @@ const Tenants: React.FC = () => {
     }
   
     try {
-      console.log('📧 Starting invitation process for:', {
-        id: tenant.id,
-        name: tenant.name,
-        email: tenant.email,
-        phone: cleanPhone
-      });
-
-      // Check if there's a recent invitation
-      const { data: recentInvite, error: checkError } = await supabase
-        .from('invitations')
-        .select('created_at, is_accepted')
-        .eq('tenant_id', tenant.id)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (checkError) {
-        console.error('Error checking recent invitations:', checkError);
-      }
-
-      if (recentInvite && !recentInvite.is_accepted) {
-        const inviteTime = new Date(recentInvite.created_at);
-        const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-        
-        if (inviteTime > oneHourAgo) {
-          const minutesAgo = Math.floor((Date.now() - inviteTime.getTime()) / 60000);
-          alert(
-            `⏰ An invitation was sent ${minutesAgo} minute(s) ago.\n\n` +
-            `Please wait ${60 - minutesAgo} more minute(s) before sending another invitation.\n\n` +
-            `The tenant should check their email for the existing invitation link.`
-          );
-          return;
-        }
-      }
-
-      console.log('📧 Creating invitation...');
-
-      // Create invitation
+      // Create or reuse recent invitation via server API
       const invitation = await createInvitation(
         tenant.id,
         tenant.email,
         tenant.name
       );
-      
-      console.log('✅ Invitation created:', invitation);
       
       const inviteLink = generateInvitationLink(invitation.token);
       console.log('🔗 Invitation link:', inviteLink);

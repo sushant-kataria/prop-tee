@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useAuth as useWorkOSAuth } from '@workos-inc/authkit-react';
 import { Session, User } from '@supabase/supabase-js';
 import { insertPendingTenant, getTenantByEmail } from '../lib/cloudTenants';
+import { acceptInvitationWithSession } from '../lib/invitations';
+import { apiRequest, setAccessTokenGetter } from '../lib/api';
 
 export type UserRole = 'owner' | 'tenant';
 
@@ -26,9 +28,11 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const isDemoMode = (): boolean => {
   const demoFlag = localStorage.getItem('pg_demo_mode');
   const demoEmail = localStorage.getItem('pg_user_email');
-  return demoFlag === 'true' ||
+  return (
+    demoFlag === 'true' ||
     demoEmail === 'demo.owner@ashirwadpg.com' ||
-    demoEmail === 'demo.tenant@ashirwadpg.com';
+    demoEmail === 'demo.tenant@ashirwadpg.com'
+  );
 };
 
 function asUser(id: string, email: string): User {
@@ -52,10 +56,13 @@ function asSession(id: string, email: string): Session {
   } as Session;
 }
 
-const envAdminEmails = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_ADMIN_EMAILS
-  ? String(import.meta.env.VITE_ADMIN_EMAILS).split(',')
-  : []
-).map((e: string) => e.trim().toLowerCase()).filter(Boolean);
+const envAdminEmails = (
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_ADMIN_EMAILS
+    ? String(import.meta.env.VITE_ADMIN_EMAILS).split(',')
+    : []
+)
+  .map((e: string) => e.trim().toLowerCase())
+  .filter(Boolean);
 
 export const ADMIN_EMAILS = new Set([
   'admin@ashirwadpg.com',
@@ -69,9 +76,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [role, setRole] = useState<UserRole>(() => {
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('pg_user_role') as UserRole;
-      if (stored) return stored;
+      if (stored === 'owner' || stored === 'tenant') return stored;
     }
-    return 'owner';
+    return 'tenant';
   });
   const [isDemo, setIsDemo] = useState(() => isDemoMode());
   const [ready, setReady] = useState(false);
@@ -80,9 +87,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('pg_local_auth');
   }, []);
 
-  const storedEmail = typeof window !== 'undefined' ? localStorage.getItem('pg_user_email') : null;
-  const activeEmail = workos.user?.email || storedEmail || (isDemo ? 'demo.owner@ashirwadpg.com' : null);
-  const activeId = workos.user?.id || storedEmail || (isDemo ? 'demo' : null);
+  useEffect(() => {
+    setAccessTokenGetter(async () => {
+      if (!workos.user) return null;
+      return await workos.getAccessToken();
+    });
+    return () => setAccessTokenGetter(null);
+  }, [workos]);
+
+  const storedEmail =
+    typeof window !== 'undefined' ? localStorage.getItem('pg_user_email') : null;
+  const activeEmail =
+    workos.user?.email || (isDemo ? storedEmail || 'demo.owner@ashirwadpg.com' : null);
+  const activeId = workos.user?.id || (isDemo ? 'demo' : null);
 
   const session = activeEmail && activeId ? asSession(activeId, activeEmail) : null;
   const user = activeEmail && activeId ? asUser(activeId, activeEmail) : null;
@@ -91,18 +108,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let cancelled = false;
 
     const sync = async () => {
-      console.log('[AUTH_SYNC] Starting sync:', {
-        workosLoading: workos.isLoading,
-        workosUser: workos.user?.email,
-        storedEmail,
-        isDemo: isDemoMode(),
-        currentReady: ready,
-      });
-
       if (workos.isLoading) {
         window.setTimeout(() => {
           if (!cancelled) {
-            console.log('[AUTH_SYNC] Timeout reached while workos.isLoading, setting ready=true');
             setReady(true);
           }
         }, 1500);
@@ -110,8 +118,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (isDemoMode() && !workos.user) {
-        const demoRole = (localStorage.getItem('pg_user_role') as UserRole) || 'owner';
-        console.log('[AUTH_SYNC] Demo mode active, role:', demoRole);
+        const demoRole =
+          (localStorage.getItem('pg_user_role') as UserRole) || 'owner';
         if (!cancelled) {
           setIsDemo(true);
           setRole(demoRole);
@@ -120,14 +128,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      const currentUserEmail = workos.user?.email?.toLowerCase() || storedEmail?.toLowerCase();
-      console.log('[AUTH_SYNC] Resolved currentUserEmail:', currentUserEmail);
+      const currentUserEmail = workos.user?.email?.toLowerCase();
 
-      if (!currentUserEmail) {
-        console.log('[AUTH_SYNC] No user email found. Marking ready with default owner state.');
+      if (!workos.user || !currentUserEmail) {
+        localStorage.removeItem('pg_user_email');
+        localStorage.removeItem('pg_user_role');
+        localStorage.removeItem('pg_tenant_name');
         if (!cancelled) {
           setIsDemo(false);
-          setRole('owner');
+          setRole('tenant');
           setReady(true);
         }
         return;
@@ -136,41 +145,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const email = currentUserEmail;
         localStorage.setItem('pg_user_email', email);
-        const intent = sessionStorage.getItem('pg_auth_intent');
-        console.log('[AUTH_SYNC] Processing email:', email, 'intent:', intent, 'isAdmin:', ADMIN_EMAILS.has(email));
 
-        if (intent !== 'admin' && !ADMIN_EMAILS.has(email) && workos.user?.id) {
+        const pendingInviteToken = sessionStorage.getItem('pg_pending_invite_token');
+        if (pendingInviteToken) {
+          try {
+            await acceptInvitationWithSession(pendingInviteToken);
+          } catch (invErr) {
+            console.warn('[AUTH_SYNC] Pending invite activation failed:', invErr);
+          } finally {
+            sessionStorage.removeItem('pg_pending_invite_token');
+          }
+        }
+
+        let nextRole: UserRole = ADMIN_EMAILS.has(email) ? 'owner' : 'tenant';
+        let serverTenant: any = null;
+
+        try {
+          const me = await apiRequest<{
+            role: UserRole;
+            tenant: any;
+          }>('/me');
+          if (me?.role === 'owner' || me?.role === 'tenant') {
+            nextRole = me.role;
+          }
+          serverTenant = me?.tenant || null;
+        } catch (meErr) {
+          console.warn('[AUTH_SYNC] /me check fallback:', meErr);
+        }
+
+        if (nextRole !== 'owner' && workos.user?.id && !serverTenant) {
           await insertPendingTenant({ id: workos.user.id, email });
+          serverTenant = await Promise.race([
+            getTenantByEmail(email),
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2000)),
+          ]);
         }
 
-        const tenant = await Promise.race([
-          getTenantByEmail(email),
-          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2000)),
-        ]);
-
-        let nextRole: UserRole = 'tenant';
-        if (ADMIN_EMAILS.has(email) || intent === 'admin') {
-          nextRole = 'owner';
-        } else if (tenant) {
-          nextRole = 'tenant';
-        } else {
-          nextRole = 'tenant';
-        }
-
-        console.log('[AUTH_SYNC] Determined nextRole:', nextRole, 'for email:', email);
         sessionStorage.removeItem('pg_auth_intent');
         localStorage.setItem('pg_user_role', nextRole);
-        if (tenant?.name) localStorage.setItem('pg_tenant_name', tenant.name);
-        else if (nextRole === 'owner') localStorage.removeItem('pg_tenant_name');
+        if (serverTenant?.name) {
+          localStorage.setItem('pg_tenant_name', serverTenant.name);
+        } else if (nextRole === 'owner') {
+          localStorage.removeItem('pg_tenant_name');
+        }
         if (!cancelled) setRole(nextRole);
       } catch (err) {
         console.error('[AUTH_SYNC] WorkOS session sync failed:', err);
-        if (!cancelled) setRole(sessionStorage.getItem('pg_auth_intent') === 'admin' ? 'owner' : 'tenant');
+        const fallbackRole: UserRole = ADMIN_EMAILS.has(currentUserEmail)
+          ? 'owner'
+          : 'tenant';
+        if (!cancelled) setRole(fallbackRole);
       } finally {
         if (!cancelled) {
           setIsDemo(false);
           setReady(true);
-          console.log('[AUTH_SYNC] Sync complete. setReady(true)');
         }
       }
     };
@@ -179,7 +207,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       cancelled = true;
     };
-  }, [workos.isLoading, workos.user?.id, workos.user?.email, storedEmail]);
+  }, [workos.isLoading, workos.user?.id, workos.user?.email]);
 
   const signIn = async (email?: string) => {
     try {
@@ -203,17 +231,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const startAdminSignIn = async (hintEmail?: string) => {
-    console.log('[AUTH_SIGN_IN] startAdminSignIn triggered with hintEmail:', hintEmail);
     sessionStorage.setItem('pg_auth_intent', 'admin');
     try {
-      console.log('[AUTH_SIGN_IN] Calling workos.getSignInUrl...');
       const url = await workos.getSignInUrl({
         state: { intent: 'admin' },
         ...(hintEmail ? { loginHint: hintEmail.trim() } : {}),
       });
-      console.log('[AUTH_SIGN_IN] Received URL from getSignInUrl:', url);
       if (url && url.length > 5) {
-        console.log('[AUTH_SIGN_IN] Navigating browser to WorkOS AuthKit URL:', url);
         window.location.assign(url);
         return;
       }
@@ -221,7 +245,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('[AUTH_SIGN_IN] getSignInUrl failed, trying workos.signIn:', urlErr);
     }
 
-    console.log('[AUTH_SIGN_IN] Attempting fallback workos.signIn...');
     await workos.signIn({
       state: { intent: 'admin' },
       ...(hintEmail ? { loginHint: hintEmail.trim() } : {}),
@@ -257,14 +280,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('pg_application_status');
     sessionStorage.removeItem('pg_auth_intent');
     setIsDemo(false);
-    setRole('owner');
+    setRole('tenant');
     try {
       await workos.signOut({ returnTo: `${window.location.origin}/#/` });
     } catch {
       window.location.hash = '#/login';
     }
     window.setTimeout(() => {
-      if (!window.location.hash.includes('/login') && !window.location.hash.includes('/admin')) {
+      if (
+        !window.location.hash.includes('/login') &&
+        !window.location.hash.includes('/admin')
+      ) {
         window.location.hash = '#/login';
       }
     }, 400);
@@ -286,8 +312,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const value: AuthContextType = {
-    session: workos.user ? session : isDemo ? asSession('demo', localStorage.getItem('pg_user_email') || '') : null,
-    user: workos.user ? user : isDemo ? asUser('demo', localStorage.getItem('pg_user_email') || '') : null,
+    session,
+    user,
     role,
     loading: !ready,
     isDemo,

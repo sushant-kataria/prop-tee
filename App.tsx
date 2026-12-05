@@ -373,36 +373,19 @@ const App: React.FC = () => {
       port={typeof window !== 'undefined' && window.location.port ? Number(window.location.port) : undefined}
       redirectUri={typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'}
       onRedirectCallback={(response) => {
-        console.log('[WORKOS_CALLBACK] onRedirectCallback fired with payload:', response);
-        const { state, user: callbackUser } = (response || {}) as { state?: any; user?: { email?: string } };
-        const intent =
-          (typeof state === 'object' && state && 'intent' in state
-            ? String((state as { intent?: string }).intent)
-            : '') || sessionStorage.getItem('pg_auth_intent') || '';
-
+        const { user: callbackUser } = (response || {}) as { user?: { email?: string } };
         const callbackEmail = callbackUser?.email?.toLowerCase();
-        console.log('[WORKOS_CALLBACK] Resolved callback user:', { callbackEmail, intent, isAdmin: callbackEmail ? ADMIN_EMAILS.has(callbackEmail) : false });
+        const isAuthorizedAdmin = Boolean(callbackEmail && ADMIN_EMAILS.has(callbackEmail));
 
         if (callbackEmail) {
           localStorage.setItem('pg_user_email', callbackEmail);
-          if (ADMIN_EMAILS.has(callbackEmail) || intent === 'admin') {
-            localStorage.setItem('pg_user_role', 'owner');
-          } else {
-            localStorage.setItem('pg_user_role', 'tenant');
-          }
-        } else if (intent === 'admin') {
-          localStorage.setItem('pg_user_role', 'owner');
+          localStorage.setItem('pg_user_role', isAuthorizedAdmin ? 'owner' : 'tenant');
         }
 
-        if (intent === 'admin' || (callbackEmail && ADMIN_EMAILS.has(callbackEmail))) {
-          console.log('[WORKOS_CALLBACK] Redirecting hash to #/dashboard');
+        if (isAuthorizedAdmin) {
           window.location.hash = '#/dashboard';
-        } else if (intent === 'tenant') {
-          console.log('[WORKOS_CALLBACK] Redirecting hash to #/my-dashboard');
-          window.location.hash = '#/my-dashboard';
         } else {
-          console.log('[WORKOS_CALLBACK] Default fallback hash redirect to #/dashboard');
-          window.location.hash = '#/dashboard';
+          window.location.hash = '#/my-dashboard';
         }
       }}
     >

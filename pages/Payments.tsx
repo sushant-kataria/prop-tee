@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
 import { Payment, Tenant } from '../types';
-import { IndianRupee, Trash2, Calendar, CreditCard } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { IndianRupee, Trash2 } from 'lucide-react';
+import { apiRequest, invalidateTables } from '../lib/api';
 import { Badge } from '@/components/ui/badge';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
 
@@ -45,28 +45,14 @@ const Payments: React.FC = () => {
     setPayments(prev => prev.filter(p => p.id !== id));
 
     try {
-        const { error, data } = await supabase
-          .from('payments')
-          .delete()
-          .eq('id', id)
-          .select();
-        
-        if (error) throw error;
-
-        if (!data || data.length === 0) {
-            throw new Error("No rows deleted. RLS policy may have blocked the operation.");
-        }
-
-        console.log('✅ Payment deleted successfully');
+      await apiRequest(`/admin/payments/${id}`, {
+        method: 'DELETE',
+      });
+      invalidateTables('payments');
     } catch (error: any) {
-        console.error("Delete failed:", error);
-        setPayments(previousPayments);
-        
-        let msg = `Failed to delete: ${error.message}`;
-        if (error.code === '42501') {
-            msg = "PERMISSION DENIED: Check your Supabase RLS policies for the 'payments' table.";
-        }
-        alert(msg);
+      console.error("Delete failed:", error);
+      setPayments(previousPayments);
+      alert(`Failed to delete: ${error.message}`);
     }
   };
 

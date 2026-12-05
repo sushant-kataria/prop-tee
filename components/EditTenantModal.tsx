@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Loader2 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { RoomStatus, Room, Tenant } from '../types';
 import { trackEvent } from '../lib/analytics';
+import { apiRequest, invalidateTables } from '../lib/api';
 
 interface EditTenantModalProps {
   isOpen: boolean;
@@ -27,46 +27,46 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
 
   useEffect(() => {
     if (isOpen && tenant) {
-        setFormData({
-            name: tenant.name,
-            roomNumber: tenant.roomNumber || '',
-            phone: tenant.phone,
-            email: tenant.email,
-            rentAmount: tenant.rentAmount.toString(),
-            joinDate: tenant.joinDate
-        });
-        fetchRooms();
+      setFormData({
+        name: tenant.name,
+        roomNumber: tenant.roomNumber || '',
+        phone: tenant.phone,
+        email: tenant.email,
+        rentAmount: String(tenant.rentAmount ?? 0),
+        joinDate: tenant.joinDate || ''
+      });
+      fetchRooms();
     }
   }, [isOpen, tenant]);
 
   const fetchRooms = async () => {
-      setLoadingRooms(true);
-      const { data } = await supabase.from('rooms').select('*');
-      
-      if (data) {
-          // Map database format (snake_case) to TypeScript format (camelCase)
-          const mappedRooms: Room[] = data.map((r: any) => ({
-              id: r.id,
-              number: r.number,
-              type: r.type,
-              status: r.status,
-              price: r.price,
-              floor: r.floor,
-              capacity: r.capacity || 1,
-              currentOccupancy: r.current_occupancy || 0
-          }));
+    setLoadingRooms(true);
+    try {
+      const res = await apiRequest<{ data: any[] }>('/admin/table?name=rooms');
+      const data = res?.data || [];
+      const mappedRooms: Room[] = data.map((r: any) => ({
+        id: r.id,
+        number: r.number,
+        type: r.type,
+        status: r.status,
+        price: r.price,
+        floor: r.floor,
+        capacity: r.capacity || 1,
+        currentOccupancy: r.current_occupancy || 0,
+      }));
 
-          // Filter rooms that have space OR are the current tenant's room
-          const filtered = mappedRooms.filter(r => {
-              const isCurrentRoom = tenant && String(r.number) === String(tenant.roomNumber);
-              const hasSpace = r.currentOccupancy < r.capacity;
-              const isAvailableStatus = r.status === RoomStatus.AVAILABLE || r.status === RoomStatus.OCCUPIED;
-              
-              return isCurrentRoom || (hasSpace && isAvailableStatus);
-          });
-          setAvailableRooms(filtered);
-      }
+      const filtered = mappedRooms.filter((r) => {
+        const isCurrentRoom = tenant && String(r.number) === String(tenant.roomNumber);
+        const hasSpace = r.currentOccupancy < r.capacity;
+        const isAvailableStatus = r.status === RoomStatus.AVAILABLE || r.status === RoomStatus.OCCUPIED;
+        return isCurrentRoom || (hasSpace && isAvailableStatus);
+      });
+      setAvailableRooms(filtered);
+    } catch (err) {
+      console.error('Failed to fetch rooms:', err);
+    } finally {
       setLoadingRooms(false);
+    }
   };
 
   if (!isOpen || !tenant) return null;
@@ -75,77 +75,24 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const oldRoomNumber = tenant.roomNumber;
-      const newRoomNumber = formData.roomNumber;
-
-      // Handle Room Occupancy Changes
-      if (newRoomNumber !== oldRoomNumber) {
-          // Decrease occupancy of old room
-          if (oldRoomNumber) {
-              const { data: oldRoomData } = await supabase
-                .from('rooms')
-                .select('*')
-                .eq('number', oldRoomNumber)
-                .maybeSingle();
-                
-              if (oldRoomData) {
-                  const newOccupancy = Math.max(0, (oldRoomData.current_occupancy || 0) - 1);
-                  const capacity = oldRoomData.capacity || 1;
-                  const newStatus = newOccupancy === 0 ? RoomStatus.AVAILABLE : 
-                                   newOccupancy >= capacity ? RoomStatus.OCCUPIED : 
-                                   RoomStatus.AVAILABLE;
-                  
-                  await supabase
-                    .from('rooms')
-                    .update({ 
-                        current_occupancy: newOccupancy,
-                        status: newStatus
-                    })
-                    .eq('id', oldRoomData.id);
-              }
-          }
-
-          // Increase occupancy of new room
-          if (newRoomNumber) {
-              const { data: newRoomData } = await supabase
-                .from('rooms')
-                .select('*')
-                .eq('number', newRoomNumber)
-                .maybeSingle();
-
-              if (newRoomData) {
-                  const newOccupancy = (newRoomData.current_occupancy || 0) + 1;
-                  const capacity = newRoomData.capacity || 1;
-                  const newStatus = newOccupancy >= capacity ? RoomStatus.OCCUPIED : RoomStatus.AVAILABLE;
-                  
-                  await supabase
-                    .from('rooms')
-                    .update({ 
-                        current_occupancy: newOccupancy,
-                        status: newStatus
-                    })
-                    .eq('id', newRoomData.id);
-              }
-          }
-      }
-
-      // Update Tenant
-      const { error } = await supabase.from('tenants').update({
-        name: formData.name,
-        roomNumber: formData.roomNumber || null,
-        phone: formData.phone,
-        email: formData.email,
-        rentAmount: Number(formData.rentAmount),
-        joinDate: formData.joinDate
-      }).eq('id', tenant.id);
-
-      if (error) throw error;
+      await apiRequest(`/admin/tenants/${tenant.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: formData.name,
+          roomNumber: formData.roomNumber || null,
+          phone: formData.phone,
+          email: formData.email,
+          rentAmount: Number(formData.rentAmount),
+          joinDate: formData.joinDate,
+        }),
+      });
 
       trackEvent('tenant_edited');
+      invalidateTables('tenants', 'rooms');
       onUpdate();
       onClose();
     } catch (error: any) {
-      console.error("Failed to update tenant", error);
+      console.error('Failed to update tenant', error);
       alert(`Error updating tenant: ${error.message}`);
     } finally {
       setIsSubmitting(false);

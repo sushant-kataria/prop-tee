@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
-import { supabase } from '../lib/supabase';
 import { Expense } from '../types';
-import { Receipt, Plus, Trash2, Loader2, AlertCircle } from 'lucide-react';
+import { Receipt, Plus, Trash2, Loader2 } from 'lucide-react';
 import { trackEvent } from '../lib/analytics';
+import { apiRequest, invalidateTables } from '../lib/api';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
 
 
@@ -23,23 +23,6 @@ const Expenses: React.FC = () => {
     description: ''
   });
 
-  // DEBUG: Check authentication status
-  useEffect(() => {
-    const debugAuth = async () => {
-      const { data: { session }, error } = await supabase.auth.getSession();
-      console.log('🔍 Auth Debug:');
-      console.log('User from context:', user);
-      console.log('Session:', session);
-      console.log('Session error:', error);
-      console.log('Is Demo:', isDemo);
-      
-      if (!session && !isDemo) {
-        console.error('❌ NO SESSION - You are not authenticated in Supabase!');
-      }
-    };
-    debugAuth();
-  }, [user, isDemo]);
-
   const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -47,33 +30,35 @@ const Expenses: React.FC = () => {
     setIsSubmitting(true);
     
     if (!user && !isDemo) {
-        alert("You must be logged in to add expenses.");
-        setIsSubmitting(false);
-        return;
+      alert("You must be logged in to add expenses.");
+      setIsSubmitting(false);
+      return;
     }
 
     if (isDemo) {
-        alert("Demo Mode: Cannot add real data.");
-        setIsSubmitting(false);
-        return;
+      alert("Demo Mode: Cannot add real data.");
+      setIsSubmitting(false);
+      return;
     }
 
     try {
-      const { data, error } = await supabase.from('expenses').insert({
-        title: formData.title,
-        amount: Number(formData.amount),
-        category: formData.category,
-        date: formData.date,
-        description: formData.description
-      }).select();
+      const res = await apiRequest<{ expense: Expense }>('/admin/expenses', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: formData.title,
+          amount: Number(formData.amount),
+          category: formData.category,
+          date: formData.date,
+          description: formData.description,
+        }),
+      });
 
-      if (error) throw error;
-
-      if (data) {
-          setExpenses(prev => [...prev, ...data as Expense[]]);
+      if (res?.expense) {
+        setExpenses(prev => [...prev, res.expense]);
       }
 
       trackEvent('expense_recorded');
+      invalidateTables('expenses');
       setIsModalOpen(false);
       setFormData({
         title: '',
@@ -125,52 +110,14 @@ const Expenses: React.FC = () => {
     setExpenses(prev => prev.filter(e => e.id !== id));
 
     try {
-        console.log('Making Supabase DELETE request...');
-        
-        const { error, data } = await supabase
-          .from('expenses')
-          .delete()
-          .eq('id', id)
-          .select();
-
-        console.log('📦 DELETE Response Data:', data);
-        console.log('⚠️ DELETE Response Error:', error);
-        
-        if (error) {
-            console.error('🔥 Supabase returned error:', JSON.stringify(error, null, 2));
-            throw error;
-        }
-        
-        // Check if any rows were deleted
-        if (!data || data.length === 0) {
-            console.error('❌ No rows returned - RLS may have blocked delete');
-            throw new Error("No rows were deleted. The expense may not exist or RLS policy blocked the operation.");
-        }
-
-        console.log('✅ Successfully deleted expense:', data);
-        console.log('Deleted expense details:', JSON.stringify(data[0], null, 2));
-        
+      await apiRequest(`/admin/expenses/${id}`, {
+        method: 'DELETE',
+      });
+      invalidateTables('expenses');
     } catch (error: any) {
-        console.error("❌ Delete operation failed:", error);
-        console.error("Error details:", {
-            message: error.message,
-            code: error.code,
-            details: error.details,
-            hint: error.hint,
-            status: error.status
-        });
-        
-        // Revert UI on failure
-        console.log('Reverting UI changes...');
-        setExpenses(previousExpenses);
-        
-        let msg = `Failed to delete expense: ${error.message}`;
-        if (error.code === '42501') {
-             msg = "Permission Denied: Database RLS policy blocked this action.";
-        } else if (error.code === 'PGRST116') {
-             msg = "Not Found: The expense doesn't exist or you don't have permission.";
-        }
-        alert(msg);
+      console.error("❌ Delete operation failed:", error);
+      setExpenses(previousExpenses);
+      alert(`Failed to delete expense: ${error.message}`);
     }
   };
 

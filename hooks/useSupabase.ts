@@ -1,77 +1,69 @@
 import { useEffect, useState, useCallback } from 'react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { useOwnerFilter } from './useOwnerFilter';
+import { apiRequest, subscribeTableInvalidation } from '../lib/api';
 
-export function useSupabase<T>(tableName: string, select = '*') {
+const OWNER_TABLES = new Set([
+  'rooms',
+  'tenants',
+  'payments',
+  'expenses',
+  'complaints',
+  'settings',
+  'applications',
+]);
+
+export function useSupabase<T>(tableName: string, _select = '*') {
   const [data, setData] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
-  const { session } = useAuth();
-  const { ownerId } = useOwnerFilter();
+  const { session, role, isDemo } = useAuth();
 
   const fetchData = useCallback(async () => {
-    if (!isSupabaseConfigured()) {
+    if (!isSupabaseConfigured() || isDemo) {
+      setLoading(false);
+      return;
+    }
+
+    if (!session || role !== 'owner' || !OWNER_TABLES.has(tableName)) {
       setLoading(false);
       return;
     }
 
     try {
-      let query = supabase
-        .from(tableName)
-        .select(select)
-        .order('id', { ascending: true });
-
-      // WorkOS user ids are not Postgres UUIDs. This app is one PG, so skip owner_id
-      // filtering unless we still have a real UUID from older Supabase-auth rows.
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId || '');
-      if (isUuid && ['rooms', 'tenants', 'payments', 'expenses'].includes(tableName)) {
-        query = query.eq('owner_id', ownerId);
-      }
-      if (tableName === 'tenants') {
-        query = query.or('application_status.is.null,application_status.neq.pending');
-      }
-
-      const { data: result, error } = await query;
-
-      if (error) {
-        console.error(`Error fetching ${tableName}:`, error);
-      }
-
-      if (result) {
-        setData(result as T[]);
+      const res = await apiRequest<{ data: T[] | T | null }>(
+        `/admin/table?name=${encodeURIComponent(tableName)}`
+      );
+      if (Array.isArray(res?.data)) {
+        setData(res.data);
+      } else if (res?.data) {
+        setData([res.data as T]);
+      } else {
+        setData([]);
       }
     } catch (e) {
-      console.error(e);
+      console.error(`Error fetching ${tableName}:`, e);
     } finally {
       setLoading(false);
     }
-  }, [tableName, select, ownerId]);
+  }, [tableName, session, role, isDemo]);
 
   useEffect(() => {
     let mounted = true;
-
     if (mounted) {
       fetchData();
     }
 
-    const channel = supabase
-      .channel(`${tableName}_changes`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: tableName },
-        () => {
-          if (mounted) {
-            fetchData();
-          }
-        }
-      )
-      .subscribe();
+    const unsubscribe = subscribeTableInvalidation(tableName, () => {
+      if (mounted) {
+        fetchData();
+      }
+    });
 
     return () => {
       mounted = false;
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
-  }, [tableName, select, session, fetchData]);
+  }, [tableName, fetchData]);
 
   return { data, loading, setData, refresh: fetchData };
 }

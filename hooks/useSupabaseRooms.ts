@@ -1,49 +1,47 @@
-import { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
+import { useState, useEffect, useCallback } from 'react';
 import { Room } from '../types';
+import { useAuth } from '../context/AuthContext';
+import { apiRequest, subscribeTableInvalidation } from '../lib/api';
 
 export const useSupabaseRooms = () => {
   const [data, setData] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
+  const { session, role, isDemo } = useAuth();
 
-  const fetchRooms = async () => {
-    setLoading(true);
-    const { data: roomsData, error } = await supabase
-      .from('rooms')
-      .select('*')
-      .order('number', { ascending: true });
-
-    if (roomsData && !error) {
-      // Map snake_case to camelCase
-      const mappedRooms: Room[] = roomsData.map((r: any) => ({
-        id: r.id,
-        number: r.number,
-        type: r.type,
-        status: r.status,
-        price: r.price,
-        floor: r.floor,
-        capacity: r.capacity || 1,
-        currentOccupancy: r.current_occupancy || 0
-      }));
-      setData(mappedRooms);
+  const fetchRooms = useCallback(async () => {
+    if (!session || role !== 'owner' || isDemo) {
+      setLoading(false);
+      return;
     }
-    setLoading(false);
-  };
+
+    setLoading(true);
+    try {
+      const res = await apiRequest<{ data: any[] }>('/admin/table?name=rooms');
+      const roomsData = res?.data || [];
+      const mappedRooms: Room[] = roomsData
+        .map((r: any) => ({
+          id: r.id,
+          number: r.number,
+          type: r.type,
+          status: r.status,
+          price: r.price,
+          floor: r.floor,
+          capacity: r.capacity || 1,
+          currentOccupancy: r.current_occupancy || 0,
+        }))
+        .sort((a: Room, b: Room) => String(a.number).localeCompare(String(b.number)));
+      setData(mappedRooms);
+    } catch (err) {
+      console.error('Error fetching rooms:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [session, role, isDemo]);
 
   useEffect(() => {
     fetchRooms();
-
-    const channel = supabase
-      .channel('rooms-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, () => {
-        fetchRooms();
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
+    return subscribeTableInvalidation('rooms', fetchRooms);
+  }, [fetchRooms]);
 
   return { data, loading, setData, refetch: fetchRooms };
 };

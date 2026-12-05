@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Calendar, DollarSign, Phone, Mail, Home } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { Tenant, Payment } from '../types';
+import { apiRequest } from '../lib/api';
 
 interface TenantDetailsModalProps {
   isOpen: boolean;
@@ -15,21 +15,22 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
 
   useEffect(() => {
     if (isOpen && tenant?.id) {
-        fetchHistory(tenant.id);
+      fetchHistory(tenant.id);
     }
   }, [isOpen, tenant]);
 
   const fetchHistory = async (tenantId: string | number) => {
-      setLoading(true);
-      const { data } = await supabase
-        .from('payments')
-        .select('*')
-        .eq('tenantId', tenantId)
-        .order('date', { ascending: false });
-      
-      if (data) setHistory(data);
+    setLoading(true);
+    try {
+      const res = await apiRequest<{ payments: Payment[] }>(`/admin/tenants/${tenantId}`);
+      setHistory(res?.payments || []);
+    } catch (err) {
+      console.error('Failed to fetch payment history:', err);
+      setHistory([]);
+    } finally {
       setLoading(false);
-  }
+    }
+  };
 
   if (!isOpen || !tenant) return null;
 

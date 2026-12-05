@@ -1,0 +1,1201 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.49.1";
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
+
+const WORKOS_CLIENT_ID =
+  Deno.env.get("WORKOS_CLIENT_ID") || "client_01M0BQQ014XD4ZCKA9MCA0AG7N";
+const WORKOS_API_KEY = Deno.env.get("WORKOS_API_KEY") || "";
+const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") || "";
+
+const DEFAULT_ADMIN_EMAILS = [
+  "admin@ashirwadpg.com",
+  "sushantkat@gmail.com",
+  "sudhirkataria8765@gmail.com",
+];
+const EXTRA_ADMIN_EMAILS = (Deno.env.get("ADMIN_EMAILS") || "")
+  .split(",")
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean);
+const ADMIN_EMAILS = new Set([...DEFAULT_ADMIN_EMAILS, ...EXTRA_ADMIN_EMAILS]);
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+const JWKS = createRemoteJWKSet(
+  new URL(`https://api.workos.com/sso/jwks/${WORKOS_CLIENT_ID}`)
+);
+
+const workosUserEmailCache = new Map<
+  string,
+  { email: string; expiresAt: number }
+>();
+
+const corsHeaders: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-workos-token",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+};
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function errResponse(message: string, status = 400): Response {
+  return json({ error: message }, status);
+}
+
+async function resolveWorkosEmail(
+  sub: string,
+  jwtPayload: Record<string, unknown>
+): Promise<string | null> {
+  if (
+    typeof jwtPayload.email === "string" &&
+    jwtPayload.email.includes("@") &&
+    jwtPayload.email_verified !== false
+  ) {
+    return jwtPayload.email.toLowerCase().trim();
+  }
+
+  const cached = workosUserEmailCache.get(sub);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.email;
+  }
+
+  if (!WORKOS_API_KEY) return null;
+
+  try {
+    const res = await fetch(
+      `https://api.workos.com/user_management/users/${encodeURIComponent(sub)}`,
+      {
+        headers: { Authorization: `Bearer ${WORKOS_API_KEY}` },
+      }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const email =
+      typeof data?.email === "string" ? data.email.toLowerCase().trim() : null;
+    if (email) {
+      workosUserEmailCache.set(sub, {
+        email,
+        expiresAt: Date.now() + 5 * 60 * 1000,
+      });
+    }
+    return email;
+  } catch (e) {
+    console.error("Failed to fetch WorkOS user email:", e);
+    return null;
+  }
+}
+
+interface VerifiedCaller {
+  workosUserId: string;
+  email: string | null;
+  role: "owner" | "tenant";
+}
+
+async function authenticateRequest(req: Request): Promise<VerifiedCaller> {
+  const token = req.headers.get("x-workos-token")?.trim();
+  if (!token) {
+    throw new HttpError("Missing WorkOS authentication token.", 401);
+  }
+
+  let payload: Record<string, unknown>;
+  try {
+    const verified = await jwtVerify(token, JWKS);
+    payload = verified.payload as Record<string, unknown>;
+  } catch (e) {
+    console.error("WorkOS JWT verification failed:", e);
+    throw new HttpError("Invalid or expired session. Please sign in again.", 401);
+  }
+
+  const sub = typeof payload.sub === "string" ? payload.sub : "";
+  if (!sub) {
+    throw new HttpError("Token missing subject claim.", 401);
+  }
+
+  const verifiedEmail = await resolveWorkosEmail(sub, payload);
+
+  const { data: adminRow, error: adminErr } = await supabaseAdmin
+    .from("app_admins")
+    .select("workos_user_id, email")
+    .eq("workos_user_id", sub)
+    .maybeSingle();
+
+  if (adminErr) {
+    console.error("app_admins lookup error:", adminErr);
+    throw new HttpError("Authorization lookup failed.", 500);
+  }
+
+  if (adminRow) {
+    return {
+      workosUserId: sub,
+      email: verifiedEmail || adminRow.email || null,
+      role: "owner",
+    };
+  }
+
+  if (verifiedEmail && ADMIN_EMAILS.has(verifiedEmail)) {
+    await supabaseAdmin
+      .from("app_admins")
+      .upsert(
+        { workos_user_id: sub, email: verifiedEmail },
+        { onConflict: "workos_user_id" }
+      );
+    return { workosUserId: sub, email: verifiedEmail, role: "owner" };
+  }
+
+  return { workosUserId: sub, email: verifiedEmail, role: "tenant" };
+}
+
+class HttpError extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function findCallerTenant(caller: VerifiedCaller) {
+  const { data: byWorkos, error: byWorkosErr } = await supabaseAdmin
+    .from("tenants")
+    .select("*")
+    .eq("workos_user_id", caller.workosUserId)
+    .maybeSingle();
+
+  if (byWorkosErr) throw new HttpError(byWorkosErr.message, 500);
+  if (byWorkos) return byWorkos;
+
+  if (caller.email) {
+    const { data: byEmail, error: byEmailErr } = await supabaseAdmin
+      .from("tenants")
+      .select("*")
+      .eq("email", caller.email)
+      .maybeSingle();
+
+    if (byEmailErr) throw new HttpError(byEmailErr.message, 500);
+    if (byEmail) {
+      if (!byEmail.workos_user_id) {
+        await supabaseAdmin
+          .from("tenants")
+          .update({ workos_user_id: caller.workosUserId })
+          .eq("id", byEmail.id);
+      }
+      return byEmail;
+    }
+  }
+
+  return null;
+}
+
+async function adjustRoomOccupancy(roomNumber: string | null | undefined, delta: number) {
+  const cleanRoom = roomNumber?.trim();
+  if (!cleanRoom) return;
+
+  const { data: rooms, error } = await supabaseAdmin
+    .from("rooms")
+    .select("*")
+    .eq("number", cleanRoom)
+    .order("id", { ascending: true })
+    .limit(1);
+
+  if (error || !rooms || rooms.length === 0) return;
+
+  const roomData = rooms[0];
+  const nextOccupancy = Math.max(0, (roomData.current_occupancy || 0) + delta);
+  const capacity = roomData.capacity || 1;
+  const nextStatus =
+    nextOccupancy === 0
+      ? "Available"
+      : nextOccupancy >= capacity
+      ? "Occupied"
+      : "Available";
+
+  await supabaseAdmin
+    .from("rooms")
+    .update({ current_occupancy: nextOccupancy, status: nextStatus })
+    .eq("id", roomData.id);
+}
+
+function getCapacityForType(type: string): number {
+  switch (type) {
+    case "Double":
+      return 2;
+    case "Triple":
+      return 3;
+    default:
+      return 1;
+  }
+}
+
+function generateInviteToken(): string {
+  const randomBytes = new Uint8Array(18);
+  crypto.getRandomValues(randomBytes);
+  return Array.from(randomBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function maskEmail(email: string): string {
+  const [user, domain] = email.split("@");
+  if (!user || !domain) return "***";
+  const prefix = user.slice(0, Math.min(2, user.length));
+  return `${prefix}***@${domain}`;
+}
+
+async function parseJson(req: Request): Promise<Record<string, any>> {
+  try {
+    return (await req.json()) || {};
+  } catch {
+    throw new HttpError("Invalid JSON request body.", 400);
+  }
+}
+
+function routePath(url: URL): string {
+  const idx = url.pathname.indexOf("/pg-api");
+  if (idx >= 0) {
+    const rest = url.pathname.slice(idx + "/pg-api".length);
+    return rest || "/";
+  }
+  return url.pathname || "/";
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  const url = new URL(req.url);
+  const path = routePath(url);
+  const method = req.method.toUpperCase();
+
+  try {
+    // Public: preview an invitation by token (no bulk listing)
+    if (method === "GET" && path === "/invite-preview") {
+      const token = url.searchParams.get("token")?.trim();
+      if (!token) throw new HttpError("Missing invitation token.", 400);
+
+      const { data, error } = await supabaseAdmin
+        .from("invitations")
+        .select("id, tenant_name, tenant_email, is_accepted, expires_at")
+        .eq("token", token)
+        .maybeSingle();
+
+      if (error) throw new HttpError(error.message, 500);
+      if (!data) return json({ found: false }, 404);
+
+      const expired = new Date(data.expires_at).getTime() < Date.now();
+      return json({
+        found: true,
+        is_accepted: data.is_accepted,
+        expired,
+        tenant_name: data.tenant_name,
+        tenant_email_masked: maskEmail(data.tenant_email),
+        expires_at: data.expires_at,
+      });
+    }
+
+    // All remaining routes require a cryptographically verified WorkOS JWT
+    const caller = await authenticateRequest(req);
+
+    if (method === "GET" && path === "/me") {
+      const tenant =
+        caller.role === "tenant" ? await findCallerTenant(caller) : null;
+      return json({
+        workosUserId: caller.workosUserId,
+        email: caller.email,
+        role: caller.role,
+        tenant,
+      });
+    }
+
+    if (method === "POST" && path === "/accept-invite") {
+      const body = await parseJson(req);
+      const token = typeof body.token === "string" ? body.token.trim() : "";
+      if (!token) throw new HttpError("Missing invitation token.", 400);
+
+      const { data: invite, error: invErr } = await supabaseAdmin
+        .from("invitations")
+        .select("*")
+        .eq("token", token)
+        .maybeSingle();
+
+      if (invErr) throw new HttpError(invErr.message, 500);
+      if (!invite) throw new HttpError("Invalid invitation link.", 404);
+      if (invite.is_accepted) {
+        throw new HttpError("This invitation has already been accepted.", 409);
+      }
+      if (new Date(invite.expires_at).getTime() < Date.now()) {
+        throw new HttpError("This invitation link has expired.", 410);
+      }
+      if (
+        caller.email &&
+        caller.email !== invite.tenant_email.toLowerCase().trim()
+      ) {
+        throw new HttpError(
+          "Signed-in email does not match this invitation.",
+          403
+        );
+      }
+
+      const { error: accErr } = await supabaseAdmin
+        .from("invitations")
+        .update({
+          is_accepted: true,
+          accepted_at: new Date().toISOString(),
+        })
+        .eq("id", invite.id);
+      if (accErr) throw new HttpError(accErr.message, 500);
+
+      const { data: tenant, error: tenErr } = await supabaseAdmin
+        .from("tenants")
+        .update({
+          workos_user_id: caller.workosUserId,
+          status: "Active",
+          application_status: "approved",
+        })
+        .eq("id", invite.tenant_id)
+        .select("*")
+        .single();
+
+      if (tenErr) throw new HttpError(tenErr.message, 500);
+
+      return json({ ok: true, tenant });
+    }
+
+    // Tenant portal routes
+    if (method === "GET" && path === "/my/dashboard") {
+      if (caller.role === "owner") {
+        throw new HttpError("Use admin endpoints for owner role.", 403);
+      }
+      const tenant = await findCallerTenant(caller);
+      if (!tenant) {
+        return json({ tenant: null, payments: [], complaints: [] });
+      }
+      if (
+        tenant.application_status === "pending" ||
+        tenant.application_status === "rejected"
+      ) {
+        return json({
+          tenant: {
+            id: tenant.id,
+            name: tenant.name,
+            email: tenant.email,
+            application_status: tenant.application_status,
+          },
+          payments: [],
+          complaints: [],
+        });
+      }
+
+      const [paymentsRes, complaintsRes] = await Promise.all([
+        supabaseAdmin
+          .from("payments")
+          .select("*")
+          .eq("tenantId", tenant.id)
+          .order("date", { ascending: false }),
+        supabaseAdmin
+          .from("complaints")
+          .select("*")
+          .eq("tenantId", tenant.id)
+          .order("created_at", { ascending: false }),
+      ]);
+
+      return json({
+        tenant,
+        payments: paymentsRes.data || [],
+        complaints: complaintsRes.data || [],
+      });
+    }
+
+    if (method === "POST" && path === "/my/application") {
+      if (caller.role === "owner") {
+        throw new HttpError("Admin accounts cannot submit tenant applications.", 403);
+      }
+      const body = await parseJson(req);
+
+      const existingByWorkos = await supabaseAdmin
+        .from("tenants")
+        .select("*")
+        .eq("workos_user_id", caller.workosUserId)
+        .maybeSingle();
+
+      if (existingByWorkos.data) {
+        return json({ tenant: existingByWorkos.data });
+      }
+
+      const rawEmail =
+        caller.email ||
+        (typeof body.email === "string" ? body.email.toLowerCase().trim() : "");
+      if (!rawEmail) {
+        throw new HttpError("Email is required for tenant application.", 400);
+      }
+      if (ADMIN_EMAILS.has(rawEmail)) {
+        throw new HttpError("This email is reserved for admin.", 403);
+      }
+
+      if (caller.email) {
+        const { data: existingByEmail } = await supabaseAdmin
+          .from("tenants")
+          .select("*")
+          .eq("email", caller.email)
+          .maybeSingle();
+
+        if (existingByEmail) {
+          if (
+            !existingByEmail.workos_user_id ||
+            existingByEmail.workos_user_id === caller.workosUserId
+          ) {
+            const { data: linked } = await supabaseAdmin
+              .from("tenants")
+              .update({ workos_user_id: caller.workosUserId })
+              .eq("id", existingByEmail.id)
+              .select("*")
+              .single();
+            return json({ tenant: linked || existingByEmail });
+          }
+          throw new HttpError(
+            "An application with this email is already linked to another login.",
+            409
+          );
+        }
+      }
+
+      const name = String(body.name || rawEmail.split("@")[0]).trim();
+      const homeAddress = String(body.homeAddress || "").trim();
+      const fatherName = String(body.fatherName || "").trim();
+
+      const row = {
+        name,
+        email: rawEmail,
+        phone: String(body.phone || "").trim(),
+        address: homeAddress,
+        home_address: homeAddress,
+        father_name: fatherName,
+        emergency_name: fatherName,
+        photo:
+          typeof body.photo === "string" && body.photo.startsWith("data:image")
+            ? body.photo
+            : null,
+        id_type_1: body.idType1 ? String(body.idType1) : null,
+        id_file_1:
+          typeof body.idFile1 === "string" && body.idFile1.startsWith("data:")
+            ? body.idFile1
+            : null,
+        id_type_2: body.idFile2 && body.idType2 ? String(body.idType2) : null,
+        id_file_2:
+          typeof body.idFile2 === "string" && body.idFile2.startsWith("data:")
+            ? body.idFile2
+            : null,
+        application_status: "pending",
+        status: "Notice Period",
+        rentStatus: "Pending",
+        roomNumber: null,
+        rentAmount: 0,
+        workos_user_id: caller.workosUserId,
+        joinDate: new Date().toISOString().split("T")[0],
+        owner_id: null,
+      };
+
+      const { data: inserted, error: insErr } = await supabaseAdmin
+        .from("tenants")
+        .insert(row)
+        .select("*")
+        .single();
+
+      if (insErr) throw new HttpError(insErr.message, 500);
+      return json({ tenant: inserted }, 201);
+    }
+
+    if (method === "POST" && path === "/my/payments") {
+      const tenant = await findCallerTenant(caller);
+      if (!tenant || tenant.application_status === "pending" || tenant.application_status === "rejected") {
+        throw new HttpError("Approved tenant account required.", 403);
+      }
+      const body = await parseJson(req);
+      const amount = Number(body.amount);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new HttpError("Payment amount must be a positive number.", 400);
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const methodVal = ["UPI", "Cash", "Bank Transfer", "Card"].includes(
+        String(body.method || "")
+      )
+        ? String(body.method)
+        : "UPI";
+
+      const { data, error } = await supabaseAdmin
+        .from("payments")
+        .insert({
+          tenantId: tenant.id,
+          tenantName: tenant.name,
+          amount,
+          date: today,
+          type: "Rent",
+          method: methodVal,
+          owner_id: tenant.owner_id || null,
+        })
+        .select("*")
+        .single();
+
+      if (error) throw new HttpError(error.message, 500);
+      return json({ payment: data }, 201);
+    }
+
+    if (method === "POST" && path === "/my/complaints") {
+      const tenant = await findCallerTenant(caller);
+      if (!tenant || tenant.application_status === "pending" || tenant.application_status === "rejected") {
+        throw new HttpError("Approved tenant account required.", 403);
+      }
+      const body = await parseJson(req);
+      const title = String(body.title || "").trim();
+      const description = String(body.description || "").trim();
+      const priority = ["Low", "Medium", "High"].includes(String(body.priority))
+        ? String(body.priority)
+        : "Medium";
+
+      if (!title || !description) {
+        throw new HttpError("Title and description are required.", 400);
+      }
+
+      const { data, error } = await supabaseAdmin
+        .from("complaints")
+        .insert({
+          tenantId: tenant.id,
+          tenantName: tenant.name,
+          title,
+          description,
+          priority,
+          status: "Pending",
+          date: new Date().toISOString().slice(0, 10),
+          owner_id: tenant.owner_id || null,
+        })
+        .select("*")
+        .single();
+
+      if (error) throw new HttpError(error.message, 500);
+      return json({ complaint: data }, 201);
+    }
+
+    // All /admin/* routes require verified owner role
+    if (path.startsWith("/admin")) {
+      if (caller.role !== "owner") {
+        throw new HttpError(
+          `Admin access required (WorkOS user ${caller.workosUserId} is not an authorized owner).`,
+          403
+        );
+      }
+
+      if (method === "GET" && path === "/admin/table") {
+        const name = url.searchParams.get("name") || "";
+        if (name === "rooms") {
+          const { data, error } = await supabaseAdmin
+            .from("rooms")
+            .select("*")
+            .order("id", { ascending: true });
+          if (error) throw new HttpError(error.message, 500);
+          return json({ data: data || [] });
+        }
+        if (name === "tenants") {
+          const { data, error } = await supabaseAdmin
+            .from("tenants")
+            .select("*")
+            .or("application_status.is.null,application_status.neq.pending")
+            .order("id", { ascending: true });
+          if (error) throw new HttpError(error.message, 500);
+          return json({ data: data || [] });
+        }
+        if (name === "applications") {
+          const { data, error } = await supabaseAdmin
+            .from("tenants")
+            .select("*")
+            .order("created_at", { ascending: false });
+          if (error) throw new HttpError(error.message, 500);
+          return json({ data: data || [] });
+        }
+        if (name === "payments") {
+          const { data, error } = await supabaseAdmin
+            .from("payments")
+            .select("*")
+            .order("id", { ascending: true });
+          if (error) throw new HttpError(error.message, 500);
+          return json({ data: data || [] });
+        }
+        if (name === "expenses") {
+          const { data, error } = await supabaseAdmin
+            .from("expenses")
+            .select("*")
+            .order("id", { ascending: true });
+          if (error) throw new HttpError(error.message, 500);
+          return json({ data: data || [] });
+        }
+        if (name === "complaints") {
+          const [compRes, tenRes] = await Promise.all([
+            supabaseAdmin
+              .from("complaints")
+              .select("*")
+              .order("created_at", { ascending: false }),
+            supabaseAdmin.from("tenants").select("id, name"),
+          ]);
+          if (compRes.error) throw new HttpError(compRes.error.message, 500);
+          const tenantMap = new Map(
+            (tenRes.data || []).map((t: any) => [t.id, t.name])
+          );
+          const enriched = (compRes.data || []).map((c: any) => ({
+            ...c,
+            tenantName: tenantMap.get(c.tenantId) || c.tenantName || "Unknown Tenant",
+          }));
+          return json({ data: enriched });
+        }
+        if (name === "settings") {
+          const { data, error } = await supabaseAdmin
+            .from("settings")
+            .select("*")
+            .order("id", { ascending: true })
+            .limit(1)
+            .maybeSingle();
+          if (error) throw new HttpError(error.message, 500);
+          return json({ data: data || null });
+        }
+        throw new HttpError(`Unsupported table: ${name}`, 400);
+      }
+
+      if (method === "POST" && path === "/admin/rooms") {
+        const body = await parseJson(req);
+        const number = String(body.number || "").trim();
+        const type = String(body.type || "Single").trim();
+        const price = Number(body.price);
+        const floor = Number(body.floor ?? 1);
+        const status = String(body.status || "Available").trim();
+
+        if (!number) throw new HttpError("Room number is required.", 400);
+        if (!Number.isFinite(price) || price < 0) {
+          throw new HttpError("Valid room price is required.", 400);
+        }
+
+        const capacity = Number(body.capacity) || getCapacityForType(type);
+
+        const { data, error } = await supabaseAdmin
+          .from("rooms")
+          .insert({
+            number,
+            type,
+            price,
+            floor: Number.isFinite(floor) ? floor : 1,
+            status,
+            capacity,
+            current_occupancy: 0,
+            owner_id: null,
+          })
+          .select("*")
+          .single();
+
+        if (error) throw new HttpError(error.message, 500);
+        return json({ room: data }, 201);
+      }
+
+      const roomMatch = path.match(/^\/admin\/rooms\/(\d+)$/);
+      if (roomMatch) {
+        const id = Number(roomMatch[1]);
+        if (method === "PATCH") {
+          const body = await parseJson(req);
+          const updates: Record<string, unknown> = {};
+          if (typeof body.status === "string") updates.status = body.status;
+          if (body.price !== undefined) updates.price = Number(body.price);
+          if (typeof body.type === "string") updates.type = body.type;
+          if (body.floor !== undefined) updates.floor = Number(body.floor);
+
+          const { data, error } = await supabaseAdmin
+            .from("rooms")
+            .update(updates)
+            .eq("id", id)
+            .select("*")
+            .maybeSingle();
+          if (error) throw new HttpError(error.message, 500);
+          if (!data) throw new HttpError("Room not found.", 404);
+          return json({ room: data });
+        }
+        if (method === "DELETE") {
+          const { data: room, error: fetchErr } = await supabaseAdmin
+            .from("rooms")
+            .select("*")
+            .eq("id", id)
+            .maybeSingle();
+          if (fetchErr) throw new HttpError(fetchErr.message, 500);
+          if (!room) throw new HttpError("Room not found.", 404);
+
+          const { data: activeOccupants } = await supabaseAdmin
+            .from("tenants")
+            .select("id, name")
+            .eq("roomNumber", room.number)
+            .neq("status", "Left");
+
+          if (activeOccupants && activeOccupants.length > 0) {
+            throw new HttpError(
+              `Room ${room.number} still has active tenant(s). Unassign or delete them first.`,
+              409
+            );
+          }
+
+          const { data: deleted, error: delErr } = await supabaseAdmin
+            .from("rooms")
+            .delete()
+            .eq("id", id)
+            .select("*");
+          if (delErr) throw new HttpError(delErr.message, 500);
+          if (!deleted || deleted.length === 0) {
+            throw new HttpError("Room not found.", 404);
+          }
+          return json({ deleted: deleted[0] });
+        }
+      }
+
+      if (method === "POST" && path === "/admin/tenants") {
+        const body = await parseJson(req);
+        const name = String(body.name || "").trim();
+        const email = String(body.email || "").toLowerCase().trim();
+        const phone = String(body.phone || "").trim();
+        const roomNumber = body.roomNumber ? String(body.roomNumber).trim() : null;
+        const rentAmount = Number(body.rentAmount) || 0;
+        const joinDate =
+          String(body.joinDate || "").trim() ||
+          new Date().toISOString().split("T")[0];
+
+        if (!name || !email || !phone) {
+          throw new HttpError("Name, email, and phone are required.", 400);
+        }
+
+        const { data: newTenant, error: tenErr } = await supabaseAdmin
+          .from("tenants")
+          .insert({
+            name,
+            email,
+            phone,
+            roomNumber,
+            rentAmount,
+            joinDate,
+            rentStatus: "Pending",
+            status: "Active",
+            application_status: "approved",
+            approved_at: new Date().toISOString(),
+            owner_id: null,
+          })
+          .select("*")
+          .single();
+
+        if (tenErr) throw new HttpError(tenErr.message, 500);
+        if (roomNumber) {
+          await adjustRoomOccupancy(roomNumber, 1);
+        }
+        return json({ tenant: newTenant }, 201);
+      }
+
+      const tenantMatch = path.match(/^\/admin\/tenants\/(\d+)$/);
+      if (tenantMatch) {
+        const id = Number(tenantMatch[1]);
+        if (method === "GET") {
+          const { data: payments, error } = await supabaseAdmin
+            .from("payments")
+            .select("*")
+            .eq("tenantId", id)
+            .order("date", { ascending: false });
+          if (error) throw new HttpError(error.message, 500);
+          return json({ payments: payments || [] });
+        }
+        if (method === "PATCH") {
+          const body = await parseJson(req);
+          const { data: existing, error: exErr } = await supabaseAdmin
+            .from("tenants")
+            .select("*")
+            .eq("id", id)
+            .maybeSingle();
+          if (exErr) throw new HttpError(exErr.message, 500);
+          if (!existing) throw new HttpError("Tenant not found.", 404);
+
+          const updates: Record<string, unknown> = {};
+          if (body.name !== undefined) updates.name = String(body.name).trim();
+          if (body.phone !== undefined) updates.phone = String(body.phone).trim();
+          if (body.email !== undefined) {
+            updates.email = String(body.email).toLowerCase().trim();
+          }
+          if (body.rentAmount !== undefined) {
+            updates.rentAmount = Number(body.rentAmount) || 0;
+          }
+          if (body.joinDate !== undefined) updates.joinDate = String(body.joinDate);
+          if (body.status !== undefined) updates.status = String(body.status);
+          if (body.rentStatus !== undefined) {
+            updates.rentStatus = String(body.rentStatus);
+          }
+
+          const nextRoomNumber =
+            body.roomNumber !== undefined
+              ? body.roomNumber
+                ? String(body.roomNumber).trim()
+                : null
+              : existing.roomNumber;
+
+          if (body.roomNumber !== undefined && nextRoomNumber !== existing.roomNumber) {
+            updates.roomNumber = nextRoomNumber;
+            if (existing.roomNumber) {
+              await adjustRoomOccupancy(existing.roomNumber, -1);
+            }
+            if (nextRoomNumber) {
+              await adjustRoomOccupancy(nextRoomNumber, 1);
+            }
+          }
+
+          if (
+            body.recordPayment === true &&
+            updates.rentStatus === "Paid" &&
+            existing.rentStatus !== "Paid"
+          ) {
+            await supabaseAdmin.from("payments").insert({
+              tenantId: existing.id,
+              tenantName: updates.name || existing.name,
+              amount: Number(updates.rentAmount ?? existing.rentAmount) || 0,
+              date: new Date().toISOString().split("T")[0],
+              type: "Rent",
+              method: "Cash",
+              owner_id: existing.owner_id || null,
+            });
+          }
+
+          const { data: updated, error: updErr } = await supabaseAdmin
+            .from("tenants")
+            .update(updates)
+            .eq("id", id)
+            .select("*")
+            .single();
+          if (updErr) throw new HttpError(updErr.message, 500);
+          return json({ tenant: updated });
+        }
+        if (method === "DELETE") {
+          const { data: existing, error: exErr } = await supabaseAdmin
+            .from("tenants")
+            .select("*")
+            .eq("id", id)
+            .maybeSingle();
+          if (exErr) throw new HttpError(exErr.message, 500);
+          if (!existing) throw new HttpError("Tenant not found.", 404);
+
+          if (existing.roomNumber) {
+            await adjustRoomOccupancy(existing.roomNumber, -1);
+          }
+
+          const { data: deleted, error: delErr } = await supabaseAdmin
+            .from("tenants")
+            .delete()
+            .eq("id", id)
+            .select("*");
+          if (delErr) throw new HttpError(delErr.message, 500);
+          if (!deleted || deleted.length === 0) {
+            throw new HttpError("Tenant not found.", 404);
+          }
+          return json({ deleted: deleted[0] });
+        }
+      }
+
+      const appApproveMatch = path.match(/^\/admin\/applications\/(\d+)\/approve$/);
+      if (method === "POST" && appApproveMatch) {
+        const id = Number(appApproveMatch[1]);
+        const body = await parseJson(req);
+        const roomNumber = String(body.roomNumber || "").trim();
+        const rentAmount = Number(body.rentAmount);
+        if (!roomNumber) throw new HttpError("Assign a room number before approving.", 400);
+        if (!Number.isFinite(rentAmount) || rentAmount <= 0) {
+          throw new HttpError("Enter a valid monthly rent.", 400);
+        }
+
+        const { data: existing, error: exErr } = await supabaseAdmin
+          .from("tenants")
+          .select("*")
+          .eq("id", id)
+          .maybeSingle();
+        if (exErr) throw new HttpError(exErr.message, 500);
+        if (!existing) throw new HttpError("Application not found.", 404);
+
+        const { error: updErr } = await supabaseAdmin
+          .from("tenants")
+          .update({
+            application_status: "approved",
+            status: "Active",
+            roomNumber,
+            rentAmount,
+            approved_at: existing.approved_at || new Date().toISOString(),
+          })
+          .eq("id", id);
+        if (updErr) throw new HttpError(updErr.message, 500);
+
+        if (existing.roomNumber !== roomNumber) {
+          if (existing.roomNumber) {
+            await adjustRoomOccupancy(existing.roomNumber, -1);
+          }
+          const { data: roomData } = await supabaseAdmin
+            .from("rooms")
+            .select("*")
+            .eq("number", roomNumber)
+            .limit(1)
+            .maybeSingle();
+          if (roomData) {
+            await adjustRoomOccupancy(roomNumber, 1);
+          } else {
+            await supabaseAdmin.from("rooms").insert({
+              number: roomNumber,
+              type: "Single",
+              status: "Occupied",
+              price: rentAmount,
+              floor: 1,
+              capacity: 1,
+              current_occupancy: 1,
+              owner_id: null,
+            });
+          }
+        }
+        return json({ ok: true });
+      }
+
+      const appRejectMatch = path.match(/^\/admin\/applications\/(\d+)\/reject$/);
+      if (method === "POST" && appRejectMatch) {
+        const id = Number(appRejectMatch[1]);
+        const { error } = await supabaseAdmin
+          .from("tenants")
+          .update({
+            application_status: "rejected",
+            status: "Left",
+            rejected_at: new Date().toISOString(),
+          })
+          .eq("id", id);
+        if (error) throw new HttpError(error.message, 500);
+        return json({ ok: true });
+      }
+
+      const paymentMatch = path.match(/^\/admin\/payments\/(\d+)$/);
+      if (method === "DELETE" && paymentMatch) {
+        const id = Number(paymentMatch[1]);
+        const { data, error } = await supabaseAdmin
+          .from("payments")
+          .delete()
+          .eq("id", id)
+          .select("*");
+        if (error) throw new HttpError(error.message, 500);
+        if (!data || data.length === 0) throw new HttpError("Payment not found.", 404);
+        return json({ deleted: data[0] });
+      }
+
+      if (method === "POST" && path === "/admin/expenses") {
+        const body = await parseJson(req);
+        const title = String(body.title || "").trim();
+        const amount = Number(body.amount);
+        const category = String(body.category || "Maintenance").trim();
+        const date =
+          String(body.date || "").trim() ||
+          new Date().toISOString().split("T")[0];
+        const description = String(body.description || "").trim();
+
+        if (!title || !Number.isFinite(amount) || amount < 0) {
+          throw new HttpError("Valid title and amount are required.", 400);
+        }
+
+        const { data, error } = await supabaseAdmin
+          .from("expenses")
+          .insert({
+            title,
+            amount,
+            category,
+            date,
+            description,
+            owner_id: null,
+          })
+          .select("*")
+          .single();
+        if (error) throw new HttpError(error.message, 500);
+        return json({ expense: data }, 201);
+      }
+
+      const expenseMatch = path.match(/^\/admin\/expenses\/(\d+)$/);
+      if (method === "DELETE" && expenseMatch) {
+        const id = Number(expenseMatch[1]);
+        const { data, error } = await supabaseAdmin
+          .from("expenses")
+          .delete()
+          .eq("id", id)
+          .select("*");
+        if (error) throw new HttpError(error.message, 500);
+        if (!data || data.length === 0) throw new HttpError("Expense not found.", 404);
+        return json({ deleted: data[0] });
+      }
+
+      const complaintMatch = path.match(/^\/admin\/complaints\/(\d+)$/);
+      if (complaintMatch) {
+        const id = Number(complaintMatch[1]);
+        if (method === "PATCH") {
+          const body = await parseJson(req);
+          const status = String(body.status || "");
+          if (!["Pending", "In Progress", "Resolved"].includes(status)) {
+            throw new HttpError("Invalid complaint status.", 400);
+          }
+          const { data, error } = await supabaseAdmin
+            .from("complaints")
+            .update({ status })
+            .eq("id", id)
+            .select("*")
+            .maybeSingle();
+          if (error) throw new HttpError(error.message, 500);
+          if (!data) throw new HttpError("Complaint not found.", 404);
+          return json({ complaint: data });
+        }
+        if (method === "DELETE") {
+          const { data, error } = await supabaseAdmin
+            .from("complaints")
+            .delete()
+            .eq("id", id)
+            .select("*");
+          if (error) throw new HttpError(error.message, 500);
+          if (!data || data.length === 0) {
+            throw new HttpError("Complaint not found.", 404);
+          }
+          return json({ deleted: data[0] });
+        }
+      }
+
+      if (method === "PUT" && path === "/admin/settings") {
+        const body = await parseJson(req);
+        const payload = {
+          id: Number(body.id) || 1,
+          pgName: String(body.pgName || "").trim(),
+          address: String(body.address || "").trim(),
+          defaultRentDay: Number(body.defaultRentDay) || 1,
+          managerName: String(body.managerName || "").trim(),
+          managerPhone: String(body.managerPhone || "").trim(),
+        };
+        const { data, error } = await supabaseAdmin
+          .from("settings")
+          .upsert(payload)
+          .select("*")
+          .single();
+        if (error) throw new HttpError(error.message, 500);
+        return json({ settings: data });
+      }
+
+      if (method === "POST" && path === "/admin/invitations") {
+        const body = await parseJson(req);
+        const tenantId = Number(body.tenantId);
+        const tenantEmail = String(body.tenantEmail || "").toLowerCase().trim();
+        const tenantName = String(body.tenantName || "").trim();
+        if (!tenantId || !tenantEmail || !tenantName) {
+          throw new HttpError("Missing tenantId, tenantEmail, or tenantName.", 400);
+        }
+
+        const { data: recentInvite } = await supabaseAdmin
+          .from("invitations")
+          .select("*")
+          .eq("tenant_id", tenantId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (recentInvite && !recentInvite.is_accepted) {
+          const ageMs = Date.now() - new Date(recentInvite.created_at).getTime();
+          if (ageMs < 60 * 60 * 1000) {
+            return json({ invitation: recentInvite, reused: true });
+          }
+        }
+
+        const token = generateInviteToken();
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+        const { data: created, error } = await supabaseAdmin
+          .from("invitations")
+          .insert({
+            token,
+            tenant_id: tenantId,
+            tenant_email: tenantEmail,
+            tenant_name: tenantName,
+            is_accepted: false,
+            expires_at: expiresAt,
+          })
+          .select("*")
+          .single();
+        if (error) throw new HttpError(error.message, 500);
+        return json({ invitation: created, reused: false }, 201);
+      }
+
+      if (method === "POST" && path === "/admin/ai") {
+        const body = await parseJson(req);
+        const queryText = String(body.query || "").trim();
+        if (!queryText) throw new HttpError("Query is required.", 400);
+        if (!GEMINI_API_KEY) {
+          return json({
+            configured: false,
+            text: "AI Assistant is not configured yet. Add GEMINI_API_KEY in Supabase Edge Function secrets to enable it.",
+          });
+        }
+
+        const [tenRes, roomRes, payRes, expRes] = await Promise.all([
+          supabaseAdmin.from("tenants").select("name, roomNumber, status, rentStatus, phone"),
+          supabaseAdmin.from("rooms").select("number, type, status, price"),
+          supabaseAdmin.from("payments").select("amount"),
+          supabaseAdmin.from("expenses").select("amount"),
+        ]);
+
+        const tenantsList = tenRes.data || [];
+        const roomsList = roomRes.data || [];
+        const totalRevenue = (payRes.data || []).reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+        const totalExpenses = (expRes.data || []).reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
+        const occupiedRooms = roomsList.filter((r: any) => r.status === "Occupied").length;
+
+        const prompt = `You are an AI assistant for Ashirwad PG Management Dashboard.
+CURRENT STATUS:
+- Total Tenants: ${tenantsList.length}
+- Total Rooms: ${roomsList.length}
+- Occupied Rooms: ${occupiedRooms}
+- Total All-Time Revenue: ₹${totalRevenue}
+- Total All-Time Expenses: ₹${totalExpenses}
+
+TENANT LIST:
+${tenantsList.map((t: any) => `- ${t.name} (Room ${t.roomNumber}): ${t.status}, Rent: ${t.rentStatus}, Phone: ${t.phone}`).join("\n")}
+
+ROOM LIST:
+${roomsList.map((r: any) => `- ${r.number} (${r.type}): ${r.status}, ₹${r.price}`).join("\n")}
+
+User Query: ${queryText}
+Be concise, professional, and helpful.`;
+
+        const aiRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+            }),
+          }
+        );
+
+        if (!aiRes.ok) {
+          const errText = await aiRes.text();
+          console.error("Gemini API error:", errText);
+          throw new HttpError("AI service returned an error.", 502);
+        }
+        const aiJson = await aiRes.json();
+        const text =
+          aiJson?.candidates?.[0]?.content?.parts?.[0]?.text ||
+          "I couldn't generate a response based on the current data.";
+        return json({ configured: true, text });
+      }
+    }
+
+    throw new HttpError(`Route not found: ${method} ${path}`, 404);
+  } catch (err) {
+    if (err instanceof HttpError) {
+      return errResponse(err.message, err.status);
+    }
+    console.error("Unhandled pg-api error:", err);
+    return errResponse("Internal server error.", 500);
+  }
+});

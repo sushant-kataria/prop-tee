@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
-import { supabase } from '../lib/supabase';
 import { CheckCircle, Clock, Trash2, MessageSquare, MessageCircle, Check } from 'lucide-react';
-import { Complaint, Tenant } from '../types';
+import { Tenant } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useComplaints } from '../hooks/useComplaints';
-import { useOwnerFilter } from '../hooks/useOwnerFilter';
 import { useSupabase } from '../hooks/useSupabase';
 import { trackEvent } from '../lib/analytics';
+import { apiRequest, invalidateTables } from '../lib/api';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,7 +14,6 @@ const Complaints: React.FC = () => {
   const { data: complaints, loading, setData: setComplaints } = useComplaints();
   const { data: tenants } = useSupabase<Tenant>('tenants');
   const { isDemo } = useAuth();
-  const { ownerId } = useOwnerFilter();
   const [deleteConfirm, setDeleteConfirm] = useState<{show: boolean, id: number | null}>({show: false, id: null});
   const [resolvedToast, setResolvedToast] = useState<{tenantName: string, phone: string, title: string} | null>(null);
 
@@ -31,8 +29,8 @@ const Complaints: React.FC = () => {
 
     const complaint = complaints.find(c => c.id === id);
     const tenant = complaint ? getTenant(complaint.tenantId, complaint.tenantName) : null;
+    const prevStatus = complaint?.status;
 
-    // Optimistic Update
     setComplaints(prev => prev.map(c => c.id === id ? { ...c, status } : c));
     trackEvent('complaint_status_updated');
 
@@ -45,22 +43,15 @@ const Complaints: React.FC = () => {
     }
     
     try {
-      const { error } = await supabase
-        .from('complaints')
-        .update({ status })
-        .eq('id', id);
-      
-      if (error) throw error;
+      await apiRequest(`/admin/complaints/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      invalidateTables('complaints');
     } catch (e) {
       console.error('Failed to update status:', e);
-      // Revert on error
-      const { data: original } = await supabase
-        .from('complaints')
-        .select('*')
-        .eq('id', id)
-        .single();
-      if (original) {
-        setComplaints(prev => prev.map(c => c.id === id ? original : c));
+      if (prevStatus) {
+        setComplaints(prev => prev.map(c => c.id === id ? { ...c, status: prevStatus } : c));
       }
     }
   };
@@ -89,19 +80,10 @@ const Complaints: React.FC = () => {
     setComplaints(prevComplaints => prevComplaints.filter(c => c.id !== id));
 
     try {
-      const { error, data } = await supabase
-        .from('complaints')
-        .delete()
-        .eq('id', id)
-        .select();
-      
-      if (error) throw error;
-      
-      if (!data || data.length === 0) {
-        throw new Error("No rows deleted. Complaint may not exist or you don't have permission.");
-      }
-      
-      console.log('✅ Complaint deleted successfully');
+      await apiRequest(`/admin/complaints/${id}`, {
+        method: 'DELETE',
+      });
+      invalidateTables('complaints');
     } catch (e: any) {
       console.error('Delete failed:', e);
       alert(`Failed to delete complaint: ${e.message}`);

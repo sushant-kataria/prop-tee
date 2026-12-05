@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Loader2, User, Phone, Mail, Home, Calendar, IndianRupee } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { RoomStatus, Room } from '../types';
 import { trackEvent } from '../lib/analytics';
+import { apiRequest, invalidateTables } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 
 interface AddTenantModalProps {
   isOpen: boolean;
@@ -10,11 +11,11 @@ interface AddTenantModalProps {
 }
 
 const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
+  const { user, isDemo } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [availableRooms, setAvailableRooms] = useState<Room[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [error, setError] = useState('');
-  const [currentOwnerId, setCurrentOwnerId] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -22,21 +23,19 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
     phone: '',
     email: '',
     rentAmount: '',
-    joinDate: new Date().toISOString().split('T')[0]
+    joinDate: new Date().toISOString().split('T')[0],
   });
 
   useEffect(() => {
     if (isOpen) {
-      console.log('📂 Add Tenant Modal Opened');
       fetchRooms();
-      // Reset form
       setFormData({
         name: '',
         roomNumber: '',
         phone: '',
         email: '',
         rentAmount: '',
-        joinDate: new Date().toISOString().split('T')[0]
+        joinDate: new Date().toISOString().split('T')[0],
       });
       setError('');
     }
@@ -45,33 +44,11 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
   const fetchRooms = async () => {
     setLoadingRooms(true);
     try {
-      // Get current authenticated user
-      const { data: { user }, error: userError } = await supabase.auth.getUser();
-      
-      if (userError || !user) {
-        console.error('❌ Error getting user:', userError);
-        setError('Unable to fetch user. Please log in again.');
-        setLoadingRooms(false);
-        return;
-      }
+      const res = await apiRequest<{ data: any[] }>('/admin/table?name=rooms');
+      const data = res?.data || [];
 
-      console.log('🔍 Fetching rooms for owner:', user.id);
-      setCurrentOwnerId(user.id);
-
-      // Fetch rooms filtered by owner_id
-      const { data, error } = await supabase
-        .from('rooms')
-        .select('*')
-        .eq('owner_id', user.id)  // ✅ Filter by current owner
-        .order('number', { ascending: true });
-      
-      if (error) {
-        console.error('❌ Error fetching rooms:', error);
-        throw error;
-      }
-      
-      if (data) {
-        const mappedRooms: Room[] = data.map((r: any) => ({
+      const mappedRooms: Room[] = data
+        .map((r: any) => ({
           id: r.id,
           number: r.number,
           type: r.type,
@@ -79,22 +56,20 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
           price: r.price,
           floor: r.floor,
           capacity: r.capacity || 1,
-          currentOccupancy: r.current_occupancy || 0
-        }));
+          currentOccupancy: r.current_occupancy || 0,
+        }))
+        .sort((a, b) => String(a.number).localeCompare(String(b.number)));
 
-        // Filter rooms with available space
-        const filtered = mappedRooms.filter(r => {
-          const hasSpace = r.currentOccupancy < r.capacity;
-          const isValidStatus = [RoomStatus.AVAILABLE, RoomStatus.OCCUPIED].includes(r.status);
-          return hasSpace && isValidStatus;
-        });
-        
-        console.log('🏠 Available rooms for owner:', filtered.length);
-        setAvailableRooms(filtered);
-      }
+      const filtered = mappedRooms.filter((r) => {
+        const hasSpace = r.currentOccupancy < r.capacity;
+        const isValidStatus = [RoomStatus.AVAILABLE, RoomStatus.OCCUPIED].includes(r.status);
+        return hasSpace && isValidStatus;
+      });
+
+      setAvailableRooms(filtered);
     } catch (err: any) {
       console.error('❌ Error fetching rooms:', err);
-      setError('Failed to load rooms');
+      setError(err?.message || 'Failed to load rooms');
     } finally {
       setLoadingRooms(false);
     }
@@ -104,84 +79,41 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemo) {
+      setError('Demo Mode: Cannot add tenants.');
+      return;
+    }
+    if (!user) {
+      setError('Admin session required. Please log in again.');
+      return;
+    }
+
     setIsSubmitting(true);
     setError('');
 
     try {
-      console.log('💾 Adding new tenant:', formData);
-
-      // Validate
       if (!formData.name || !formData.email || !formData.phone) {
         throw new Error('Please fill in all required fields');
       }
 
-      if (!currentOwnerId) {
-        throw new Error('Owner ID not found. Please refresh and try again.');
-      }
-
-      // Insert tenant with owner_id
-      const { data: newTenant, error: tenantError } = await supabase
-        .from('tenants')
-        .insert({
+      await apiRequest('/admin/tenants', {
+        method: 'POST',
+        body: JSON.stringify({
           name: formData.name.trim(),
           roomNumber: formData.roomNumber || null,
           phone: formData.phone.trim(),
           email: formData.email.toLowerCase().trim(),
           rentAmount: Number(formData.rentAmount) || 0,
           joinDate: formData.joinDate,
-          rentStatus: 'Pending',
-          status: 'Active',
-          owner_id: currentOwnerId  // ✅ Set owner_id
-        })
-        .select()
-        .single();
+        }),
+      });
 
-      if (tenantError) {
-        console.error('❌ Error adding tenant:', tenantError);
-        throw tenantError;
-      }
-
-      console.log('✅ Tenant added:', newTenant);
       trackEvent('tenant_added');
-
-      // Update room occupancy if room is assigned
-      if (formData.roomNumber) {
-        const { data: roomData, error: roomError } = await supabase
-          .from('rooms')
-          .select('*')
-          .eq('number', formData.roomNumber)
-          .eq('owner_id', currentOwnerId)  // ✅ Ensure room belongs to owner
-          .maybeSingle();
-
-        if (roomError) {
-          console.error('❌ Error fetching room:', roomError);
-        } else if (roomData) {
-          const newOccupancy = (roomData.current_occupancy || 0) + 1;
-          const capacity = roomData.capacity || 1;
-          const newStatus = newOccupancy >= capacity 
-            ? RoomStatus.OCCUPIED 
-            : RoomStatus.AVAILABLE;
-
-          await supabase
-            .from('rooms')
-            .update({
-              current_occupancy: newOccupancy,
-              status: newStatus
-            })
-            .eq('id', roomData.id);
-
-          console.log(`✅ Room ${formData.roomNumber} occupancy updated: ${newOccupancy}/${capacity}`);
-        }
-      }
-
-      alert(`✅ ${formData.name} has been added successfully!`);
+      invalidateTables('tenants', 'rooms', 'applications');
       onClose();
-      window.location.reload(); // Refresh the page to show new tenant
-
-    } catch (error: any) {
-      console.error('❌ Failed to add tenant:', error);
-      setError(error.message || 'Failed to add tenant');
-      alert(`Error: ${error.message}`);
+    } catch (err: any) {
+      console.error('❌ Failed to add tenant:', err);
+      setError(err?.message || 'Failed to add tenant');
     } finally {
       setIsSubmitting(false);
     }
