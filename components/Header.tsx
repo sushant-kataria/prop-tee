@@ -218,12 +218,16 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
       </div>
 
       <div className="flex items-center gap-2">
-        {role === 'owner' && (
-          <Button size="sm" onClick={onOpenAi} className="hidden sm:inline-flex h-9 text-xs">
-            <Sparkles className="size-3.5" />
-            Ask AI
-          </Button>
-        )}
+        {role === 'owner' &&
+          (!user?.email ||
+            ['sudhirkataria8765@gmail.com', 'sushantkat@gmail.com'].includes(
+              user.email.toLowerCase().trim()
+            )) && (
+            <Button size="sm" onClick={onOpenAi} className="hidden sm:inline-flex h-9 text-xs">
+              <Sparkles className="size-3.5" />
+              Ask AI
+            </Button>
+          )}
 
         <ThemeToggle />
 

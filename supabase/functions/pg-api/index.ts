@@ -17,6 +17,11 @@ const EXTRA_ADMIN_EMAILS = (Deno.env.get("ADMIN_EMAILS") || "")
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
 const ADMIN_EMAILS = new Set([...DEFAULT_ADMIN_EMAILS, ...EXTRA_ADMIN_EMAILS]);
+const AI_ADMIN_EMAILS = new Set([
+  "sudhirkataria8765@gmail.com",
+  "sushantkat@gmail.com",
+]);
+const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-3.1-flash-lite";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -1126,6 +1131,20 @@ Deno.serve(async (req: Request) => {
       }
 
       if (method === "POST" && path === "/admin/ai") {
+        if (caller.email) {
+          if (!AI_ADMIN_EMAILS.has(caller.email)) {
+            throw new HttpError(
+              "AI Assistant is restricted to sudhirkataria8765@gmail.com and sushantkat@gmail.com.",
+              403
+            );
+          }
+        } else if (caller.workosUserId !== "user_01M0BTHY1GA12RB5MQ7T8TV9MB") {
+          throw new HttpError(
+            "Add WORKOS_API_KEY to Supabase Edge Function secrets to verify your admin email for AI access.",
+            403
+          );
+        }
+
         const body = await parseJson(req);
         const queryText = String(body.query || "").trim();
         if (!queryText) throw new HttpError("Query is required.", 400);
@@ -1167,7 +1186,7 @@ User Query: ${queryText}
 Be concise, professional, and helpful.`;
 
         const aiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
