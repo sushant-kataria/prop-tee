@@ -540,6 +540,8 @@ Deno.serve(async (req: Request) => {
         .insert({
           tenantId: tenant.id,
           tenantName: tenant.name,
+          room_number: tenant.roomNumber || null,
+          billing_month: today.slice(0, 7),
           amount,
           date: today,
           type: "Rent",
@@ -668,7 +670,49 @@ Deno.serve(async (req: Request) => {
           if (error) throw new HttpError(error.message, 500);
           return json({ data: data || null });
         }
+        if (name === "room_history") {
+          const { data, error } = await supabaseAdmin
+            .from("room_history")
+            .select("*")
+            .order("billing_month", { ascending: false })
+            .order("id", { ascending: false });
+          if (error) throw new HttpError(error.message, 500);
+          return json({ data: data || [] });
+        }
         throw new HttpError(`Unsupported table: ${name}`, 400);
+      }
+
+      const roomHistoryMatch = path.match(/^\/admin\/rooms\/([^/]+)\/history$/);
+      if (method === "GET" && roomHistoryMatch) {
+        const roomNumber = decodeURIComponent(roomHistoryMatch[1]).trim();
+        const [histRes, tenRes, payRes] = await Promise.all([
+          supabaseAdmin
+            .from("room_history")
+            .select("*")
+            .or(`room_number.eq.${roomNumber},from_room.eq.${roomNumber},to_room.eq.${roomNumber}`)
+            .order("billing_month", { ascending: false })
+            .order("id", { ascending: false }),
+          supabaseAdmin
+            .from("tenants")
+            .select("*")
+            .eq("roomNumber", roomNumber)
+            .order("status", { ascending: true })
+            .order("name", { ascending: true }),
+          supabaseAdmin
+            .from("payments")
+            .select("*")
+            .eq("room_number", roomNumber)
+            .order("billing_month", { ascending: false })
+            .order("date", { ascending: false }),
+        ]);
+        if (histRes.error) throw new HttpError(histRes.error.message, 500);
+        if (tenRes.error) throw new HttpError(tenRes.error.message, 500);
+        if (payRes.error) throw new HttpError(payRes.error.message, 500);
+        return json({
+          history: histRes.data || [],
+          tenants: tenRes.data || [],
+          payments: payRes.data || [],
+        });
       }
 
       if (method === "POST" && path === "/admin/rooms") {
@@ -853,6 +897,35 @@ Deno.serve(async (req: Request) => {
             if (nextRoomNumber) {
               await adjustRoomOccupancy(nextRoomNumber, 1);
             }
+            await supabaseAdmin.from("room_history").insert({
+              room_number: nextRoomNumber || existing.roomNumber || "",
+              tenant_id: existing.id,
+              tenant_name: String(updates.name || existing.name),
+              tenant_phone: String(updates.phone ?? existing.phone ?? ""),
+              billing_month: new Date().toISOString().slice(0, 7),
+              event_type: nextRoomNumber ? "Transferred" : "Moved Out",
+              from_room: existing.roomNumber || null,
+              to_room: nextRoomNumber || null,
+              monthly_rent: Number(updates.rentAmount ?? existing.rentAmount) || null,
+              notes: `Room updated from ${existing.roomNumber || "None"} to ${nextRoomNumber || "Unassigned"}`,
+            });
+          }
+
+          if (updates.status === "Left" && existing.status !== "Left") {
+            updates.left_date = new Date().toISOString().slice(0, 10);
+            if (existing.roomNumber) {
+              await supabaseAdmin.from("room_history").insert({
+                room_number: existing.roomNumber,
+                tenant_id: existing.id,
+                tenant_name: String(updates.name || existing.name),
+                tenant_phone: String(updates.phone ?? existing.phone ?? ""),
+                billing_month: new Date().toISOString().slice(0, 7),
+                event_type: "Moved Out",
+                from_room: existing.roomNumber,
+                monthly_rent: Number(updates.rentAmount ?? existing.rentAmount) || null,
+                notes: "Marked Left by admin",
+              });
+            }
           }
 
           if (
@@ -860,11 +933,14 @@ Deno.serve(async (req: Request) => {
             updates.rentStatus === "Paid" &&
             existing.rentStatus !== "Paid"
           ) {
+            const today = new Date().toISOString().split("T")[0];
             await supabaseAdmin.from("payments").insert({
               tenantId: existing.id,
               tenantName: updates.name || existing.name,
+              room_number: nextRoomNumber || existing.roomNumber || null,
+              billing_month: today.slice(0, 7),
               amount: Number(updates.rentAmount ?? existing.rentAmount) || 0,
-              date: new Date().toISOString().split("T")[0],
+              date: today,
               type: "Rent",
               method: "Cash",
               owner_id: existing.owner_id || null,
@@ -1156,28 +1232,39 @@ Deno.serve(async (req: Request) => {
         }
 
         const [tenRes, roomRes, payRes, expRes] = await Promise.all([
-          supabaseAdmin.from("tenants").select("name, roomNumber, status, rentStatus, phone"),
+          supabaseAdmin.from("tenants").select("name, roomNumber, status, rentStatus, phone, left_date"),
           supabaseAdmin.from("rooms").select("number, type, status, price"),
-          supabaseAdmin.from("payments").select("amount"),
+          supabaseAdmin.from("payments").select("amount, billing_month, date, method"),
           supabaseAdmin.from("expenses").select("amount"),
         ]);
 
         const tenantsList = tenRes.data || [];
+        const activeTenantsList = tenantsList.filter((t: any) => t.status !== "Left");
+        const leftTenantsList = tenantsList.filter((t: any) => t.status === "Left");
         const roomsList = roomRes.data || [];
         const totalRevenue = (payRes.data || []).reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+        const byMonth: Record<string, number> = {};
+        (payRes.data || []).forEach((p: any) => {
+          const m = p.billing_month || (p.date ? String(p.date).slice(0, 7) : "Unknown");
+          byMonth[m] = (byMonth[m] || 0) + Number(p.amount || 0);
+        });
         const totalExpenses = (expRes.data || []).reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
         const occupiedRooms = roomsList.filter((r: any) => r.status === "Occupied").length;
 
         const prompt = `You are an AI assistant for Ashirwad PG Management Dashboard.
 CURRENT STATUS:
-- Total Tenants: ${tenantsList.length}
+- Active Tenants: ${activeTenantsList.length} (Former/Left Tenants in History: ${leftTenantsList.length})
 - Total Rooms: ${roomsList.length}
 - Occupied Rooms: ${occupiedRooms}
+- Revenue By Billing Month: ${Object.entries(byMonth).sort().map(([m, amt]) => `${m}: ₹${amt}`).join(", ")}
 - Total All-Time Revenue: ₹${totalRevenue}
 - Total All-Time Expenses: ₹${totalExpenses}
 
-TENANT LIST:
-${tenantsList.map((t: any) => `- ${t.name} (Room ${t.roomNumber}): ${t.status}, Rent: ${t.rentStatus}, Phone: ${t.phone}`).join("\n")}
+ACTIVE TENANTS:
+${activeTenantsList.map((t: any) => `- ${t.name} (Room ${t.roomNumber}): ${t.status}, Rent: ${t.rentStatus}, Phone: ${t.phone || "N/A"}`).join("\n")}
+
+FORMER / LEFT TENANTS:
+${leftTenantsList.map((t: any) => `- ${t.name} (Room ${t.roomNumber}, Left: ${t.left_date || "Oct 2026"}): Phone: ${t.phone || "N/A"}`).join("\n")}
 
 ROOM LIST:
 ${roomsList.map((r: any) => `- ${r.number} (${r.type}): ${r.status}, ₹${r.price}`).join("\n")}

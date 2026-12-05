@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { RoomStatus, Room, Tenant } from '../types';
-import { BedDouble, Wrench, Filter, Plus, Trash, User, AlertTriangle, UserMinus, Users } from 'lucide-react';
+import { BedDouble, Wrench, Filter, Plus, Trash, User, AlertTriangle, UserMinus, Users, History } from 'lucide-react';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, invalidateTables } from '../lib/api';
 import AddRoomModal from '../components/AddRoomModal';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
+import { RoomDetailsModal } from '../components/RoomDetailsModal';
+import TenantDetailsModal from '../components/TenantDetailsModal';
 
 
 const Rooms: React.FC = () => {
@@ -17,6 +19,8 @@ const Rooms: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<RoomStatus | 'All'>('All');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<{show: boolean, room: Room | null}>({show: false, room: null});
+  const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
+  const [selectedTenant, setSelectedTenant] = useState<Tenant | null>(null);
 
   const loading = loadingRooms || loadingTenants;
 
@@ -284,7 +288,14 @@ const Rooms: React.FC = () => {
               </div>
 
               <div className="bg-secondary/30 px-5 py-3 border-t border-border flex justify-between items-center">
-                <span className="text-xs text-muted-foreground font-medium">Actions</span>
+                <button
+                  onClick={() => setSelectedRoom(room)}
+                  className="flex items-center gap-1.5 text-xs text-foreground hover:text-primary font-medium transition-colors"
+                  type="button"
+                >
+                  <History className="w-3.5 h-3.5" />
+                  <span>Details & History</span>
+                </button>
                 <div className="flex gap-2">
                   {occupancy === 0 && (
                     <button 
@@ -342,6 +353,23 @@ const Rooms: React.FC = () => {
       />
 
       <AddRoomModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} />
+
+      <RoomDetailsModal
+        isOpen={!!selectedRoom}
+        onClose={() => setSelectedRoom(null)}
+        room={selectedRoom}
+        tenants={tenants}
+        onSelectTenant={(t) => {
+          setSelectedRoom(null);
+          setSelectedTenant(t);
+        }}
+      />
+
+      <TenantDetailsModal
+        isOpen={!!selectedTenant}
+        onClose={() => setSelectedTenant(null)}
+        tenant={selectedTenant}
+      />
     </div>
   );
 };

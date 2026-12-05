@@ -68,9 +68,9 @@ const Dashboard: React.FC = () => {
     }
   }, [selectedMonth]);
 
-  // Real-time Dashboard Stats
-  const totalTenants = tenants.length;
+  // Real-time Dashboard Stats (exclude Left/past tenants from current active headcount)
   const activeTenantsList = useMemo(() => tenants.filter(t => t.status === 'Active'), [tenants]);
+  const totalTenants = useMemo(() => tenants.filter(t => t.status !== 'Left').length, [tenants]);
   const totalRooms = rooms.length;
   const occupiedRooms = useMemo(() => rooms.filter(r => r.status === 'Occupied' || tenants.some(t => String(t.roomNumber) === String(r.number || (r as any).roomNumber) && t.status !== 'Left')).length, [rooms, tenants]);
   const occupancyRate = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
@@ -98,10 +98,12 @@ const Dashboard: React.FC = () => {
     };
   }, [rooms, tenants]);
 
-  // Payments for the selected month in chronological order (latest first)
+  const getPaymentBillingMonth = (p: Payment) => p.billing_month || (p.date ? p.date.substring(0, 7) : '');
+
+  // Payments for the selected billing month in chronological order (latest first)
   const currentMonthPayments = useMemo(() => {
     return payments
-      .filter(p => p.date && p.date.startsWith(selectedMonth))
+      .filter(p => getPaymentBillingMonth(p) === selectedMonth)
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }, [payments, selectedMonth]);
 
@@ -115,7 +117,7 @@ const Dashboard: React.FC = () => {
     const active = tenants.filter(t => t.status !== 'Left');
     return active.map(t => {
       const paidThisMonth = payments
-        .filter(p => p.tenantId === t.id && p.date?.startsWith(selectedMonth) && p.type === 'Rent')
+        .filter(p => p.tenantId === t.id && getPaymentBillingMonth(p) === selectedMonth && p.type === 'Rent')
         .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
       const rent = Number(t.rentAmount) || 0;
       const due = Math.max(0, rent - paidThisMonth);
@@ -228,7 +230,7 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
       
       const monthExpenses = expenses.filter(e => e.date && e.date.startsWith(selectedMonth));
       const totalExp = monthExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-      const monthPayments = payments.filter(p => p.date && p.date.startsWith(selectedMonth));
+      const monthPayments = payments.filter(p => getPaymentBillingMonth(p) === selectedMonth);
       const totalColl = monthPayments.filter(p => p.type === 'Rent').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
       const activeTenants = tenants.filter(t => t.status !== 'Left');
       const expectedRent = activeTenants.reduce((sum, t) => sum + (Number(t.rentAmount) || 0), 0);
@@ -413,7 +415,12 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
                       const roomNum = r.number || (r as any).roomNumber;
                       const roomTenants = tenants.filter(t => String(t.roomNumber) === String(roomNum) && t.status !== 'Left');
                       const cap = Number(r.capacity) || (r.type?.toLowerCase().includes('double') ? 2 : r.type?.toLowerCase().includes('triple') ? 3 : 1);
-                      const vacantCount = Math.max(0, cap - roomTenants.length);
+                      const dbOcc = Number((r as any).current_occupancy ?? r.currentOccupancy ?? 0);
+                      const effectiveOccupied = Math.min(
+                        cap,
+                        r.status === 'Occupied' ? Math.max(roomTenants.length, dbOcc, cap) : Math.max(roomTenants.length, dbOcc)
+                      );
+                      const vacantCount = Math.max(0, cap - effectiveOccupied);
                       const isFullyOccupied = vacantCount === 0;
 
                       return (

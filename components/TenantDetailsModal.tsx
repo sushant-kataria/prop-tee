@@ -62,7 +62,8 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                      <Home className="w-4 h-4" /> Room {tenant.roomNumber}
                  </div>
                  <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                     <Calendar className="w-4 h-4" /> Joined {tenant.joinDate}
+                     <Calendar className="w-4 h-4" /> Joined {tenant.joinDate || 'N/A'}
+                     {tenant.status === 'Left' && tenant.left_date ? ` • Left ${tenant.left_date}` : ''}
                  </div>
                  <div className="flex items-center gap-3 text-sm text-muted-foreground">
                      <DollarSign className="w-4 h-4" /> Rent: ₹{tenant.rentAmount}
@@ -85,22 +86,47 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">
-            <h4 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted-foreground">Payment History</h4>
+            {tenant.notes && (
+              <div className="mb-4 p-3 rounded-lg bg-secondary/40 border border-border text-xs text-muted-foreground">
+                <span className="font-semibold text-foreground">Note: </span>{tenant.notes}
+              </div>
+            )}
+            <h4 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted-foreground">Payment History ({history.length})</h4>
             {loading ? (
                 <div className="text-center py-4">Loading history...</div>
             ) : history.length === 0 ? (
                 <div className="text-center py-4 text-muted-foreground">No payment history found.</div>
             ) : (
                 <div className="space-y-2">
-                    {history.map(pay => (
-                        <div key={pay.id} className="flex justify-between items-center p-3 rounded-lg bg-secondary/30 border border-border">
-                            <div>
-                                <p className="font-medium text-sm text-foreground">{pay.type}</p>
-                                <p className="text-xs text-muted-foreground">{pay.date} • {pay.method}</p>
-                            </div>
-                            <span className="font-mono font-medium">+ ₹{pay.amount.toLocaleString()}</span>
-                        </div>
-                    ))}
+                    {history.map(pay => {
+                        const bm = pay.billing_month && /^\d{4}-\d{2}$/.test(pay.billing_month)
+                          ? new Date(Number(pay.billing_month.split('-')[0]), Number(pay.billing_month.split('-')[1]) - 1, 1).toLocaleString('en-US', { month: 'short', year: 'numeric' })
+                          : null;
+                        return (
+                          <div key={pay.id} className="flex justify-between items-center p-3 rounded-lg bg-secondary/30 border border-border gap-3">
+                              <div className="min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="font-medium text-sm text-foreground">{pay.type}</p>
+                                    {bm && (
+                                      <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-semibold">
+                                        {bm}
+                                      </span>
+                                    )}
+                                    {pay.room_number && (
+                                      <span className="px-1.5 py-0.5 rounded bg-secondary text-foreground text-[10px] font-mono">
+                                        Room {pay.room_number}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-muted-foreground mt-0.5">{pay.date} • {pay.method}</p>
+                                  {pay.notes && (
+                                    <p className="text-[11px] text-muted-foreground italic mt-0.5">{pay.notes}</p>
+                                  )}
+                              </div>
+                              <span className="font-mono font-medium shrink-0">+ ₹{Number(pay.amount || 0).toLocaleString()}</span>
+                          </div>
+                        );
+                    })}
                 </div>
             )}
         </div>

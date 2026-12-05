@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -9,8 +9,15 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { BedDouble, Users, IndianRupee, Phone, MessageCircle, CheckCircle2, AlertCircle } from 'lucide-react';
-import { Room, Tenant } from '../types';
+import { BedDouble, Users, IndianRupee, Phone, MessageCircle, CheckCircle2, AlertCircle, History, Loader2 } from 'lucide-react';
+import { Room, Tenant, Payment, RoomHistoryEntry } from '../types';
+import { apiRequest } from '../lib/api';
+
+const formatBillingMonth = (ym?: string | null) => {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '';
+  const [y, m] = ym.split('-');
+  return new Date(Number(y), Number(m) - 1, 1).toLocaleString('en-US', { month: 'short', year: 'numeric' });
+};
 
 interface RoomDetailsModalProps {
   isOpen: boolean;
@@ -27,11 +34,49 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
   tenants,
   onSelectTenant,
 }) => {
+  const [historyEntries, setHistoryEntries] = useState<RoomHistoryEntry[]>([]);
+  const [roomPayments, setRoomPayments] = useState<Payment[]>([]);
+  const [roomPastTenants, setRoomPastTenants] = useState<Tenant[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const roomNum = room ? String(room.number || (room as any).room_number || '') : '';
+
+  useEffect(() => {
+    if (!isOpen || !roomNum) return;
+    let active = true;
+    setLoadingHistory(true);
+    apiRequest<{ history: RoomHistoryEntry[]; tenants: Tenant[]; payments: Payment[] }>(
+      `/admin/rooms/${encodeURIComponent(roomNum)}/history`
+    )
+      .then((res) => {
+        if (!active) return;
+        setHistoryEntries(res?.history || []);
+        setRoomPastTenants((res?.tenants || []).filter((t) => t.status === 'Left'));
+        setRoomPayments(res?.payments || []);
+      })
+      .catch(() => {
+        if (!active) return;
+        setHistoryEntries([]);
+        setRoomPastTenants(
+          tenants.filter((t) => String(t.roomNumber) === roomNum && t.status === 'Left')
+        );
+        setRoomPayments([]);
+      })
+      .finally(() => {
+        if (active) setLoadingHistory(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, roomNum]);
+
   if (!room) return null;
 
-  const roomNum = room.number || (room as any).room_number || '';
   const roomTenants = tenants.filter(
     (t) => String(t.roomNumber) === String(roomNum) && t.status !== 'Left'
+  );
+  const transferOrLeftHistory = historyEntries.filter(
+    (h) => h.event_type === 'Moved Out' || h.event_type === 'Transferred'
   );
   const capacity =
     Number(room.capacity) ||
@@ -163,6 +208,104 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                 </div>
               ))}
             </div>
+          )}
+
+          {/* Room History & Previous Tenants */}
+          <Separator className="my-3" />
+          <div className="space-y-2.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <History className="size-3.5" />
+              Room History & Previous Tenants
+              {loadingHistory && <Loader2 className="size-3 animate-spin ml-1" />}
+            </h4>
+
+            {roomPastTenants.length === 0 && transferOrLeftHistory.length === 0 && !loadingHistory ? (
+              <p className="text-[11px] text-muted-foreground">No tenant move-outs or transfers recorded for Room {roomNum}.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {roomPastTenants.map((pt) => (
+                  <div
+                    key={`past-${pt.id}`}
+                    className="p-2.5 rounded-lg border border-border/80 bg-secondary/30 flex items-center justify-between gap-2"
+                  >
+                    <div
+                      className="min-w-0 cursor-pointer flex-1"
+                      onClick={() => onSelectTenant && onSelectTenant(pt)}
+                    >
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-semibold text-xs text-foreground hover:underline">{pt.name}</span>
+                        <Badge variant="outline" className="text-[9px] h-4 px-1.5">Left</Badge>
+                        {pt.left_date && (
+                          <span className="text-[10px] text-muted-foreground font-mono">Left {pt.left_date}</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground font-mono mt-0.5">
+                        Rent: ₹{Number(pt.rentAmount || 0).toLocaleString()}
+                        {pt.phone ? ` • ${pt.phone}` : ''}
+                      </p>
+                      {pt.notes && (
+                        <p className="text-[10px] text-muted-foreground italic mt-0.5">{pt.notes}</p>
+                      )}
+                    </div>
+                    {onSelectTenant && (
+                      <Button size="sm" variant="ghost" className="h-7 text-[11px] px-2 shrink-0" onClick={() => onSelectTenant(pt)}>
+                        History
+                      </Button>
+                    )}
+                  </div>
+                ))}
+
+                {transferOrLeftHistory
+                  .filter((h) => h.event_type === 'Transferred')
+                  .map((tr) => (
+                    <div key={`hist-${tr.id}`} className="p-2.5 rounded-lg border border-border/60 bg-secondary/20 text-[11px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">{tr.tenant_name}</span>
+                        <Badge variant="secondary" className="text-[9px] h-4 px-1.5">
+                          {formatBillingMonth(tr.billing_month)} • Room {tr.from_room} → {tr.to_room}
+                        </Badge>
+                      </div>
+                      {tr.notes && <p className="text-[10px] text-muted-foreground mt-0.5">{tr.notes}</p>}
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+
+          {/* Room Rent Payments History */}
+          {roomPayments.length > 0 && (
+            <>
+              <Separator className="my-3" />
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <IndianRupee className="size-3.5" />
+                  Room Payment History ({roomPayments.length})
+                </h4>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  {roomPayments.map((pay) => (
+                    <div
+                      key={`rp-${pay.id}`}
+                      className="p-2 rounded-lg border border-border/60 bg-card flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-medium text-foreground">{pay.tenantName}</span>
+                          <Badge variant="secondary" className="text-[9px] h-4 px-1.5">
+                            {formatBillingMonth(pay.billing_month || pay.date?.substring(0, 7))}
+                          </Badge>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                          {pay.date} • {pay.method}
+                        </p>
+                      </div>
+                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                        +₹{Number(pay.amount || 0).toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
           )}
         </div>
       </DialogContent>

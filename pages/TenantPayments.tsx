@@ -69,7 +69,7 @@ const TenantPayments: React.FC = () => {
 
   const totalPaidThisMonth = useMemo(() => {
     return payments
-      .filter(p => p.date?.startsWith(currentMonth) && p.type === 'Rent')
+      .filter(p => (p.billing_month || p.date?.substring(0, 7)) === currentMonth && p.type === 'Rent')
       .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   }, [payments, currentMonth]);
 

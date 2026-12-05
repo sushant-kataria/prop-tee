@@ -25,12 +25,11 @@ const RevenueChart: React.FC = () => {
           months[key] = { name, revenue: 0, expenses: 0 };
       }
 
-      // Aggregate Revenue
+      // Aggregate Revenue by billing_month (falling back to payment date month)
       payments.forEach(p => {
-          // p.date is typically YYYY-MM-DD
-          const key = p.date.substring(0, 7); 
-          if (months[key]) {
-              months[key].revenue += Number(p.amount);
+          const key = p.billing_month || (p.date ? p.date.substring(0, 7) : '');
+          if (key && months[key]) {
+              months[key].revenue += Number(p.amount) || 0;
           }
       });
 

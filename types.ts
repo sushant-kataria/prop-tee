@@ -21,8 +21,10 @@ export interface Tenant {
   rentStatus: 'Paid' | 'Pending' | 'Overdue';
   moveInDate?: string;
   joinDate?: string; // Add this - your DB uses this field name
+  left_date?: string | null;
   status: 'Active' | 'Notice Period' | 'Left';
   address?: string;
+  notes?: string | null;
   auth_user_id?: string;
   workos_user_id?: string | null;
   application_status?: 'pending' | 'approved' | 'rejected' | null;
@@ -46,11 +48,28 @@ export interface Payment {
   id?: string | number;
   tenantId: string | number;
   tenantName: string;
+  room_number?: string | null;
+  billing_month?: string | null;
   amount: number;
   date: string;
   type: 'Rent' | 'Security Deposit' | 'Bill' | 'Other';
-  method: 'Cash' | 'UPI' | 'Bank Transfer' | 'Card';
-  notes?: string;
+  method: string;
+  notes?: string | null;
+}
+
+export interface RoomHistoryEntry {
+  id?: string | number;
+  room_number: string;
+  tenant_id?: number | null;
+  tenant_name: string;
+  tenant_phone?: string | null;
+  billing_month?: string | null;
+  event_type: string;
+  from_room?: string | null;
+  to_room?: string | null;
+  monthly_rent?: number | null;
+  notes?: string | null;
+  created_at?: string;
 }
 
 export interface Expense {
