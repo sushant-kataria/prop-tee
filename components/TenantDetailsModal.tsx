@@ -19,7 +19,7 @@ import {
   ArrowRightLeft,
 } from 'lucide-react';
 import { Tenant, Payment } from '../types';
-import { apiRequest } from '../lib/api';
+import { apiRequest, invalidateTables } from '../lib/api';
 import { buildApplicationFormLink, ensureTenantApplicationLink, type CloudTenant } from '../lib/cloudTenants';
 import { buildFilledPvrPdf, openPdfBytes } from '../lib/pvr';
 import { isPdfDataUrl } from '../lib/files';
@@ -41,9 +41,18 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   const [pvrLoading, setPvrLoading] = useState(false);
   const [isRecordPaymentOpen, setIsRecordPaymentOpen] = useState(false);
   const [isMoveRoomOpen, setIsMoveRoomOpen] = useState(false);
+  const [editingFollowup, setEditingFollowup] = useState(false);
+  const [followupDate, setFollowupDate] = useState('');
+  const [followupLabel, setFollowupLabel] = useState('');
+  const [noteText, setNoteText] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
 
   useEffect(() => {
     setProfile(tenant);
+    setFollowupDate(tenant?.followup_date || '');
+    setFollowupLabel(tenant?.followup_label || '');
+    setNoteText(tenant?.notes || '');
+    setEditingFollowup(false);
     if (isOpen && tenant?.id) {
       fetchDetails(tenant.id);
     }
@@ -57,6 +66,9 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
       );
       if (res?.tenant) {
         setProfile(res.tenant);
+        setFollowupDate(res.tenant.followup_date || '');
+        setFollowupLabel(res.tenant.followup_label || '');
+        setNoteText(res.tenant.notes || '');
       }
       setHistory(res?.payments || []);
     } catch (err) {
@@ -117,6 +129,39 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
       console.error('PVR build error:', err);
     } finally {
       setPvrLoading(false);
+    }
+  };
+
+  const handleSaveFollowup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile?.id) return;
+    setSavingNote(true);
+    try {
+      const derivedLabel =
+        followupLabel.trim() ||
+        (followupDate
+          ? new Date(`${followupDate}T00:00:00`).toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+            })
+          : '');
+      const res = await apiRequest<{ tenant: Tenant }>(`/admin/tenants/${profile.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          followup_date: followupDate || null,
+          followup_label: derivedLabel || null,
+          notes: noteText.trim() || null,
+        }),
+      });
+      if (res?.tenant) {
+        setProfile(res.tenant);
+      }
+      invalidateTables('tenants', 'room_history');
+      setEditingFollowup(false);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to save note.');
+    } finally {
+      setSavingNote(false);
     }
   };
 
@@ -306,17 +351,100 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
             </div>
           )}
 
-          {/* Notes & Payment History */}
-          <div className="p-5 sm:p-6">
-            {profile.notes && (
-              <div className="mb-4 p-3 rounded-lg bg-secondary/40 border border-border text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">Note: </span>
-                {profile.notes}
+          {/* Follow-up Date, Notes & Payment History */}
+          <div className="p-5 sm:p-6 space-y-5">
+            <div className="p-3.5 rounded-xl bg-secondary/35 border border-border space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Call Follow-Up & Notes
+                  </span>
+                  {profile.followup_label && (
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                      Call / Pay by: {profile.followup_label}
+                    </span>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs px-2"
+                  onClick={() => setEditingFollowup((v) => !v)}
+                >
+                  {editingFollowup ? 'Cancel' : profile.notes || profile.followup_label ? 'Edit Note' : '+ Add Follow-up'}
+                </Button>
               </div>
-            )}
-            <h4 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted-foreground">
-              Payment History ({history.length})
-            </h4>
+
+              {editingFollowup ? (
+                <form onSubmit={handleSaveFollowup} className="space-y-2.5 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-muted-foreground block mb-1">
+                        Follow-up / Call Date
+                      </label>
+                      <input
+                        type="date"
+                        value={followupDate}
+                        onChange={(e) => setFollowupDate(e.target.value)}
+                        className="w-full h-8 px-2.5 text-xs bg-background border border-border rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-muted-foreground block mb-1">
+                        Date / Window Label (e.g. 7–10th Dec)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 10th Dec or Before 15th Dec"
+                        value={followupLabel}
+                        onChange={(e) => setFollowupLabel(e.target.value)}
+                        className="w-full h-8 px-2.5 text-xs bg-background border border-border rounded-md"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-semibold uppercase text-muted-foreground block mb-1">
+                      Notes (Call summary, reason, promised amount)
+                    </label>
+                    <textarea
+                      rows={2}
+                      placeholder="e.g. At home as mother is ill; will pay Nov rent by 10th Dec..."
+                      value={noteText}
+                      onChange={(e) => setNoteText(e.target.value)}
+                      className="w-full p-2 text-xs bg-background border border-border rounded-md resize-y"
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs"
+                      onClick={() => {
+                        setFollowupDate('');
+                        setFollowupLabel('');
+                        setNoteText('');
+                      }}
+                    >
+                      Clear
+                    </Button>
+                    <Button type="submit" size="sm" className="h-7 text-xs" disabled={savingNote}>
+                      {savingNote ? 'Saving...' : 'Save Follow-Up'}
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {profile.notes || 'No follow-up notes saved yet.'}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <h4 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted-foreground">
+                Payment History ({history.length})
+              </h4>
             {loading ? (
               <div className="text-center py-4 text-sm text-muted-foreground">Loading history...</div>
             ) : history.length === 0 ? (
@@ -366,6 +494,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                 })}
               </div>
             )}
+            </div>
           </div>
         </div>
       </div>

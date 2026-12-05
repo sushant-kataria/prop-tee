@@ -116,7 +116,11 @@ const MonthRegister: React.FC = () => {
       return String(a.number || '').localeCompare(String(b.number || ''));
     });
 
-    const monthHist = roomHistory.filter((h) => h.billing_month === activeMonth);
+    const monthHist = roomHistory.filter(
+      (h) =>
+        h.billing_month === activeMonth &&
+        (h.event_type === 'Stay' || h.event_type === 'Moved Out' || h.event_type === 'Transferred')
+    );
     const hasSnapshotForMonth = monthHist.length > 0;
 
     const rows: RegisterRow[] = [];
@@ -680,6 +684,14 @@ const MonthRegister: React.FC = () => {
                         {row.isLeftTenant && (
                           <Badge variant="outline" className="ml-1.5 text-[9px] h-4 px-1">
                             Left
+                          </Badge>
+                        )}
+                        {row.balance > 0 && row.tenant?.followup_label && (
+                          <Badge
+                            variant="secondary"
+                            className="ml-1.5 text-[9px] h-4 px-1.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                          >
+                            Call: {row.tenant.followup_label}
                           </Badge>
                         )}
                         {row.notes.length > 0 && !isSpacer && (

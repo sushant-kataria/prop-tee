@@ -9,9 +9,9 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { BedDouble, Users, IndianRupee, Phone, MessageCircle, CheckCircle2, AlertCircle, History, Loader2, Plus, ArrowRightLeft } from 'lucide-react';
+import { BedDouble, Users, IndianRupee, Phone, MessageCircle, CheckCircle2, AlertCircle, History, Loader2, Plus, ArrowRightLeft, CalendarClock } from 'lucide-react';
 import { Room, Tenant, Payment, RoomHistoryEntry } from '../types';
-import { apiRequest } from '../lib/api';
+import { apiRequest, invalidateTables } from '../lib/api';
 import { useSupabase } from '../hooks/useSupabase';
 import { computeTenantBalanceSummary } from '../lib/balances';
 import RecordPaymentModal from './RecordPaymentModal';
@@ -47,6 +47,11 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
   const [paymentTarget, setPaymentTarget] = useState<Tenant | null>(null);
   const [isRoomPaymentOpen, setIsRoomPaymentOpen] = useState(false);
   const [moveTarget, setMoveTarget] = useState<Tenant | null>(null);
+  const [noteTarget, setNoteTarget] = useState<Tenant | null>(null);
+  const [noteDate, setNoteDate] = useState('');
+  const [noteLabel, setNoteLabel] = useState('');
+  const [noteBody, setNoteBody] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
 
   const currentCalMonth = (() => {
@@ -83,7 +88,45 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
       .finally(() => {
         if (active) setLoadingHistory(false);
       });
-    return () => {
+    const openInlineNoteEditor = (tenant: Tenant) => {
+    setNoteTarget(tenant);
+    setNoteDate(tenant.followup_date || '');
+    setNoteLabel(tenant.followup_label || '');
+    setNoteBody(tenant.notes || '');
+  };
+
+  const handleSaveRoomNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteTarget?.id) return;
+    setSavingNote(true);
+    try {
+      const derivedLabel =
+        noteLabel.trim() ||
+        (noteDate
+          ? new Date(`${noteDate}T00:00:00`).toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+            })
+          : '');
+      await apiRequest(`/admin/tenants/${noteTarget.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          followup_date: noteDate || null,
+          followup_label: derivedLabel || null,
+          notes: noteBody.trim() || null,
+        }),
+      });
+      invalidateTables('tenants', 'room_history');
+      setNoteTarget(null);
+      setRefreshTick((t) => t + 1);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to save follow-up note.');
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  return () => {
       active = false;
     };
   }, [isOpen, roomNum, refreshTick]);
@@ -106,6 +149,44 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
   );
   const vacantBeds = Math.max(0, capacity - effectiveOccupied);
   const isFullyOccupied = vacantBeds === 0;
+
+  const openInlineNoteEditor = (tenant: Tenant) => {
+    setNoteTarget(tenant);
+    setNoteDate(tenant.followup_date || '');
+    setNoteLabel(tenant.followup_label || '');
+    setNoteBody(tenant.notes || '');
+  };
+
+  const handleSaveRoomNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteTarget?.id) return;
+    setSavingNote(true);
+    try {
+      const derivedLabel =
+        noteLabel.trim() ||
+        (noteDate
+          ? new Date(`${noteDate}T00:00:00`).toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+            })
+          : '');
+      await apiRequest(`/admin/tenants/${noteTarget.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          followup_date: noteDate || null,
+          followup_label: derivedLabel || null,
+          notes: noteBody.trim() || null,
+        }),
+      });
+      invalidateTables('tenants', 'room_history');
+      setNoteTarget(null);
+      setRefreshTick((t) => t + 1);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to save follow-up note.');
+    } finally {
+      setSavingNote(false);
+    }
+  };
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -182,7 +263,45 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                 );
                 const pendingAmt = summary.totalPending;
                 const isCleared = pendingAmt === 0;
-                return (
+                const openInlineNoteEditor = (tenant: Tenant) => {
+    setNoteTarget(tenant);
+    setNoteDate(tenant.followup_date || '');
+    setNoteLabel(tenant.followup_label || '');
+    setNoteBody(tenant.notes || '');
+  };
+
+  const handleSaveRoomNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteTarget?.id) return;
+    setSavingNote(true);
+    try {
+      const derivedLabel =
+        noteLabel.trim() ||
+        (noteDate
+          ? new Date(`${noteDate}T00:00:00`).toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+            })
+          : '');
+      await apiRequest(`/admin/tenants/${noteTarget.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          followup_date: noteDate || null,
+          followup_label: derivedLabel || null,
+          notes: noteBody.trim() || null,
+        }),
+      });
+      invalidateTables('tenants', 'room_history');
+      setNoteTarget(null);
+      setRefreshTick((t) => t + 1);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to save follow-up note.');
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  return (
                 <div
                   key={tenant.id}
                   className="p-3 rounded-xl border border-border bg-card hover:bg-accent/50 transition-colors flex items-center justify-between gap-2.5"
@@ -208,10 +327,33 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                             : `₹${pendingAmt.toLocaleString()} Pending`}
                         </span>
                       </p>
+                      {(tenant.followup_label || tenant.notes) && (
+                        <div className="mt-1 space-y-0.5">
+                          {tenant.followup_label && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+                              <CalendarClock className="size-2.5" /> Follow-up: {tenant.followup_label}
+                            </span>
+                          )}
+                          {tenant.notes && (
+                            <p className="text-[10px] text-muted-foreground italic line-clamp-2">
+                              {tenant.notes}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[11px] px-2 gap-1"
+                      title="Edit Follow-up Date & Notes"
+                      onClick={() => openInlineNoteEditor(tenant)}
+                    >
+                      <CalendarClock className="size-3" /> Note
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
@@ -261,6 +403,54 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                 );
               })}
             </div>
+          )}
+
+          {noteTarget && (
+            <form
+              onSubmit={handleSaveRoomNote}
+              className="mt-3 p-3 rounded-xl border border-amber-500/40 bg-amber-500/5 space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-foreground">
+                  Follow-Up & Notes — {noteTarget.name}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setNoteTarget(null)}
+                  className="text-[11px] text-muted-foreground hover:text-foreground"
+                >
+                  Cancel
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  value={noteDate}
+                  onChange={(e) => setNoteDate(e.target.value)}
+                  className="h-8 px-2 text-xs bg-background border border-border rounded-md"
+                  title="Call reminder date"
+                />
+                <input
+                  type="text"
+                  placeholder="Label e.g. 7–10th Dec"
+                  value={noteLabel}
+                  onChange={(e) => setNoteLabel(e.target.value)}
+                  className="h-8 px-2 text-xs bg-background border border-border rounded-md"
+                />
+              </div>
+              <textarea
+                rows={2}
+                placeholder="Call note, promised payment date, reason..."
+                value={noteBody}
+                onChange={(e) => setNoteBody(e.target.value)}
+                className="w-full p-2 text-xs bg-background border border-border rounded-md resize-y"
+              />
+              <div className="flex justify-end gap-2">
+                <Button type="submit" size="sm" className="h-7 text-xs" disabled={savingNote}>
+                  {savingNote ? 'Saving...' : 'Save Note'}
+                </Button>
+              </div>
+            </form>
           )}
 
           {/* Room History & Previous Tenants */}

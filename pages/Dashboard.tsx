@@ -965,7 +965,14 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
                         {(t.name || 'U').charAt(0).toUpperCase()}
                       </div>
                       <div className="min-w-0">
-                        <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
+                          {t.followup_label && (
+                            <Badge variant="secondary" className="text-[9px] h-4 px-1.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                              Call: {t.followup_label}
+                            </Badge>
+                          )}
+                        </div>
                         <p className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
                           <span className="font-medium text-foreground">Room {t.roomNumber || 'N/A'}</span>
                           <span>•</span>
@@ -973,6 +980,9 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
                           <span>•</span>
                           <span>Paid: <strong className="text-emerald-600">₹{t.paidThisMonth.toLocaleString()}</strong></span>
                         </p>
+                        {t.notes && (
+                          <p className="text-[10px] text-muted-foreground italic mt-0.5 line-clamp-2">{t.notes}</p>
+                        )}
                       </div>
                     </div>
                     {t.phone && (

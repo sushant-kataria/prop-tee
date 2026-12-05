@@ -36,6 +36,8 @@ export interface Tenant {
   id_type_2?: string | null;
   id_file_2?: string | null;
   notes?: string | null;
+  followup_date?: string | null;
+  followup_label?: string | null;
   auth_user_id?: string;
   workos_user_id?: string | null;
   application_status?: 'pending' | 'approved' | 'rejected' | null;
@@ -68,6 +70,8 @@ export interface Payment {
   type: 'Rent' | 'Security Deposit' | 'Bill' | 'Other';
   method: string;
   notes?: string | null;
+  followup_date?: string | null;
+  followup_label?: string | null;
 }
 
 export interface RoomHistoryEntry {
@@ -82,6 +86,8 @@ export interface RoomHistoryEntry {
   to_room?: string | null;
   monthly_rent?: number | null;
   notes?: string | null;
+  followup_date?: string | null;
+  followup_label?: string | null;
   created_at?: string;
 }
 

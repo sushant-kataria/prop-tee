@@ -1203,6 +1203,18 @@ Deno.serve(async (req: Request) => {
           if (body.rentStatus !== undefined) {
             updates.rentStatus = String(body.rentStatus);
           }
+          if (body.notes !== undefined) {
+            updates.notes = body.notes ? String(body.notes).trim() : null;
+          }
+          if (body.followup_date !== undefined) {
+            updates.followup_date =
+              typeof body.followup_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.followup_date.trim())
+                ? body.followup_date.trim()
+                : null;
+          }
+          if (body.followup_label !== undefined) {
+            updates.followup_label = body.followup_label ? String(body.followup_label).trim() : null;
+          }
 
           const nextRoomNumber =
             body.roomNumber !== undefined
