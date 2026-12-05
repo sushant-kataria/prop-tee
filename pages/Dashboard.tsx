@@ -84,7 +84,12 @@ const Dashboard: React.FC = () => {
       totalBeds += cap;
       const roomNum = r.number || (r as any).roomNumber;
       const roomTenants = tenants.filter(t => String(t.roomNumber) === String(roomNum) && t.status !== 'Left');
-      occupiedBeds += roomTenants.length;
+      const dbOcc = Number((r as any).current_occupancy ?? r.currentOccupancy ?? 0);
+      const effectiveOccupied = Math.min(
+        cap,
+        r.status === 'Occupied' ? Math.max(roomTenants.length, dbOcc, cap) : Math.max(roomTenants.length, dbOcc)
+      );
+      occupiedBeds += effectiveOccupied;
     });
     return {
       totalBeds,
@@ -166,7 +171,12 @@ const Dashboard: React.FC = () => {
       const roomNum = room.number || (room as any).roomNumber;
       const roomTenants = tenants.filter(t => String(t.roomNumber) === String(roomNum) && t.status !== 'Left');
       const cap = Number(room.capacity) || (room.type?.toLowerCase().includes('double') ? 2 : room.type?.toLowerCase().includes('triple') ? 3 : 1);
-      const vacantCount = Math.max(0, cap - roomTenants.length);
+      const dbOcc = Number((room as any).current_occupancy ?? room.currentOccupancy ?? 0);
+      const effectiveOccupied = Math.min(
+        cap,
+        room.status === 'Occupied' ? Math.max(roomTenants.length, dbOcc, cap) : Math.max(roomTenants.length, dbOcc)
+      );
+      const vacantCount = Math.max(0, cap - effectiveOccupied);
       const isFullyOccupied = vacantCount === 0;
       return { room, roomNum, roomTenants, cap, vacantCount, isFullyOccupied };
     });

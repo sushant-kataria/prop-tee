@@ -36,7 +36,12 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
   const capacity =
     Number(room.capacity) ||
     (room.type?.toLowerCase().includes('double') ? 2 : room.type?.toLowerCase().includes('triple') ? 3 : 1);
-  const vacantBeds = Math.max(0, capacity - roomTenants.length);
+  const dbOccupancy = Number((room as any).current_occupancy ?? room.currentOccupancy ?? 0);
+  const effectiveOccupied = Math.min(
+    capacity,
+    room.status === 'Occupied' ? Math.max(roomTenants.length, dbOccupancy, capacity) : Math.max(roomTenants.length, dbOccupancy)
+  );
+  const vacantBeds = Math.max(0, capacity - effectiveOccupied);
   const isFullyOccupied = vacantBeds === 0;
 
   return (
