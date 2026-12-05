@@ -11,6 +11,7 @@ const OWNER_TABLES = new Set([
   'complaints',
   'settings',
   'applications',
+  'room_history',
 ]);
 
 export function useSupabase<T>(tableName: string, _select = '*') {

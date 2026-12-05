@@ -370,6 +370,16 @@ const MonthRegister: React.FC = () => {
     return rows;
   }, [rooms, tenants, monthPayments, roomHistory, activeMonth]);
 
+  const unpaidSharedRooms = useMemo(() => {
+    const set = new Set<string>();
+    registerRows.forEach((r) => {
+      if (r.rowKind === 'tenant' && r.expectedRent > 0 && r.balance > 0) {
+        set.add(r.roomNum);
+      }
+    });
+    return set;
+  }, [registerRows]);
+
   const filteredRows = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return registerRows.filter((row) => {
@@ -385,9 +395,16 @@ const MonthRegister: React.FC = () => {
 
       switch (statusFilter) {
         case 'Paid':
-          return row.rowKind === 'tenant' && row.balance === 0 && (row.paidAmount > 0 || row.expectedRent === 0);
+          return (
+            row.rowKind === 'tenant' &&
+            row.balance === 0 &&
+            (row.paidAmount > 0 || (row.expectedRent === 0 && !unpaidSharedRooms.has(row.roomNum)))
+          );
         case 'Pending':
-          return row.rowKind === 'tenant' && row.balance > 0;
+          return (
+            row.rowKind === 'tenant' &&
+            (row.balance > 0 || (row.expectedRent === 0 && unpaidSharedRooms.has(row.roomNum)))
+          );
         case 'Vacant':
           return row.rowKind === 'vacant';
         case 'Cash':
@@ -771,6 +788,10 @@ const MonthRegister: React.FC = () => {
                               </span>
                             </div>
                           )
+                        ) : row.expectedRent === 0 && row.paidAmount === 0 && unpaidSharedRooms.has(row.roomNum) ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                            <AlertCircle className="size-3" /> Pending (Shared)
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                             <CheckCircle2 className="size-3" />{' '}

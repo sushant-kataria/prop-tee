@@ -105,7 +105,7 @@ export function computeTenantBalanceSummary(
   // Allocate any later surplus payments FIFO against oldest prior unpaid balances
   let creditPool = 0;
   items.forEach((item) => {
-    if (item.rawBalance < 0) {
+    if (item.expected > 0 && item.rawBalance < 0) {
       creditPool += Math.abs(item.rawBalance);
       item.remainingDue = 0;
     }
