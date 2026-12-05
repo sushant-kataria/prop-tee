@@ -9,6 +9,7 @@ import {
   MessageCircle,
   Search,
   UserCheck,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,7 +31,10 @@ import {
   type CloudTenant,
 } from '../lib/cloudTenants';
 import { buildFilledPvrPdf, downloadPdfBytes, openPdfBytes } from '../lib/pvr';
+import { isPdfDataUrl } from '../lib/files';
 import TenantDetailsModal from '../components/TenantDetailsModal';
+import DocumentPreviewModal from '../components/DocumentPreviewModal';
+import { getDemoTableData } from '../lib/demoData';
 import { Tenant } from '../types';
 
 type FilterTab = 'submitted' | 'current' | 'approved' | 'rejected';
@@ -46,7 +50,7 @@ const hasSubmittedFormDetails = (t: CloudTenant) =>
   );
 
 const Applications: React.FC = () => {
-  const { user } = useAuth();
+  const { user, isDemo } = useAuth();
   const [rows, setRows] = useState<CloudTenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [allotFor, setAllotFor] = useState<CloudTenant | null>(null);
@@ -60,10 +64,26 @@ const Applications: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{ url: string; title: string; filename?: string } | null>(null);
+
+  const openQuickDoc = (url: string, tenantName: string, label: string) => {
+    const safeName = (tenantName || 'tenant').replace(/[^\w]+/g, '_');
+    const docSlug = label.toLowerCase().replace(/[^\w]+/g, '_');
+    const ext = isPdfDataUrl(url) ? 'pdf' : 'jpg';
+    setPreviewDoc({
+      url,
+      title: `${tenantName} - ${label}`,
+      filename: `${safeName}_${docSlug}.${ext}`,
+    });
+  };
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
+      if (isDemo) {
+        setRows(getDemoTableData('applications'));
+        return;
+      }
       const list = await listAllApplications();
       const rank = (s?: string | null, submitted?: string | null) => {
         if (s === 'pending' || !s) return 0;
@@ -87,7 +107,7 @@ const Applications: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isDemo]);
 
   useEffect(() => {
     refresh();
@@ -207,7 +227,7 @@ const Applications: React.FC = () => {
       if (mode === 'download') {
         downloadPdfBytes(bytes, `PVR_${safe}.pdf`);
       } else {
-        openPdfBytes(bytes);
+        openPdfBytes(bytes, `PVR_${safe}.pdf`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not build PVR');
@@ -302,19 +322,35 @@ const Applications: React.FC = () => {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         {row.photo ? (
-                          <img src={row.photo} alt={row.name} className="size-9 rounded-full object-cover border border-border shrink-0" />
+                          <button
+                            type="button"
+                            onClick={() => openQuickDoc(row.photo!, row.name || 'Tenant', 'Profile Photo')}
+                            className="shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
+                            aria-label={`View ${row.name} photo`}
+                          >
+                            <img src={row.photo} alt={row.name} className="size-10 rounded-full object-cover border border-border" />
+                          </button>
                         ) : (
-                          <div className="size-9 rounded-full bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setViewingTenant(row as unknown as Tenant)}
+                            className="size-10 rounded-full bg-secondary flex items-center justify-center font-bold text-xs shrink-0"
+                            aria-label={`Open ${row.name} profile`}
+                          >
                             {(row.name || 'U').charAt(0)}
-                          </div>
+                          </button>
                         )}
-                        <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setViewingTenant(row as unknown as Tenant)}
+                          className="min-w-0 text-left"
+                        >
                           <p className="font-semibold text-xs text-foreground uppercase truncate">{row.name}</p>
                           <p className="text-[10px] text-muted-foreground font-mono">{row.phone || 'No mobile'}</p>
                           {row.father_name && (
                             <p className="text-[10px] text-muted-foreground truncate">S/O {row.father_name}</p>
                           )}
-                        </div>
+                        </button>
                       </div>
                       <div className="text-right shrink-0">
                         <Badge variant={formFilled ? 'default' : 'outline'} className="text-[10px]">
@@ -327,6 +363,56 @@ const Applications: React.FC = () => {
                         )}
                       </div>
                     </div>
+
+                    {(row.photo || row.id_file_1 || row.id_file_2) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {row.photo && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 text-[11px] px-2 gap-1"
+                            onClick={() => openQuickDoc(row.photo!, row.name || 'Tenant', 'Profile Photo')}
+                          >
+                            <ImageIcon className="size-3" /> Photo
+                          </Button>
+                        )}
+                        {row.id_file_1 && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 text-[11px] px-2 gap-1"
+                            onClick={() =>
+                              openQuickDoc(
+                                row.id_file_1!,
+                                row.name || 'Tenant',
+                                `ID 1 (${row.id_type_1 || 'POI'})`
+                              )
+                            }
+                          >
+                            <FileText className="size-3" /> ID 1
+                          </Button>
+                        )}
+                        {row.id_file_2 && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 text-[11px] px-2 gap-1"
+                            onClick={() =>
+                              openQuickDoc(
+                                row.id_file_2!,
+                                row.name || 'Tenant',
+                                `ID 2 (${row.id_type_2 || 'POR'})`
+                              )
+                            }
+                          >
+                            <FileText className="size-3" /> ID 2
+                          </Button>
+                        )}
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/50">
                       <Button
@@ -570,6 +656,13 @@ const Applications: React.FC = () => {
         isOpen={!!viewingTenant}
         onClose={() => setViewingTenant(null)}
         tenant={viewingTenant}
+      />
+
+      <DocumentPreviewModal
+        url={previewDoc?.url || null}
+        title={previewDoc?.title}
+        filename={previewDoc?.filename}
+        onClose={() => setPreviewDoc(null)}
       />
     </div>
   );

@@ -1,17 +1,15 @@
 import React, { useEffect, useState } from 'react';
+import { Calendar, Check, ChevronDown, Loader2 } from 'lucide-react';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { IndianRupee, Loader2, Calendar } from 'lucide-react';
+  BottomSheet,
+  BottomSheetContent,
+  BottomSheetHeader,
+  BottomSheetBody,
+  BottomSheetFooter,
+} from '@/components/ui/bottom-sheet';
 import { Tenant } from '../types';
 import { apiRequest, invalidateTables } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 
 interface RecordPaymentModalProps {
   isOpen: boolean;
@@ -39,6 +37,7 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   defaultMonth,
   onSaved,
 }) => {
+  const { isDemo } = useAuth();
   const today = new Date().toISOString().slice(0, 10);
   const currentYm = today.slice(0, 7);
 
@@ -59,8 +58,9 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setError('');
-    setDate(new Date().toISOString().slice(0, 10));
-    setBillingMonth(defaultMonth || new Date().toISOString().slice(0, 7));
+    const nowDate = new Date().toISOString().slice(0, 10);
+    setDate(nowDate);
+    setBillingMonth(defaultMonth || nowDate.slice(0, 7));
     setNotes('');
     setType('Rent');
     setMethod('UPI (YES BANK)');
@@ -83,6 +83,13 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
     tenantsList.find((t) => String(t.id) === String(selectedTenantId)) ||
     null;
 
+  const ensureVisibleOnFocus = (e: React.FocusEvent<HTMLElement>) => {
+    const el = e.currentTarget;
+    setTimeout(() => {
+      el.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    }, 120);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -93,6 +100,10 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
     }
     if (!Number.isFinite(numAmount) || numAmount <= 0) {
       setError('Enter a valid payment amount.');
+      return;
+    }
+    if (isDemo) {
+      setError('Demo mode: payment validated locally (not saved to live database).');
       return;
     }
 
@@ -122,144 +133,196 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md p-5 sm:p-6">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-bold">
-            <IndianRupee className="size-4 text-emerald-600" />
-            Record Payment
-          </DialogTitle>
-          <DialogDescription className="text-xs">
-            Record a payment with the exact date received and which month&apos;s rent it pays for.
-          </DialogDescription>
-        </DialogHeader>
+    <BottomSheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <BottomSheetContent desktopMaxWidth="sm:max-w-[460px]">
+        <BottomSheetHeader title="Record payment" />
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {preselectedTenant ? (
-            <div className="p-3 rounded-lg bg-secondary/40 border border-border text-xs">
-              <p className="font-bold text-foreground">{preselectedTenant.name}</p>
-              <p className="text-muted-foreground font-mono mt-0.5">
-                Room #{preselectedTenant.roomNumber || 'N/A'} • Monthly Rent: ₹
-                {Number(preselectedTenant.rentAmount || 0).toLocaleString()}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              <Label>Tenant *</Label>
-              <select
-                required
-                value={selectedTenantId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setSelectedTenantId(id);
-                  const found = tenantsList.find((t) => String(t.id) === id);
-                  if (found?.rentAmount) setAmount(String(found.rentAmount));
-                }}
-                className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
-              >
-                <option value="">Select tenant...</option>
-                {availableTenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    Room {t.roomNumber || 'N/A'} — {t.name} (₹{Number(t.rentAmount || 0).toLocaleString()})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+        <BottomSheetBody>
+          <form id="pg-record-payment-form" onSubmit={handleSubmit} className="space-y-3">
+            {/* Large Editable Amount Hero Box */}
+            <label className="block rounded-2xl bg-[var(--lavender)] p-4 cursor-text">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-[var(--lavender-foreground)]/80">
+                AMOUNT
+              </span>
+              <div className="flex items-baseline gap-1 mt-1.5">
+                <span className="text-[36px] sm:text-[42px] font-bold leading-none text-foreground">
+                  ₹
+                </span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  required
+                  min={1}
+                  step="1"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  onFocus={ensureVisibleOnFocus}
+                  placeholder="4500"
+                  aria-label="Payment amount in rupees"
+                  className="w-full min-w-0 bg-transparent border-0 outline-none text-[36px] sm:text-[42px] font-bold tracking-tight leading-none tabular-nums text-foreground placeholder:text-muted-foreground/40"
+                />
+              </div>
+            </label>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Amount Received (₹) *</Label>
-              <Input
-                type="number"
-                required
-                min={1}
-                step="1"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="4500"
-                className="font-mono font-bold"
+            {/* Tenant Card */}
+            <div className="rounded-2xl border border-border bg-card px-4 py-3">
+              <span className="block text-xs text-muted-foreground">Tenant</span>
+              {preselectedTenant ? (
+                <p className="text-sm font-semibold text-foreground mt-0.5 truncate">
+                  {preselectedTenant.name} · Room {preselectedTenant.roomNumber || 'N/A'}
+                </p>
+              ) : (
+                <div className="relative mt-0.5 flex items-center">
+                  <select
+                    required
+                    aria-label="Select tenant"
+                    value={selectedTenantId}
+                    onFocus={ensureVisibleOnFocus}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setSelectedTenantId(id);
+                      const found = tenantsList.find((t) => String(t.id) === id);
+                      if (found?.rentAmount) setAmount(String(found.rentAmount));
+                    }}
+                    className="w-full appearance-none bg-transparent pr-6 text-sm font-semibold text-foreground outline-none cursor-pointer truncate"
+                  >
+                    <option value="">Select tenant...</option>
+                    {availableTenants.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} · Room {t.roomNumber || 'N/A'} (₹
+                        {Number(t.rentAmount || 0).toLocaleString('en-IN')})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="size-4 text-muted-foreground pointer-events-none shrink-0" />
+                </div>
+              )}
+            </div>
+
+            {/* Payment Date & Rent Month */}
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
+              <div className="min-w-0 rounded-2xl border border-border bg-card px-3.5 py-2.5">
+                <label className="block text-xs text-muted-foreground" htmlFor="pg-pay-date">
+                  Payment date
+                </label>
+                <div className="flex items-center justify-between gap-1 mt-1">
+                  <input
+                    id="pg-pay-date"
+                    type="date"
+                    required
+                    value={date}
+                    onFocus={ensureVisibleOnFocus}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full min-w-0 bg-transparent text-xs sm:text-sm font-semibold text-foreground outline-none tabular-nums"
+                  />
+                  <Calendar className="size-3.5 text-muted-foreground shrink-0 pointer-events-none hidden sm:block" />
+                </div>
+              </div>
+
+              <div className="min-w-0 rounded-2xl border border-border bg-card px-3.5 py-2.5">
+                <label className="block text-xs text-muted-foreground" htmlFor="pg-pay-month">
+                  For rent month
+                </label>
+                <div className="flex items-center justify-between gap-1 mt-1">
+                  <input
+                    id="pg-pay-month"
+                    type="month"
+                    required
+                    value={billingMonth}
+                    onFocus={ensureVisibleOnFocus}
+                    onChange={(e) => setBillingMonth(e.target.value)}
+                    className="w-full min-w-0 bg-transparent text-xs sm:text-sm font-semibold text-foreground outline-none tabular-nums"
+                  />
+                  <Calendar className="size-3.5 text-muted-foreground shrink-0 pointer-events-none hidden sm:block" />
+                </div>
+              </div>
+            </div>
+
+            {/* Payment Type & Payment Mode */}
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
+              <div className="min-w-0 rounded-2xl border border-border bg-card px-3.5 py-2.5">
+                <label className="block text-xs text-muted-foreground" htmlFor="pg-pay-type">
+                  Payment type
+                </label>
+                <div className="relative flex items-center mt-1">
+                  <select
+                    id="pg-pay-type"
+                    value={type}
+                    onFocus={ensureVisibleOnFocus}
+                    onChange={(e) => setType(e.target.value as any)}
+                    className="w-full appearance-none bg-transparent pr-5 text-xs sm:text-sm font-semibold text-foreground outline-none cursor-pointer truncate"
+                  >
+                    <option value="Rent">Rent</option>
+                    <option value="Security Deposit">Security Deposit</option>
+                    <option value="Bill">Bill</option>
+                    <option value="Other">Other</option>
+                  </select>
+                  <ChevronDown className="size-3.5 text-muted-foreground pointer-events-none shrink-0" />
+                </div>
+              </div>
+
+              <div className="min-w-0 rounded-2xl border border-border bg-card px-3.5 py-2.5">
+                <label className="block text-xs text-muted-foreground" htmlFor="pg-pay-mode">
+                  Payment mode
+                </label>
+                <div className="relative flex items-center mt-1">
+                  <select
+                    id="pg-pay-mode"
+                    value={method}
+                    onFocus={ensureVisibleOnFocus}
+                    onChange={(e) => setMethod(e.target.value)}
+                    className="w-full appearance-none bg-transparent pr-5 text-xs sm:text-sm font-semibold text-foreground outline-none cursor-pointer truncate"
+                  >
+                    {PAYMENT_MODES.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="size-3.5 text-muted-foreground pointer-events-none shrink-0" />
+                </div>
+              </div>
+            </div>
+
+            {/* Notes Optional */}
+            <div className="rounded-2xl border border-border bg-card px-4 py-3">
+              <label className="block text-xs text-muted-foreground" htmlFor="pg-pay-notes">
+                Notes · Optional
+              </label>
+              <input
+                id="pg-pay-notes"
+                type="text"
+                value={notes}
+                onFocus={ensureVisibleOnFocus}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Add a note"
+                className="w-full bg-transparent text-sm font-medium text-foreground placeholder:text-foreground/60 outline-none mt-1"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <Label>Payment Type</Label>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value as any)}
-                className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
-              >
-                <option value="Rent">Rent</option>
-                <option value="Security Deposit">Security Deposit</option>
-                <option value="Bill">Bill</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-          </div>
+            {error && (
+              <p className="text-xs font-medium text-destructive px-1">{error}</p>
+            )}
+          </form>
+        </BottomSheetBody>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="flex items-center gap-1">
-                <Calendar className="size-3.5 text-muted-foreground" />
-                For Rent Month *
-              </Label>
-              <Input
-                type="month"
-                required
-                value={billingMonth}
-                onChange={(e) => setBillingMonth(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Date Received *</Label>
-              <Input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Payment Mode *</Label>
-            <select
-              value={method}
-              onChange={(e) => setMethod(e.target.value)}
-              className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
-            >
-              {PAYMENT_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Notes (Optional)</Label>
-            <Input
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Cleared October balance, part payment..."
-            />
-          </div>
-
-          {error && <p className="text-xs text-destructive">{error}</p>}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving && <Loader2 className="size-4 animate-spin" />}
-              Save Payment
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        <BottomSheetFooter>
+          <button
+            type="submit"
+            form="pg-record-payment-form"
+            disabled={saving}
+            className="w-full h-12 px-5 rounded-full bg-primary hover:opacity-95 active:scale-[0.99] text-primary-foreground font-semibold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60 shadow-xs"
+          >
+            {saving ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Check className="size-4" />
+            )}
+            <span>{saving ? 'Saving...' : 'Save payment'}</span>
+          </button>
+        </BottomSheetFooter>
+      </BottomSheetContent>
+    </BottomSheet>
   );
 };
 

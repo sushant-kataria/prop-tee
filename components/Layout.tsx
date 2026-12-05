@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import AiAssistant from './AiAssistant';
+import MobileTabBar from './MobileTabBar';
 import { setTag } from '../lib/analytics';
 
 interface LayoutProps {
@@ -38,12 +39,13 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           onOpenAi={() => setIsAiOpen(true)} 
           onToggleMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
         />
-        <main className="flex-1 p-4 md:p-6 overflow-y-auto overflow-x-hidden">
-          <div className="max-w-7xl mx-auto space-y-6">
+        <main className="flex-1 px-4 pt-3 pb-28 md:p-6 md:pb-10 overflow-y-auto overflow-x-hidden">
+          <div className="max-w-7xl mx-auto space-y-5">
              {children}
           </div>
         </main>
       </div>
+      <MobileTabBar />
       <AiAssistant isOpen={isAiOpen} onClose={() => setIsAiOpen(false)} />
     </div>
   );

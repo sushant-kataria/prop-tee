@@ -1,5 +1,16 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, MessageCircle, Trash2, UserPlus, X, Edit2, Calendar } from 'lucide-react';
+import {
+  Search,
+  MessageCircle,
+  Trash2,
+  UserPlus,
+  Plus,
+  Edit2,
+  ChevronRight,
+  ChevronDown,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, invalidateTables } from '../lib/api';
@@ -20,22 +31,34 @@ import {
 const formatMonthLabel = formatBillingMonthShort;
 
 const Tenants: React.FC = () => {
-  const { data: tenants, loading, setData: setTenants } = useSupabase<Tenant>('tenants');
+  const { data: tenants, loading, setData: setTenants, refresh } = useSupabase<Tenant>('tenants');
   const { data: payments } = useSupabase<Payment>('payments');
   const { data: roomHistory } = useSupabase<RoomHistoryEntry>('room_history');
   const { isDemo } = useAuth();
-  
+  const [searchParams] = useSearchParams();
+
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingTenant, setEditingTenant] = useState<Tenant | null>(null);
   const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [deleteConfirm, setDeleteConfirm] = useState<{show: boolean, tenant: Tenant | null}>({show: false, tenant: null});
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('q') || '');
+  const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; tenant: Tenant | null }>({
+    show: false,
+    tenant: null,
+  });
   const [settingsData, setSettingsData] = useState<any>(null);
-  
+
   const [rentFilter, setRentFilter] = useState<'All' | 'Paid' | 'Pending' | 'Overdue'>('All');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Notice Period' | 'Left'>('All');
   const [selectedMonth, setSelectedMonth] = useState<string>('');
-  const [breakdownTarget, setBreakdownTarget] = useState<{ tenant: Tenant; summary: TenantBalanceSummary } | null>(null);
+  const [breakdownTarget, setBreakdownTarget] = useState<{
+    tenant: Tenant;
+    summary: TenantBalanceSummary;
+  } | null>(null);
+
+  useEffect(() => {
+    const q = searchParams.get('q');
+    if (q !== null) setSearchTerm(q);
+  }, [searchParams]);
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
@@ -69,6 +92,7 @@ const Tenants: React.FC = () => {
   const activeMonth = selectedMonth || latestPaidMonth || new Date().toISOString().slice(0, 7);
 
   useEffect(() => {
+    if (isDemo) return;
     const fetchSettings = async () => {
       try {
         const res = await apiRequest<{ data: any }>('/admin/table?name=settings');
@@ -79,145 +103,98 @@ const Tenants: React.FC = () => {
         console.error('Error fetching settings:', err);
       }
     };
-
     fetchSettings();
-  }, []);
+  }, [isDemo]);
 
   const handleDeleteClick = (tenant: Tenant, e: React.MouseEvent) => {
     e.stopPropagation();
-    
+
     if (isDemo) {
-      alert("Action Restricted: You are in Demo Mode.");
+      alert('Action Restricted: You are in Demo Mode.');
       return;
     }
 
     if (!tenant.id) {
-      alert("Error: Tenant ID is missing.");
+      alert('Error: Tenant ID is missing.');
       return;
     }
 
-    setDeleteConfirm({show: true, tenant});
+    setDeleteConfirm({ show: true, tenant });
   };
 
   const confirmDelete = async () => {
     const tenant = deleteConfirm.tenant;
-    setDeleteConfirm({show: false, tenant: null});
-    
+    setDeleteConfirm({ show: false, tenant: null });
+
     if (!tenant || !tenant.id) return;
 
     try {
       await apiRequest(`/admin/tenants/${tenant.id}`, {
         method: 'DELETE',
       });
-      setTenants(prev => prev.filter(t => t.id !== tenant.id));
-      invalidateTables('tenants', 'rooms', 'payments', 'complaints', 'applications');
+      setTenants((prev) => prev.filter((t) => t.id !== tenant.id));
+      invalidateTables('tenants', 'rooms', 'payments', 'complaints', 'applications', 'room_history');
       alert(`✅ ${tenant.name} has been deleted successfully.`);
     } catch (e: any) {
-      console.error("❌ Delete failed:", e);
-      alert(e.message || "Failed to delete tenant. Please check your connection or permissions.");
-    }
-  };
-
-  const handleToggleRentStatus = async (tenant: Tenant, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (isDemo) return alert("Rent status cannot be changed in Demo Mode.");
-    if (!tenant.id) return;
-    
-    const newStatus = tenant.rentStatus === 'Paid' ? 'Pending' : 'Paid';
-    const prevStatus = tenant.rentStatus;
-
-    setTenants(prev => prev.map(t => t.id === tenant.id ? { ...t, rentStatus: newStatus } : t));
-
-    try {
-      await apiRequest(`/admin/tenants/${tenant.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          rentStatus: newStatus,
-          recordPayment: newStatus === 'Paid',
-        }),
-      });
-      invalidateTables('tenants', 'payments');
-    } catch (e: any) {
-      console.error("Status update failed", e);
-      setTenants(prev => prev.map(t => t.id === tenant.id ? { ...t, rentStatus: prevStatus } : t));
+      console.error('❌ Delete failed:', e);
+      alert(e.message || 'Failed to delete tenant. Please check your connection or permissions.');
     }
   };
 
   const handleInvite = async (tenant: Tenant, e: React.MouseEvent) => {
     e.stopPropagation();
-    
+
     if (isDemo) {
-      alert("Action Restricted: You are in Demo Mode.");
+      alert('Action Restricted: You are in Demo Mode.');
       return;
     }
-  
+
     if (!tenant.id) {
-      alert("Error: Tenant ID is missing.");
+      alert('Error: Tenant ID is missing.');
       return;
     }
-  
-    // Validate phone number first
+
     let cleanPhone = tenant.phone ? tenant.phone.replace(/\D/g, '') : '';
     if (cleanPhone.length === 10) {
       cleanPhone = '91' + cleanPhone;
     }
-  
+
     if (!cleanPhone || cleanPhone.length < 10) {
       alert("❌ Invalid phone number. Please update the tenant's phone number first.");
       return;
     }
-  
-    try {
-      // Create or reuse recent invitation via server API
-      const invitation = await createInvitation(
-        tenant.id,
-        tenant.email,
-        tenant.name
-      );
-      
-      const inviteLink = generateInvitationLink(invitation.token);
-      console.log('🔗 Invitation link:', inviteLink);
 
-      // Construct WhatsApp message
+    try {
+      const invitation = await createInvitation(tenant.id, tenant.email, tenant.name);
+      const inviteLink = generateInvitationLink(invitation.token);
+
       const pgName = settingsData?.pgName || 'AshirwadPG';
       const managerName = settingsData?.managerName || 'Property Manager';
       const managerPhone = settingsData?.managerPhone || '';
 
-      const message = 
-`Hi ${tenant.name}! 👋
+      const message =
+        `Hi ${tenant.name}! 👋\n\n` +
+        `Welcome to *${pgName}*!\n\n` +
+        `🏠 *Your Room Details:*\n` +
+        `Room Number: *${tenant.roomNumber || 'TBA'}*\n` +
+        `Monthly Rent: *₹${tenant.rentAmount.toLocaleString('en-IN')}*\n\n` +
+        `📱 *Setup Your Tenant Account:*\n` +
+        `Click this link to activate your account:\n` +
+        `${inviteLink}\n\n` +
+        `⏰ This link expires in 7 days.\n\n` +
+        `For any queries, contact:\n` +
+        `${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
 
-Welcome to *${pgName}*!
-
-🏠 *Your Room Details:*
-Room Number: *${tenant.roomNumber || 'TBA'}*
-Monthly Rent: *₹${tenant.rentAmount.toLocaleString()}*
-
-📱 *Setup Your Tenant Account:*
-Click this link to activate your account:
-${inviteLink}
-
-⏰ This link expires in 7 days.
-
-For any queries, contact:
-${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
-
-      // Create WhatsApp URL
       const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
-      
-      console.log('📱 Opening WhatsApp for:', cleanPhone);
-      
-      // Open WhatsApp
       window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
-      
-      // Show success message
+
       setTimeout(() => {
         alert(
           `✅ Invitation created successfully!\n\n` +
-          `📱 WhatsApp should open with the message.\n\n` +
-          `If WhatsApp didn't open, share this link:\n${inviteLink}`
+            `📱 WhatsApp should open with the message.\n\n` +
+            `If WhatsApp didn't open, share this link:\n${inviteLink}`
         );
       }, 500);
-      
     } catch (error: any) {
       console.error('❌ Error creating invitation:', error);
       alert(`❌ Failed to create invitation.\n\nError: ${error.message}\n\nPlease try again.`);
@@ -243,13 +220,14 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
       monthHist.find((h) => h.event_type === 'Stay' || h.event_type === 'Moved Out')?.room_number ||
       monthHist[0]?.room_number ||
       t.roomNumber;
-    const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' | 'NotInMonth' = notPresentInMonth && summary.totalPending === 0
-      ? 'NotInMonth'
-      : summary.totalPending === 0
-      ? 'Paid'
-      : t.rentStatus === 'Overdue'
-      ? 'Overdue'
-      : 'Pending';
+    const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' | 'NotInMonth' =
+      notPresentInMonth && summary.totalPending === 0
+        ? 'NotInMonth'
+        : summary.totalPending === 0
+        ? 'Paid'
+        : t.rentStatus === 'Overdue'
+        ? 'Overdue'
+        : 'Pending';
 
     return {
       ...summary,
@@ -262,39 +240,106 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
     };
   };
 
-  const filteredTenants = tenants.filter(t => {
-    const matchesSearch = 
-      t.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-      (t.roomNumber && t.roomNumber.includes(searchTerm)) ||
-      (t.phone && t.phone.includes(searchTerm));
-    
-    const matchesStatus =
-      statusFilter === 'All'
-        ? t.status !== 'Left' || roomHistory.some((h) => h.billing_month === activeMonth && String(h.tenant_id) === String(t.id))
-        : t.status === statusFilter;
-    const { effectiveRentStatus } = getTenantMonthSummary(t);
-    const matchesRent = rentFilter === 'All' || effectiveRentStatus === rentFilter;
+  const tenantRows = useMemo(() => {
+    return tenants.map((t) => ({
+      tenant: t,
+      summary: getTenantMonthSummary(t),
+    }));
+  }, [tenants, activeMonth, payments, roomHistory, activeMonthHasSnapshot]);
 
-    return matchesSearch && matchesStatus && matchesRent;
-  });
+  // Cumulative pending hero summary (honest scope of tenants visible in the selected month's status filter)
+  const heroSummary = useMemo(() => {
+    const statusScoped = tenantRows.filter(({ tenant, summary }) => {
+      if (statusFilter === 'All') {
+        return (
+          tenant.status !== 'Left' ||
+          roomHistory.some((h) => h.billing_month === activeMonth && String(h.tenant_id) === String(tenant.id)) ||
+          summary.pendingBalance > 0
+        );
+      }
+      return tenant.status === statusFilter;
+    });
+
+    const unpaidRows = statusScoped.filter(({ summary }) => summary.pendingBalance > 0);
+    const totalRupees = unpaidRows.reduce((acc, { summary }) => acc + summary.pendingBalance, 0);
+    const hasPriorDues = unpaidRows.some(({ summary }) => summary.previousPendingTotal > 0);
+    const monthShort = formatMonthLabel(activeMonth);
+
+    return {
+      totalRupees,
+      unpaidCount: unpaidRows.length,
+      scopeLabel: hasPriorDues ? `Cumulative up to ${monthShort}` : `${monthShort} only`,
+    };
+  }, [tenantRows, statusFilter, roomHistory, activeMonth]);
+
+  const filteredRows = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return tenantRows
+      .filter(({ tenant: t, summary }) => {
+        const matchesSearch =
+          !q ||
+          t.name.toLowerCase().includes(q) ||
+          (summary.monthRoomNumber && String(summary.monthRoomNumber).toLowerCase().includes(q)) ||
+          (t.roomNumber && t.roomNumber.toLowerCase().includes(q)) ||
+          (t.phone && t.phone.includes(q));
+
+        const matchesStatus =
+          statusFilter === 'All'
+            ? t.status !== 'Left' ||
+              roomHistory.some((h) => h.billing_month === activeMonth && String(h.tenant_id) === String(t.id)) ||
+              summary.pendingBalance > 0
+            : t.status === statusFilter;
+
+        const matchesRent =
+          rentFilter === 'All' || summary.effectiveRentStatus === rentFilter;
+
+        return matchesSearch && matchesStatus && matchesRent;
+      })
+      .sort((a, b) => {
+        const ra = parseInt(String(a.summary.monthRoomNumber || '9999'), 10);
+        const rb = parseInt(String(b.summary.monthRoomNumber || '9999'), 10);
+        if (!Number.isNaN(ra) && !Number.isNaN(rb) && ra !== rb) return ra - rb;
+        return a.tenant.name.localeCompare(b.tenant.name);
+      });
+  }, [tenantRows, searchTerm, statusFilter, rentFilter, roomHistory, activeMonth]);
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Tenants</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage tenants & pending balances for <span className="font-semibold text-foreground">{formatMonthLabel(activeMonth)}</span>.
+    <div className="space-y-5 animate-in fade-in duration-300">
+      {/* Page Title & Add Action */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[30px] sm:text-4xl font-bold tracking-tight text-foreground leading-tight">
+            Tenants
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            Review rent and manage residents.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative inline-flex items-center">
-            <Calendar className="w-4 h-4 text-muted-foreground absolute left-3 pointer-events-none" />
+
+        <button
+          type="button"
+          onClick={() => setIsAddModalOpen(true)}
+          aria-label="Add tenant"
+          className="size-10 sm:h-10 sm:w-auto sm:px-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center gap-1.5 shadow-sm hover:opacity-90 active:scale-95 transition-all shrink-0"
+        >
+          <Plus className="size-5 sm:size-4" />
+          <span className="hidden sm:inline text-xs font-semibold">Add Tenant</span>
+        </button>
+      </div>
+
+      {/* Prominent Total Pending Hero Card */}
+      <div className="rounded-[28px] bg-[var(--lavender)] p-5 sm:p-6 shadow-xs space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-semibold text-foreground/85">Total pending</span>
+
+          <label className="relative inline-flex items-center gap-1 rounded-full bg-card px-3.5 py-1.5 text-xs font-semibold text-foreground shadow-xs border border-border/60 cursor-pointer hover:bg-card/90 transition-colors">
+            <span>{formatMonthLabel(activeMonth)}</span>
+            <ChevronDown className="size-3.5 text-muted-foreground" />
             <select
+              aria-label="Switch rent month"
               value={activeMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="h-9 pl-9 pr-3 text-sm font-medium bg-card border border-border rounded-md focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-              title="Switch Rent Month"
+              className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
             >
               {availableMonths.map((ym) => (
                 <option key={ym} value={ym}>
@@ -302,346 +347,224 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
                 </option>
               ))}
             </select>
-          </div>
-          <button 
-            onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-md text-sm font-medium hover:bg-primary/90 transition-colors shadow-sm"
-          >
-            <UserPlus className="w-4 h-4" />
-            Add Tenant
-          </button>
+          </label>
         </div>
+
+        <p className="text-[clamp(2.25rem,11.3vw,3.125rem)] font-bold tracking-tight leading-none tabular-nums text-foreground">
+          ₹{heroSummary.totalRupees.toLocaleString('en-IN')}
+        </p>
+
+        <p className="text-xs font-medium text-[var(--lavender-foreground)]/75">
+          {heroSummary.unpaidCount} unpaid {heroSummary.unpaidCount === 1 ? 'entry' : 'entries'} · {heroSummary.scopeLabel}
+        </p>
       </div>
 
-      <div className="flex flex-wrap gap-2 p-1 bg-secondary/30 rounded-lg w-fit">
-        {['All', 'Paid', 'Pending', 'Overdue'].map((filter) => (
-          <button
-            key={filter}
-            onClick={() => setRentFilter(filter as any)}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
-              rentFilter === filter 
-                ? 'bg-background shadow text-foreground' 
-                : 'text-muted-foreground hover:bg-background/50 hover:text-foreground'
-            }`}
-          >
-            {filter}
-          </button>
-        ))}
+      {/* Search Pill */}
+      <div className="relative">
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+        <input
+          type="text"
+          placeholder="Search by name, room or phone"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="w-full h-11 pl-11 pr-4 rounded-full bg-card border border-border/70 text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-ring/30 transition-all"
+        />
       </div>
 
-      <div className="bg-card rounded-xl border border-border shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-border flex flex-col sm:flex-row gap-4 justify-between items-center bg-secondary/20">
-          <div className="relative w-full sm:w-72 group">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground group-focus-within:text-foreground transition-colors" />
-            <input 
-              type="text" 
-              placeholder="Search name, room, phone..." 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-1 focus:ring-ring transition-all"
-            />
-          </div>
-          
-          <div className="flex gap-2 w-full sm:w-auto items-center">
-            <select 
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="h-9 px-3 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer w-full sm:w-auto"
+      {/* Rent Status Segmented Control */}
+      <div
+        role="tablist"
+        aria-label="Filter by rent status"
+        className="grid grid-cols-4 p-1 rounded-full bg-secondary/70 dark:bg-card border border-border/60"
+      >
+        {(['All', 'Paid', 'Pending', 'Overdue'] as const).map((filter) => {
+          const active = rentFilter === filter;
+          return (
+            <button
+              key={filter}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setRentFilter(filter)}
+              className={`h-9 px-1 truncate rounded-full text-xs sm:text-sm font-medium transition-all ${
+                active
+                  ? 'bg-card dark:bg-secondary text-foreground font-semibold shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
             >
-              <option value="All">All Status</option>
-              <option value="Active">Active</option>
-              <option value="Notice Period">Notice Period</option>
-              <option value="Left">Left</option>
-            </select>
-            
-            {(statusFilter !== 'All' || rentFilter !== 'All') && (
-              <button 
-                onClick={() => { setStatusFilter('All'); setRentFilter('All'); }} 
-                className="p-2 hover:bg-accent rounded-md text-muted-foreground"
-                title="Clear Filters"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
+              {filter}
+            </button>
+          );
+        })}
+      </div>
 
-        {/* Mobile View: Clean Card List */}
-        <div className="block sm:hidden divide-y divide-border">
-          {filteredTenants.length === 0 ? (
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              {loading ? 'Loading...' : 'No tenants found.'}
-            </div>
-          ) : (
-            filteredTenants.map((tenant) => {
-              const summary = getTenantMonthSummary(tenant);
-              const { paidAmount, expectedRent, pendingBalance, previousPendingTotal, currentMonthBalance, effectiveRentStatus, monthRoomNumber } = summary;
-              return (
-              <div 
+      {/* Directory Header + Tenant Status Control */}
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground">
+          Tenant directory
+        </h2>
+
+        <label className="relative inline-flex items-center gap-1.5 rounded-full bg-card border border-border/80 px-3.5 py-1.5 text-xs font-semibold text-foreground shadow-xs cursor-pointer hover:bg-accent/40 transition-colors">
+          <SlidersHorizontal className="size-3.5 text-muted-foreground" />
+          <span>{statusFilter === 'All' ? 'All statuses' : statusFilter}</span>
+          <select
+            aria-label="Filter by tenant status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as any)}
+            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+          >
+            <option value="All">All statuses</option>
+            <option value="Active">Active</option>
+            <option value="Notice Period">Notice Period</option>
+            <option value="Left">Left</option>
+          </select>
+        </label>
+      </div>
+
+      {/* Grouped Tenant Directory Card */}
+      <div className="rounded-[28px] bg-card border border-border/70 divide-y divide-border/70 shadow-xs overflow-hidden">
+        {loading ? (
+          <div className="p-8 text-center text-xs text-muted-foreground">Loading tenants...</div>
+        ) : filteredRows.length === 0 ? (
+          <div className="p-8 text-center text-xs text-muted-foreground">
+            No tenants match the current filter.
+          </div>
+        ) : (
+          filteredRows.map(({ tenant, summary }) => {
+            const {
+              paidAmount,
+              expectedRent,
+              pendingBalance,
+              previousPendingTotal,
+              effectiveRentStatus,
+              monthRoomNumber,
+            } = summary;
+
+            const isPending = pendingBalance > 0;
+            const isNotInMonth = effectiveRentStatus === 'NotInMonth';
+            const subLine =
+              tenant.status === 'Left'
+                ? tenant.left_date
+                  ? `Left in ${formatBillingMonthShort(tenant.left_date.slice(0, 7))}`
+                  : 'Left resident'
+                : isNotInMonth
+                ? `Not in PG (${formatMonthLabel(activeMonth)})`
+                : previousPendingTotal > 0
+                ? 'Includes prior balance'
+                : expectedRent === 0 && Number(tenant.rentAmount || 0) === 0
+                ? 'Shared room rent'
+                : `${formatMonthLabel(activeMonth)} rent`;
+
+            const displayRupees = isPending
+              ? pendingBalance
+              : paidAmount > 0
+              ? paidAmount
+              : expectedRent;
+
+            return (
+              <div
                 key={tenant.id}
-                onClick={() => setViewingTenant(tenant)}
-                className="p-3.5 flex flex-col gap-2.5 hover:bg-muted/40 transition-colors cursor-pointer"
+                onClick={() => {
+                  if (summary.allMonthItems.length > 0 && !isNotInMonth) {
+                    setBreakdownTarget({ tenant, summary });
+                  } else {
+                    setViewingTenant(tenant);
+                  }
+                }}
+                className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/40 active:bg-accent/60 transition-colors cursor-pointer group"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {tenant.photo ? (
-                      <img src={tenant.photo} alt={tenant.name} className="size-8 rounded-full object-cover border border-border shrink-0" />
-                    ) : (
-                      <div className="size-8 rounded-full bg-secondary text-foreground flex items-center justify-center font-bold text-xs shrink-0">
-                        {tenant.name.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <p className="font-semibold text-xs text-foreground truncate">
-                        {tenant.name}
-                        {tenant.status === 'Left' && (
-                          <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-secondary text-muted-foreground font-medium">Left</span>
-                        )}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground font-mono">{tenant.phone || 'No phone'}</p>
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  {tenant.photo ? (
+                    <img
+                      src={tenant.photo}
+                      alt={tenant.name}
+                      className="size-10 rounded-full object-cover border border-border shrink-0"
+                    />
+                  ) : (
+                    <div className="size-10 rounded-full bg-[var(--lavender-soft)] text-[var(--lavender-foreground)] flex items-center justify-center font-semibold text-sm shrink-0">
+                      {(tenant.name || 'U').charAt(0).toUpperCase()}
                     </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[10px] font-mono font-bold bg-secondary/80 px-2 py-0.5 rounded border border-border">
-                      Room {monthRoomNumber || 'N/A'}
-                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-[15px] text-foreground truncate leading-snug">
+                      {tenant.name}
+                    </p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">
+                      Room {monthRoomNumber || 'N/A'} · {subLine}
+                    </p>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-1 border-t border-border/50 text-xs">
-                  <div className="flex items-center gap-2">
-                    <button 
-                      onClick={(e) => handleToggleRentStatus(tenant, e)}
-                      title={effectiveRentStatus === 'Paid' ? 'Mark as Pending' : 'Mark as Paid'}
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        effectiveRentStatus === 'Paid' ? 'bg-foreground' : 'bg-muted-foreground/40'
+                {/* Desktop Quick Utilities (kept discrete) */}
+                <div
+                  className="hidden md:flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={(e) => handleInvite(tenant, e)}
+                    title="Send WhatsApp Invitation"
+                    className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors"
+                  >
+                    <MessageCircle className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingTenant(tenant);
+                    }}
+                    title="Edit Tenant"
+                    className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors"
+                  >
+                    <Edit2 className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => handleDeleteClick(tenant, e)}
+                    title="Delete Tenant"
+                    className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+
+                {/* Right-Aligned Balance & Status */}
+                <div className="flex items-center gap-2 shrink-0 text-right">
+                  <div>
+                    <p className="text-base sm:text-[17px] font-bold tabular-nums text-foreground leading-tight whitespace-nowrap">
+                      {isNotInMonth ? '—' : `₹${displayRupees.toLocaleString('en-IN')}`}
+                    </p>
+                    <p
+                      className={`text-xs font-semibold mt-0.5 whitespace-nowrap ${
+                        isPending
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : isNotInMonth
+                          ? 'text-muted-foreground'
+                          : 'text-emerald-700 dark:text-emerald-400'
                       }`}
                     >
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none inline-block size-4 transform rounded-full bg-white shadow transition duration-200 ease-in-out ${
-                          effectiveRentStatus === 'Paid' ? 'translate-x-4' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
-                    <div className="flex flex-col items-start">
-                      {pendingBalance > 0 ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setBreakdownTarget({ tenant, summary });
-                          }}
-                          className="text-left group"
-                          title="Click to see month-by-month pending breakdown"
-                        >
-                          <span className="text-xs font-bold text-amber-600 dark:text-amber-400 underline decoration-dotted underline-offset-2 group-hover:text-amber-500">
-                            ₹{pendingBalance.toLocaleString()} Pending ▾
-                          </span>
-                          <span className="block text-[10px] text-muted-foreground font-mono">
-                            {previousPendingTotal > 0 && currentMonthBalance > 0
-                              ? `₹${currentMonthBalance.toLocaleString()} cur + ₹${previousPendingTotal.toLocaleString()} prev`
-                              : previousPendingTotal > 0
-                              ? `From ${summary.previousDueItems.map((i) => i.monthLabel.split(' ')[0]).join(', ')}`
-                              : paidAmount > 0
-                              ? `Paid ₹${paidAmount.toLocaleString()} / ₹${expectedRent.toLocaleString()}`
-                              : `Rent ₹${expectedRent.toLocaleString()}`}
-                          </span>
-                        </button>
-                      ) : effectiveRentStatus === 'NotInMonth' ? (
-                        <span className="text-[11px] font-medium text-muted-foreground">
-                          Not in PG
-                        </span>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                            {expectedRent === 0 && Number(tenant.rentAmount || 0) === 0 ? 'Paid (Shared)' : 'Paid'}
-                          </span>
-                          <span className="text-[11px] text-muted-foreground font-mono">
-                            (₹{expectedRent.toLocaleString()})
-                          </span>
-                        </div>
-                      )}
-                    </div>
+                      {isPending
+                        ? effectiveRentStatus
+                        : isNotInMonth
+                        ? 'No stay'
+                        : expectedRent === 0 && Number(tenant.rentAmount || 0) === 0
+                        ? 'Paid (Shared)'
+                        : 'Paid'}
+                    </p>
                   </div>
-
-                  <div className="flex items-center gap-1">
-                    <button 
-                      onClick={(e) => handleInvite(tenant, e)}
-                      title="Send WhatsApp Invitation"
-                      className="p-1.5 text-foreground hover:bg-accent rounded transition-colors"
-                    >
-                      <MessageCircle className="size-3.5" />
-                    </button>
-                    <button 
-                      onClick={(e) => { e.stopPropagation(); setEditingTenant(tenant); }}
-                      title="Edit Tenant"
-                      className="p-1.5 text-foreground hover:bg-accent rounded transition-colors"
-                    >
-                      <Edit2 className="size-3.5" />
-                    </button>
-                    <button 
-                      onClick={(e) => handleDeleteClick(tenant, e)}
-                      title="Delete Tenant"
-                      className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </div>
+                  <ChevronRight className="size-4 text-muted-foreground/50 shrink-0" />
                 </div>
               </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* Desktop / Tablet View: Tight Compact Table */}
-        <div className="hidden sm:block overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="bg-secondary/40 text-muted-foreground font-medium border-b border-border text-xs">
-              <tr>
-                <th className="px-3.5 py-2.5 font-medium">Tenant</th>
-                <th className="px-3.5 py-2.5 font-medium">Room</th>
-                <th className="px-3.5 py-2.5 font-medium">Rent Status</th>
-                <th className="px-3.5 py-2.5 font-medium text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {filteredTenants.map((tenant) => {
-                const summary = getTenantMonthSummary(tenant);
-                const { paidAmount, expectedRent, pendingBalance, previousPendingTotal, currentMonthBalance, effectiveRentStatus, monthRoomNumber } = summary;
-                return (
-                <tr 
-                  key={tenant.id} 
-                  onClick={() => setViewingTenant(tenant)}
-                  className="hover:bg-muted/40 transition-colors group cursor-pointer"
-                >
-                  <td className="px-3.5 py-2.5">
-                    <div className="flex items-center gap-2.5">
-                      {tenant.photo ? (
-                        <img src={tenant.photo} alt={tenant.name} className="size-7 rounded-md object-cover border border-border shrink-0" />
-                      ) : (
-                        <div className="size-7 rounded-md bg-secondary text-secondary-foreground flex items-center justify-center font-bold text-xs shrink-0">
-                          {tenant.name.charAt(0).toUpperCase()}
-                        </div>
-                      )}
-                      <div className="flex flex-col min-w-0">
-                        <span className="font-medium text-foreground text-xs sm:text-sm">
-                          {tenant.name}
-                          {tenant.status === 'Left' && (
-                            <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-secondary text-muted-foreground font-medium">Left</span>
-                          )}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground font-mono">{tenant.phone || 'No phone'}</span>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-3.5 py-2.5 font-mono text-xs text-muted-foreground">
-                    #{monthRoomNumber || 'N/A'}
-                  </td>
-                  <td className="px-3.5 py-2.5">
-                    <div className="flex items-center gap-3">
-                      <button 
-                        onClick={(e) => handleToggleRentStatus(tenant, e)}
-                        title={effectiveRentStatus === 'Paid' ? 'Mark as Pending' : 'Mark as Paid'}
-                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          effectiveRentStatus === 'Paid' ? 'bg-foreground' : 'bg-muted-foreground/40'
-                        }`}
-                      >
-                        <span className="sr-only">Toggle rent status</span>
-                        <span
-                          aria-hidden="true"
-                          className={`pointer-events-none inline-block size-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                            effectiveRentStatus === 'Paid' ? 'translate-x-4' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                      <div className="flex flex-col items-start">
-                        {pendingBalance > 0 ? (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setBreakdownTarget({ tenant, summary });
-                            }}
-                            className="text-left group"
-                            title="Click to see month-by-month pending breakdown"
-                          >
-                            <span className="text-xs font-bold text-amber-600 dark:text-amber-400 underline decoration-dotted underline-offset-2 group-hover:text-amber-500">
-                              ₹{pendingBalance.toLocaleString()} Pending ▾
-                            </span>
-                            <span className="block text-[10px] text-muted-foreground font-mono">
-                              {previousPendingTotal > 0 && currentMonthBalance > 0
-                                ? `₹${currentMonthBalance.toLocaleString()} this mo + ₹${previousPendingTotal.toLocaleString()} prev due`
-                                : previousPendingTotal > 0
-                                ? `Previous balance (${summary.previousDueItems.map((i) => i.monthLabel).join(', ')})`
-                                : paidAmount > 0
-                                ? `Paid ₹${paidAmount.toLocaleString()} / ₹${expectedRent.toLocaleString()}`
-                                : `Full rent ₹${expectedRent.toLocaleString()}`}
-                            </span>
-                          </button>
-                        ) : effectiveRentStatus === 'NotInMonth' ? (
-                          <span className="text-xs font-medium text-muted-foreground">
-                            Not in PG ({formatMonthLabel(activeMonth)})
-                          </span>
-                        ) : (
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                              {expectedRent === 0 && Number(tenant.rentAmount || 0) === 0 ? 'Paid (Shared)' : 'Paid'}
-                            </span>
-                            <span className="text-[11px] text-muted-foreground font-mono">
-                              ₹{expectedRent.toLocaleString()}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-3.5 py-2.5">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button 
-                        onClick={(e) => handleInvite(tenant, e)}
-                        title="Send WhatsApp Invitation"
-                        className="p-1.5 text-foreground hover:bg-accent rounded-md transition-colors"
-                      >
-                        <MessageCircle className="size-3.5" />
-                      </button>
-                      <button 
-                        onClick={(e) => { e.stopPropagation(); setEditingTenant(tenant); }}
-                        title="Edit Tenant"
-                        className="p-1.5 text-foreground hover:bg-accent rounded-md transition-colors"
-                      >
-                        <Edit2 className="size-3.5" />
-                      </button>
-                      <button 
-                        onClick={(e) => handleDeleteClick(tenant, e)}
-                        title="Delete Tenant"
-                        className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md transition-colors"
-                        type="button"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-                );
-              })}
-              {filteredTenants.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="px-4 py-8 text-center text-xs text-muted-foreground">
-                    {loading ? 'Loading...' : 'No tenants found.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            );
+          })
+        )}
       </div>
 
       {/* Password Protected Delete Confirmation Modal */}
       <PasswordDeleteModal
         open={deleteConfirm.show}
-        onOpenChange={(open) => setDeleteConfirm(prev => ({ ...prev, show: open }))}
+        onOpenChange={(open) => setDeleteConfirm((prev) => ({ ...prev, show: open }))}
         title={`Delete Tenant: ${deleteConfirm.tenant?.name || ''}`}
         description="Permanently delete this tenant, their receipts, complaints, and invitations. Enter admin security code to confirm."
         itemDetails={
@@ -649,7 +572,9 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
             <div className="space-y-1">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-foreground">{deleteConfirm.tenant.name}</span>
-                <span className="font-mono text-muted-foreground">Room #{deleteConfirm.tenant.roomNumber || 'N/A'}</span>
+                <span className="font-mono text-muted-foreground">
+                  Room #{deleteConfirm.tenant.roomNumber || 'N/A'}
+                </span>
               </div>
               <p className="text-[11px] text-destructive">
                 Room #{deleteConfirm.tenant.roomNumber} occupancy will automatically decrease by 1.
@@ -660,23 +585,24 @@ ${managerName}${managerPhone ? `\n📞 ${managerPhone}` : ''}`;
         onConfirm={confirmDelete}
       />
 
-      {/* Modals */}
-      <AddTenantModal 
-        isOpen={isAddModalOpen} 
-        onClose={() => setIsAddModalOpen(false)} 
-      />
+      {/* Modals & Sheets */}
+      <AddTenantModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} />
 
-      <EditTenantModal 
-        isOpen={!!editingTenant} 
-        onClose={() => setEditingTenant(null)} 
+      <EditTenantModal
+        isOpen={!!editingTenant}
+        onClose={() => setEditingTenant(null)}
         tenant={editingTenant}
-        onUpdate={() => setEditingTenant(null)}
+        onUpdate={() => refresh()}
       />
 
-      <TenantDetailsModal 
+      <TenantDetailsModal
         isOpen={!!viewingTenant}
         onClose={() => setViewingTenant(null)}
         tenant={viewingTenant}
+        onEdit={(t) => {
+          setViewingTenant(null);
+          setEditingTenant(t);
+        }}
       />
 
       <PendingBreakdownModal

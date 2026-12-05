@@ -27,6 +27,10 @@ export function ThemeProvider({
   const [theme, setTheme] = useState<Theme>(() => {
     // Check local storage or system preference
     if (typeof window !== 'undefined') {
+       if (import.meta.env.DEV && ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+         const paramTheme = new URLSearchParams(window.location.search).get('theme');
+         if (paramTheme === 'light' || paramTheme === 'dark') return paramTheme;
+       }
        const stored = localStorage.getItem('vite-ui-theme') as Theme;
        if (stored) return stored;
        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -40,7 +44,7 @@ export function ThemeProvider({
     root.classList.add(theme);
     localStorage.setItem('vite-ui-theme', theme);
     const meta = document.getElementById('theme-color-meta');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#000000' : '#F7F7F4');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#000000' : '#F2F3F7');
   }, [theme]);
 
   const value = {

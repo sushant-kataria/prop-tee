@@ -17,8 +17,10 @@ import {
   Loader2,
   Plus,
   ArrowRightLeft,
+  ZoomIn,
 } from 'lucide-react';
 import { Tenant, Payment } from '../types';
+import { useAuth } from '../context/AuthContext';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { buildApplicationFormLink, ensureTenantApplicationLink, type CloudTenant } from '../lib/cloudTenants';
 import { buildFilledPvrPdf, openPdfBytes } from '../lib/pvr';
@@ -26,14 +28,17 @@ import { isPdfDataUrl } from '../lib/files';
 import { Button } from '@/components/ui/button';
 import RecordPaymentModal from './RecordPaymentModal';
 import MoveRoomModal from './MoveRoomModal';
+import DocumentPreviewModal from './DocumentPreviewModal';
 
 interface TenantDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
   tenant: Tenant | null;
+  onEdit?: (tenant: Tenant) => void;
 }
 
-const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant }) => {
+const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant, onEdit }) => {
+  const { isDemo } = useAuth();
   const [profile, setProfile] = useState<Tenant | null>(tenant);
   const [history, setHistory] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(false);
@@ -46,6 +51,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   const [followupLabel, setFollowupLabel] = useState('');
   const [noteText, setNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<{ url: string; title: string; filename?: string } | null>(null);
 
   useEffect(() => {
     setProfile(tenant);
@@ -53,10 +59,11 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
     setFollowupLabel(tenant?.followup_label || '');
     setNoteText(tenant?.notes || '');
     setEditingFollowup(false);
-    if (isOpen && tenant?.id) {
+    setPreviewDoc(null);
+    if (isOpen && tenant?.id && !isDemo) {
       fetchDetails(tenant.id);
     }
-  }, [isOpen, tenant]);
+  }, [isOpen, tenant, isDemo]);
 
   const fetchDetails = async (tenantId: string | number) => {
     setLoading(true);
@@ -124,7 +131,8 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
     setPvrLoading(true);
     try {
       const bytes = await buildFilledPvrPdf(profile as unknown as CloudTenant);
-      openPdfBytes(bytes);
+      const safe = (profile.name || 'tenant').replace(/[^\w]+/g, '_');
+      openPdfBytes(bytes, `PVR_${safe}.pdf`);
     } catch (err) {
       console.error('PVR build error:', err);
     } finally {
@@ -165,33 +173,40 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
     }
   };
 
-  const openDocument = (dataUrl: string) => {
-    const win = window.open('', '_blank', 'noopener,noreferrer');
-    if (!win) return;
-    if (isPdfDataUrl(dataUrl)) {
-      win.location.href = dataUrl;
-    } else {
-      win.document.write(
-        `<html><head><title>Document Preview</title></head><body style="margin:0;background:#111;display:flex;align-items:center;justify-content:center;min-height:100vh;"><img src="${dataUrl}" style="max-width:100%;max-height:100vh;object-fit:contain;" /></body></html>`
-      );
-      win.document.close();
-    }
+  const openDocument = (dataUrl: string, title = 'Document Preview') => {
+    const safeName = (profile?.name || 'tenant').replace(/[^\w]+/g, '_');
+    const docSlug = title.toLowerCase().replace(/[^\w]+/g, '_');
+    const ext = isPdfDataUrl(dataUrl) ? 'pdf' : 'jpg';
+    setPreviewDoc({
+      url: dataUrl,
+      title,
+      filename: `${safeName}_${docSlug}.${ext}`,
+    });
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-background w-full max-w-2xl rounded-xl shadow-2xl border border-border flex flex-col animate-in zoom-in-95 duration-200 max-h-[88vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
+      <div className="bg-background w-full max-w-2xl rounded-xl shadow-2xl border border-border flex flex-col animate-in zoom-in-95 duration-200 max-h-[90dvh]">
         {/* Header */}
-        <div className="flex justify-between items-center p-5 sm:p-6 border-b border-border gap-3">
-          <div className="flex items-center gap-4 min-w-0">
+        <div className="flex justify-between items-center p-4 sm:p-6 border-b border-border gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
             {profile.photo ? (
-              <img
-                src={profile.photo}
-                alt={profile.name}
-                onClick={() => openDocument(profile.photo!)}
-                className="w-14 h-14 rounded-full object-cover border-2 border-primary/30 cursor-pointer shrink-0"
-                title="Click to view full photo"
-              />
+              <button
+                type="button"
+                onClick={() => openDocument(profile.photo!, `${profile.name} - Profile Photo`)}
+                className="relative group shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
+                title="Tap to view full photo"
+                aria-label="View profile photo"
+              >
+                <img
+                  src={profile.photo}
+                  alt={profile.name}
+                  className="w-14 h-14 rounded-full object-cover border-2 border-primary/30"
+                />
+                <span className="absolute -bottom-0.5 -right-0.5 size-5 rounded-full bg-background border border-border shadow flex items-center justify-center text-foreground">
+                  <ZoomIn className="size-2.5" />
+                </span>
+              </button>
             ) : (
               <div className="w-12 h-12 bg-primary rounded-full flex items-center justify-center text-primary-foreground text-xl font-bold shrink-0">
                 {profile.name.charAt(0)}
@@ -287,6 +302,16 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                 <ArrowRightLeft className="size-3.5" /> Move Room
               </Button>
             )}
+            {onEdit && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs gap-1.5"
+                onClick={() => onEdit(profile)}
+              >
+                Edit Profile
+              </Button>
+            )}
             <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={handleCopyFormLink}>
               {copiedLink ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
               {copiedLink ? 'Copied Link!' : 'Copy Form Link'}
@@ -313,17 +338,30 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                       ID 1: {profile.id_type_1 || 'POI Document'}
                     </p>
                     {isPdfDataUrl(profile.id_file_1) ? (
-                      <Button size="sm" variant="outline" className="h-7 text-xs w-full" onClick={() => openDocument(profile.id_file_1!)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs w-full"
+                        onClick={() => openDocument(profile.id_file_1!, `ID 1 - ${profile.id_type_1 || 'POI Document'}`)}
+                      >
                         Open PDF Document
                       </Button>
                     ) : (
-                      <img
-                        src={profile.id_file_1}
-                        alt="ID 1"
-                        onClick={() => openDocument(profile.id_file_1!)}
-                        className="h-24 w-full rounded object-cover border border-border cursor-pointer hover:opacity-90"
-                        title="Click to enlarge"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => openDocument(profile.id_file_1!, `ID 1 - ${profile.id_type_1 || 'POI Document'}`)}
+                        className="relative block w-full rounded overflow-hidden border border-border group focus:outline-none focus:ring-2 focus:ring-primary"
+                        title="Tap to view full ID"
+                      >
+                        <img
+                          src={profile.id_file_1}
+                          alt="ID 1"
+                          className="h-28 w-full object-cover group-hover:opacity-90"
+                        />
+                        <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-medium inline-flex items-center gap-1">
+                          <ZoomIn className="size-3" /> View
+                        </span>
+                      </button>
                     )}
                   </div>
                 )}
@@ -333,17 +371,30 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                       ID 2: {profile.id_type_2 || 'POR Document'}
                     </p>
                     {isPdfDataUrl(profile.id_file_2) ? (
-                      <Button size="sm" variant="outline" className="h-7 text-xs w-full" onClick={() => openDocument(profile.id_file_2!)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs w-full"
+                        onClick={() => openDocument(profile.id_file_2!, `ID 2 - ${profile.id_type_2 || 'POR Document'}`)}
+                      >
                         Open PDF Document
                       </Button>
                     ) : (
-                      <img
-                        src={profile.id_file_2}
-                        alt="ID 2"
-                        onClick={() => openDocument(profile.id_file_2!)}
-                        className="h-24 w-full rounded object-cover border border-border cursor-pointer hover:opacity-90"
-                        title="Click to enlarge"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => openDocument(profile.id_file_2!, `ID 2 - ${profile.id_type_2 || 'POR Document'}`)}
+                        className="relative block w-full rounded overflow-hidden border border-border group focus:outline-none focus:ring-2 focus:ring-primary"
+                        title="Tap to view full ID"
+                      >
+                        <img
+                          src={profile.id_file_2}
+                          alt="ID 2"
+                          className="h-28 w-full object-cover group-hover:opacity-90"
+                        />
+                        <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-medium inline-flex items-center gap-1">
+                          <ZoomIn className="size-3" /> View
+                        </span>
+                      </button>
                     )}
                   </div>
                 )}
@@ -516,6 +567,13 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
           setProfile(updated);
           if (updated?.id) fetchDetails(updated.id);
         }}
+      />
+
+      <DocumentPreviewModal
+        url={previewDoc?.url || null}
+        title={previewDoc?.title}
+        filename={previewDoc?.filename}
+        onClose={() => setPreviewDoc(null)}
       />
     </div>
   );

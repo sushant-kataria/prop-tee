@@ -2,6 +2,7 @@ import React from 'react';
 import { LayoutDashboard, Users, BedDouble, Wallet, FileWarning, Settings, LogOut, X, Receipt, Inbox, BookOpen } from 'lucide-react';
 
 import BrandWordmark from './BrandWordmark';
+import ThemeToggle from './ThemeToggle';
 import { useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -52,9 +53,9 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
               to={item.path}
               onClick={onClose}
               className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors',
+                'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors',
                 isActive
-                  ? 'bg-primary text-primary-foreground'
+                  ? 'bg-[var(--lavender)] text-[var(--lavender-foreground)] font-semibold'
                   : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
               )}
             >
@@ -72,9 +73,9 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
               to="/settings"
               onClick={onClose}
               className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors',
+                'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors',
                 location.pathname === '/settings'
-                  ? 'bg-primary text-primary-foreground'
+                  ? 'bg-[var(--lavender)] text-[var(--lavender-foreground)] font-semibold'
                   : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
               )}
             >
@@ -85,8 +86,12 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         )}
       </nav>
 
-      <div className="p-4 border-t border-border">
-        <Button variant="outline" className="w-full justify-start" onClick={signOut}>
+      <div className="p-4 border-t border-border space-y-3">
+        <div className="flex items-center justify-between md:hidden">
+          <span className="text-xs font-medium text-muted-foreground">Appearance</span>
+          <ThemeToggle size={26} />
+        </div>
+        <Button variant="outline" className="w-full justify-start rounded-xl" onClick={signOut}>
           <LogOut className="size-4" />
           Sign Out
         </Button>

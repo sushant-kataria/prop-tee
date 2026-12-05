@@ -26,6 +26,8 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
   const navigate = useNavigate();
   const { signOut, user, role } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState('');
   const [clearedTimestamp, setClearedTimestamp] = useState<number>(() => {
     return Number(localStorage.getItem('pg_notifications_cleared_at') || 0);
   });
@@ -189,27 +191,84 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
   };
 
   return (
-    <header className="h-16 bg-background/90 backdrop-blur-md border-b border-border flex items-center justify-between px-4 md:px-6 sticky top-0 z-20">
-      <div className="flex items-center gap-4 flex-1">
-        <Button
-          variant="ghost"
-          size="icon"
+    <header className="sticky top-0 z-20 bg-background/90 backdrop-blur-md pt-[env(safe-area-inset-top)] md:border-b md:border-border">
+      {/* Mobile iPhone-style Top Bar */}
+      <div className="flex md:hidden items-center justify-between px-4 h-14 gap-2">
+        <button
+          type="button"
           onClick={onToggleMenu}
-          className="md:hidden -ml-2"
+          aria-label="Open menu"
+          className="size-10 rounded-full bg-card border border-border/80 shadow-xs flex items-center justify-center text-foreground shrink-0 active:scale-95 transition-transform"
         >
-          <Menu className="size-5" />
-        </Button>
+          <Menu className="size-4" />
+        </button>
 
+        <button
+          type="button"
+          onClick={() => navigate(role === 'owner' ? '/dashboard' : '/my-dashboard')}
+          className="px-4 py-2 rounded-full bg-card border border-border/80 shadow-xs text-[13px] font-semibold tracking-tight text-foreground truncate max-w-[180px]"
+        >
+          Ashirwad PG
+        </button>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {role === 'owner' ? (
+            <button
+              type="button"
+              onClick={() => setMobileSearchOpen((v) => !v)}
+              aria-label="Search tenants or rooms"
+              className="size-10 rounded-full bg-card border border-border/80 shadow-xs flex items-center justify-center text-foreground active:scale-95 transition-transform"
+            >
+              <Search className="size-4" />
+            </button>
+          ) : (
+            <ThemeToggle size={26} />
+          )}
+        </div>
+      </div>
+
+      {mobileSearchOpen && role === 'owner' && (
+        <div className="px-4 pb-3 md:hidden">
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+            <Input
+              autoFocus
+              type="text"
+              value={searchValue}
+              onChange={(e) => setSearchValue(e.target.value)}
+              placeholder="Search tenant name, room or phone..."
+              className="pl-10 pr-4 h-10 rounded-full bg-card border border-border text-sm shadow-xs"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const q = searchValue.trim();
+                  setMobileSearchOpen(false);
+                  navigate(q ? `/tenants?q=${encodeURIComponent(q)}` : '/tenants');
+                }
+                if (e.key === 'Escape') {
+                  setMobileSearchOpen(false);
+                }
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Desktop Header */}
+      <div className="hidden md:flex h-16 items-center justify-between px-6">
+      <div className="flex items-center gap-4 flex-1">
         {role === 'owner' && (
-          <div className="relative w-full max-w-sm hidden sm:block">
+          <div className="relative w-full max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
             <Input
               type="text"
+              value={searchValue}
+              onChange={(e) => setSearchValue(e.target.value)}
               placeholder="Search tenants, rooms, payments..."
-              className="pl-9 bg-secondary/50 h-9 text-xs sm:text-sm"
+              className="pl-9 bg-card h-9 rounded-full text-xs sm:text-sm"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
-                  navigate('/tenants');
+                  const q = searchValue.trim();
+                  navigate(q ? `/tenants?q=${encodeURIComponent(q)}` : '/tenants');
                 }
               }}
             />
@@ -223,7 +282,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
             ['sudhirkataria8765@gmail.com', 'sushantkat@gmail.com'].includes(
               user.email.toLowerCase().trim()
             )) && (
-            <Button size="sm" onClick={onOpenAi} className="hidden sm:inline-flex h-9 text-xs">
+            <Button size="sm" onClick={onOpenAi} className="h-9 text-xs rounded-full">
               <Sparkles className="size-3.5" />
               Ask AI
             </Button>
@@ -233,7 +292,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
 
         <Popover open={showNotifications} onOpenChange={setShowNotifications}>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="icon" className="relative rounded-full h-9 w-9">
+            <Button variant="outline" size="icon" className="relative rounded-full h-9 w-9 bg-card">
               <Bell className="size-4" />
               {notifications.length > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full flex items-center justify-center px-1 border-2 border-background">
@@ -308,7 +367,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
           </PopoverContent>
         </Popover>
 
-        <Separator orientation="vertical" className="h-6 hidden sm:block" />
+        <Separator orientation="vertical" className="h-6" />
 
         <div className="flex items-center gap-3 pl-1">
           <Avatar className="size-8 border border-border">
@@ -316,7 +375,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
               {user?.email?.charAt(0).toUpperCase() || 'U'}
             </AvatarFallback>
           </Avatar>
-          <div className="hidden md:block">
+          <div>
             <p className="text-sm font-medium leading-none">{role === 'owner' ? 'Owner' : 'Tenant'}</p>
             <button
               onClick={signOut}
@@ -327,6 +386,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
             </button>
           </div>
         </div>
+      </div>
       </div>
     </header>
   );

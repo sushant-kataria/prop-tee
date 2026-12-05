@@ -4,6 +4,37 @@ export function isPdfDataUrl(value: string): boolean {
   return value.startsWith('data:application/pdf') || value.includes('application/pdf');
 }
 
+/**
+ * Converts a base64 or UTF-8 data URL into a Blob so large images and PDFs
+ * can be previewed or downloaded via Blob URLs on mobile Safari/Android.
+ */
+export function dataUrlToBlob(dataUrl: string): Blob | null {
+  if (!dataUrl.startsWith('data:')) return null;
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx < 0) return null;
+
+  const header = dataUrl.slice(5, commaIdx);
+  const body = dataUrl.slice(commaIdx + 1);
+  const parts = header.split(';');
+  const mimeType = parts[0] || 'application/octet-stream';
+  const isBase64 = parts.includes('base64');
+
+  try {
+    if (isBase64) {
+      const cleaned = body.replace(/\s+/g, '');
+      const binary = atob(cleaned);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return new Blob([bytes], { type: mimeType });
+    }
+    return new Blob([decodeURIComponent(body)], { type: mimeType });
+  } catch {
+    return null;
+  }
+}
+
 export function isPdfFile(file: File): boolean {
   return file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 }

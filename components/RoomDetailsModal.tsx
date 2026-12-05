@@ -9,7 +9,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { BedDouble, Users, IndianRupee, Phone, MessageCircle, CheckCircle2, AlertCircle, History, Loader2, Plus, ArrowRightLeft, CalendarClock } from 'lucide-react';
+import { BedDouble, Users, IndianRupee, Phone, MessageCircle, CheckCircle2, AlertCircle, History, Loader2, Plus, ArrowRightLeft, CalendarClock, Wrench, Trash } from 'lucide-react';
 import { Room, Tenant, Payment, RoomHistoryEntry } from '../types';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { useSupabase } from '../hooks/useSupabase';
@@ -29,6 +29,8 @@ interface RoomDetailsModalProps {
   room: Room | null;
   tenants: Tenant[];
   onSelectTenant?: (tenant: Tenant) => void;
+  onToggleMaintenance?: (room: Room) => void;
+  onDeleteRoom?: (room: Room) => void;
 }
 
 export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
@@ -37,6 +39,8 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
   room,
   tenants,
   onSelectTenant,
+  onToggleMaintenance,
+  onDeleteRoom,
 }) => {
   const { data: allPayments } = useSupabase<Payment>('payments');
   const { data: allRoomHistory } = useSupabase<RoomHistoryEntry>('room_history');
@@ -562,6 +566,42 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                     </div>
                   ))}
                 </div>
+              </div>
+            </>
+          )}
+
+          {(onToggleMaintenance || onDeleteRoom) && effectiveOccupied === 0 && (
+            <>
+              <Separator className="my-3" />
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {onToggleMaintenance && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs gap-1.5"
+                    onClick={() => {
+                      onToggleMaintenance(room);
+                      onClose();
+                    }}
+                  >
+                    <Wrench className="size-3.5" />
+                    {room.status === 'Maintenance' ? 'Mark Available' : 'Mark Maintenance'}
+                  </Button>
+                )}
+                {onDeleteRoom && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="h-8 text-xs gap-1.5"
+                    onClick={() => {
+                      onClose();
+                      onDeleteRoom(room);
+                    }}
+                  >
+                    <Trash className="size-3.5" />
+                    Delete Room
+                  </Button>
+                )}
               </div>
             </>
           )}

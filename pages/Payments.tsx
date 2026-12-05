@@ -2,10 +2,15 @@ import React, { useState, useMemo } from 'react';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
 import { Payment, Tenant } from '../types';
-import { IndianRupee, Trash2, Search, Plus } from 'lucide-react';
+import {
+  CreditCard,
+  Trash2,
+  Search,
+  Plus,
+  ArrowRight,
+  Calendar,
+} from 'lucide-react';
 import { apiRequest, invalidateTables } from '../lib/api';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 
@@ -16,18 +21,40 @@ const formatBillingMonthLabel = (ym?: string | null) => {
   return d.toLocaleString('en-US', { month: 'short', year: 'numeric' });
 };
 
+const formatBillingMonthShortOnly = (ym?: string | null) => {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return null;
+  const [y, m] = ym.split('-');
+  const d = new Date(Number(y), Number(m) - 1, 1);
+  return d.toLocaleString('en-US', { month: 'short', year: 'numeric' });
+};
+
+const formatPaymentDateHeading = (isoDate?: string | null) => {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}/.test(isoDate)) {
+    return (isoDate || 'UNKNOWN DATE').toUpperCase();
+  }
+  const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const day = dt.getDate();
+  const month = dt.toLocaleString('en-US', { month: 'long' }).toUpperCase();
+  const year = dt.getFullYear();
+  return `${day} ${month} ${year}`;
+};
+
 const Payments: React.FC = () => {
   const { data: payments, setData: setPayments } = useSupabase<Payment>('payments');
   const { data: tenants } = useSupabase<Tenant>('tenants');
   const { isDemo } = useAuth();
-  const [deleteConfirm, setDeleteConfirm] = useState<{show: boolean, id: number | null}>({show: false, id: null});
+  const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; id: number | null }>({
+    show: false,
+    id: null,
+  });
   const [billingMonthFilter, setBillingMonthFilter] = useState<string>('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordOpen, setIsRecordOpen] = useState(false);
 
   const availableMonths = useMemo(() => {
     const months = new Set<string>();
-    payments.forEach(p => {
+    payments.forEach((p) => {
       const m = p.billing_month || (p.date ? p.date.substring(0, 7) : '');
       if (m) months.add(m);
     });
@@ -37,7 +64,9 @@ const Payments: React.FC = () => {
   const getTenantRoom = (payment: Payment) => {
     if (payment.room_number) return payment.room_number;
     const tenant = tenants.find(
-      t => String(t.id) === String(payment.tenantId) || (payment.tenantName && t.name?.toLowerCase() === payment.tenantName.toLowerCase())
+      (t) =>
+        String(t.id) === String(payment.tenantId) ||
+        (payment.tenantName && t.name?.toLowerCase() === payment.tenantName.toLowerCase())
     );
     return tenant?.roomNumber || (tenant as any)?.room_number || null;
   };
@@ -45,7 +74,7 @@ const Payments: React.FC = () => {
   const sortedPayments = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return [...payments]
-      .filter(p => {
+      .filter((p) => {
         const bm = p.billing_month || (p.date ? p.date.substring(0, 7) : '');
         const matchesMonth = billingMonthFilter === 'All' || bm === billingMonthFilter;
         const room = getTenantRoom(p);
@@ -57,33 +86,54 @@ const Payments: React.FC = () => {
           (p.notes || '').toLowerCase().includes(q);
         return matchesMonth && matchesSearch;
       })
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      .sort((a, b) => {
+        const cmp = String(b.date || '').localeCompare(String(a.date || ''));
+        if (cmp !== 0) return cmp;
+        return Number(b.id || 0) - Number(a.id || 0);
+      });
   }, [payments, billingMonthFilter, searchTerm, tenants]);
+
+  // Group filtered payments by exact payment date
+  const groupedByDate = useMemo(() => {
+    const groups: Array<{ dateKey: string; label: string; items: Payment[] }> = [];
+    const map = new Map<string, Payment[]>();
+    sortedPayments.forEach((p) => {
+      const key = (p.date || '').slice(0, 10) || 'unknown';
+      const arr = map.get(key) || [];
+      arr.push(p);
+      map.set(key, arr);
+    });
+    map.forEach((items, dateKey) => {
+      groups.push({
+        dateKey,
+        label: formatPaymentDateHeading(dateKey),
+        items,
+      });
+    });
+    return groups;
+  }, [sortedPayments]);
 
   const totalCollected = sortedPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
   const handleDelete = (id?: string | number) => {
-      if (isDemo) {
-          alert("Action Restricted: You are in Demo Mode. Cannot delete real data.");
-          return;
-      }
-
-      if (!id) {
-          alert("Error: Missing Record ID");
-          return;
-      }
-
-      setDeleteConfirm({show: true, id: Number(id)});
+    if (isDemo) {
+      alert('Action Restricted: You are in Demo Mode. Cannot delete real data.');
+      return;
+    }
+    if (!id) {
+      alert('Error: Missing Record ID');
+      return;
+    }
+    setDeleteConfirm({ show: true, id: Number(id) });
   };
 
   const confirmDelete = async () => {
     const id = deleteConfirm.id;
-    setDeleteConfirm({show: false, id: null});
-    
+    setDeleteConfirm({ show: false, id: null });
     if (!id) return;
 
     const previousPayments = [...payments];
-    setPayments(prev => prev.filter(p => p.id !== id));
+    setPayments((prev) => prev.filter((p) => p.id !== id));
 
     try {
       await apiRequest(`/admin/payments/${id}`, {
@@ -91,198 +141,183 @@ const Payments: React.FC = () => {
       });
       invalidateTables('payments');
     } catch (error: any) {
-      console.error("Delete failed:", error);
+      console.error('Delete failed:', error);
       setPayments(previousPayments);
       alert(`Failed to delete: ${error.message}`);
     }
   };
 
   return (
-    <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-28 md:pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">Payments</h1>
-           <p className="text-xs sm:text-sm text-muted-foreground">Transaction history and financial receipts.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="bg-secondary/60 border border-border text-foreground px-3.5 py-1.5 rounded-lg flex items-center gap-2">
-              <IndianRupee className="size-4 text-emerald-600 dark:text-emerald-400" />
-              <span className="font-bold text-base sm:text-lg font-mono">₹{totalCollected.toLocaleString()}</span>
-              <span className="text-[11px] text-muted-foreground font-medium">Total</span>
-          </div>
-          <Button size="sm" onClick={() => setIsRecordOpen(true)} className="h-9 text-xs gap-1.5">
-            <Plus className="size-3.5" /> Record Payment
-          </Button>
-        </div>
+    <div className="space-y-5 animate-in fade-in duration-300">
+      {/* Page Title */}
+      <div>
+        <h1 className="text-[30px] sm:text-4xl font-bold tracking-tight text-foreground leading-tight">
+          Payments
+        </h1>
+        <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          Transactions and receipts.
+        </p>
       </div>
 
-      {/* Transactions Container */}
-      <div className="bg-card rounded-xl border border-border shadow-sm overflow-hidden">
-        <div className="p-3.5 border-b border-border bg-secondary/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <h3 className="font-semibold text-xs sm:text-sm text-foreground">All Transactions ({sortedPayments.length})</h3>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                <input
-                  type="text"
-                  placeholder="Search tenant, room, mode..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-8 pr-3 h-8 text-xs bg-background border border-border rounded-md focus:outline-none focus:ring-1 focus:ring-ring w-48"
-                />
+      {/* Dark Hero Card */}
+      <div
+        className="rounded-[28px] p-5 sm:p-6 text-white shadow-md relative overflow-hidden border border-white/10"
+        style={{
+          background:
+            'radial-gradient(circle at 90% 8%, rgba(124, 96, 224, 0.42), transparent 54%), linear-gradient(145deg, #111118 0%, #1C1832 58%, #261D4A 100%)',
+        }}
+      >
+        <p className="text-[11px] font-bold uppercase tracking-widest text-white/70">
+          TOTAL RECORDED
+        </p>
+
+        <p className="text-[clamp(2.25rem,11.3vw,3.125rem)] font-bold tracking-tight leading-none tabular-nums text-white mt-2">
+          ₹{totalCollected.toLocaleString('en-IN')}
+        </p>
+
+        <p className="text-xs font-medium text-white/75 mt-2">
+          {sortedPayments.length} {sortedPayments.length === 1 ? 'transaction' : 'transactions'}
+          {billingMonthFilter !== 'All'
+            ? ` · ${formatBillingMonthLabel(billingMonthFilter) || billingMonthFilter}`
+            : ''}
+        </p>
+
+        <button
+          type="button"
+          onClick={() => setIsRecordOpen(true)}
+          className="mt-5 w-full h-12 px-5 rounded-full bg-white hover:bg-white/95 active:scale-[0.99] text-[#14151A] font-semibold text-sm flex items-center justify-between shadow-sm transition-all"
+        >
+          <Plus className="size-4 shrink-0" />
+          <span>Record payment</span>
+          <ArrowRight className="size-4 shrink-0" />
+        </button>
+      </div>
+
+      {/* Search Pill */}
+      <div className="relative">
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+        <input
+          type="text"
+          placeholder="Search tenant, room or payment mode"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="w-full h-11 pl-11 pr-4 rounded-full bg-card border border-border/70 text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-ring/30 transition-all"
+        />
+      </div>
+
+      {/* Section Header & Rent Month Filter Pill */}
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground">
+          Transactions
+        </h2>
+
+        <label className="relative inline-flex items-center gap-1.5 rounded-full bg-card border border-border/80 px-3.5 py-1.5 text-xs font-semibold text-foreground shadow-xs cursor-pointer hover:bg-accent/40 transition-colors">
+          <Calendar className="size-3.5 text-muted-foreground" />
+          <span>
+            {billingMonthFilter === 'All'
+              ? 'All rent months'
+              : formatBillingMonthLabel(billingMonthFilter) || billingMonthFilter}
+          </span>
+          <select
+            aria-label="Filter by rent month"
+            value={billingMonthFilter}
+            onChange={(e) => setBillingMonthFilter(e.target.value)}
+            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+          >
+            <option value="All">All rent months</option>
+            {availableMonths.map((m) => (
+              <option key={m} value={m}>
+                {formatBillingMonthLabel(m) || m}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {/* Grouped Transactions by Payment Date */}
+      {groupedByDate.length === 0 ? (
+        <div className="rounded-[28px] bg-card border border-border/70 p-8 text-center text-xs text-muted-foreground shadow-xs">
+          No transactions match the current filter.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {groupedByDate.map((group) => (
+            <div
+              key={group.dateKey}
+              className="rounded-[28px] bg-card border border-border/70 shadow-xs overflow-hidden"
+            >
+              <div className="px-4 pt-4 pb-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  {group.label}
+                </p>
               </div>
-              <select
-                value={billingMonthFilter}
-                onChange={(e) => setBillingMonthFilter(e.target.value)}
-                className="h-8 px-2.5 text-xs bg-background border border-border rounded-md focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
-                title="Filter by Rent Month"
-              >
-                <option value="All">All Rent Months</option>
-                {availableMonths.map(m => (
-                  <option key={m} value={m}>{formatBillingMonthLabel(m) || m}</option>
-                ))}
-              </select>
-            </div>
-        </div>
 
-        {/* Mobile View: Cards */}
-        <div className="block sm:hidden divide-y divide-border">
-          {sortedPayments.length === 0 ? (
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              No transactions recorded yet.
-            </div>
-          ) : (
-            sortedPayments.map((payment) => {
-              const room = getTenantRoom(payment);
-              const bmLabel = formatBillingMonthLabel(payment.billing_month || payment.date?.substring(0, 7));
-              return (
-                <div key={payment.id} className="p-3 flex items-center justify-between gap-2.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <p className="font-semibold text-xs text-foreground truncate">
-                        {payment.tenantName || 'Tenant #' + payment.tenantId}
-                      </p>
-                      {room && (
-                        <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 font-mono shrink-0">
-                          R-{room}
-                        </Badge>
-                      )}
-                      {bmLabel && (
-                        <Badge variant="secondary" className="text-[9px] px-1.5 py-0 h-4 shrink-0">
-                          {bmLabel}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 text-[10px] text-muted-foreground mt-0.5 flex-wrap">
-                      <span>{payment.date}</span>
-                      <span>•</span>
-                      <span>{payment.method || 'UPI'}</span>
-                      <span>•</span>
-                      <span className="text-foreground">{payment.type || 'Rent'}</span>
-                    </div>
-                    {payment.notes && (
-                      <p className="text-[10px] text-muted-foreground italic mt-0.5 truncate">{payment.notes}</p>
-                    )}
-                  </div>
+              <div className="divide-y divide-border/70">
+                {group.items.map((payment) => {
+                  const room = getTenantRoom(payment);
+                  const rentMonthLabel = formatBillingMonthShortOnly(
+                    payment.billing_month || payment.date?.substring(0, 7)
+                  );
+                  const rentScope =
+                    (payment.type || 'Rent') === 'Rent'
+                      ? rentMonthLabel
+                        ? `${rentMonthLabel} rent`
+                        : 'Rent'
+                      : `${payment.type}${rentMonthLabel ? ` (${rentMonthLabel})` : ''}`;
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <p className="font-mono font-bold text-xs text-emerald-600 dark:text-emerald-400">
-                      +₹{Number(payment.amount || 0).toLocaleString()}
-                    </p>
-                    <button 
-                      onClick={() => handleDelete(payment.id)}
-                      className="p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors"
-                      title="Delete"
-                      type="button"
+                  return (
+                    <div
+                      key={payment.id}
+                      className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/35 transition-colors group"
                     >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="size-10 rounded-2xl bg-[var(--lavender-soft)] text-[var(--lavender-foreground)] flex items-center justify-center shrink-0">
+                          <CreditCard className="size-4" />
+                        </div>
 
-        {/* Desktop / Tablet View: Tight Compact Table */}
-        <div className="hidden sm:block overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="bg-secondary/40 text-muted-foreground font-medium border-b border-border text-xs">
-              <tr>
-                <th className="px-3.5 py-2.5">Paid Date</th>
-                <th className="px-3.5 py-2.5">Rent Month</th>
-                <th className="px-3.5 py-2.5">Tenant</th>
-                <th className="px-3.5 py-2.5">Room</th>
-                <th className="px-3.5 py-2.5">Method</th>
-                <th className="px-3.5 py-2.5 text-right">Amount</th>
-                <th className="px-3.5 py-2.5 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {sortedPayments.map((payment) => {
-                const room = getTenantRoom(payment);
-                const bmLabel = formatBillingMonthLabel(payment.billing_month || payment.date?.substring(0, 7));
-                return (
-                  <tr key={payment.id} className="hover:bg-muted/40 transition-colors">
-                    <td className="px-3.5 py-2.5 text-muted-foreground font-mono text-xs">
-                      {payment.date}
-                    </td>
-                    <td className="px-3.5 py-2.5">
-                      <Badge variant="secondary" className="text-[10px] font-medium">
-                        {bmLabel || payment.type || 'Rent'}
-                      </Badge>
-                    </td>
-                    <td className="px-3.5 py-2.5 font-medium text-foreground">
-                      <div>{payment.tenantName || 'Tenant #' + payment.tenantId}</div>
-                      {payment.notes && (
-                        <div className="text-[10px] text-muted-foreground font-normal">{payment.notes}</div>
-                      )}
-                    </td>
-                    <td className="px-3.5 py-2.5">
-                      {room ? (
-                        <Badge variant="outline" className="text-[10px] font-mono">
-                          Room {room}
-                        </Badge>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">-</span>
-                      )}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-xs text-muted-foreground">
-                      {payment.method || 'UPI'}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right font-mono font-bold text-xs text-emerald-600 dark:text-emerald-400">
-                      +₹{Number(payment.amount || 0).toLocaleString()}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right">
-                      <button 
-                        onClick={() => handleDelete(payment.id)}
-                        className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md transition-colors"
-                        title="Delete Transaction"
-                        type="button"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-              {sortedPayments.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-xs text-muted-foreground">
-                    No transactions recorded yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-[15px] text-foreground truncate leading-snug">
+                            {payment.tenantName || `Tenant #${payment.tenantId}`}
+                            {room ? ` · R-${room}` : ''}
+                          </p>
+                          <p className="text-xs text-muted-foreground truncate mt-0.5">
+                            {rentScope} · {payment.method || 'UPI'}
+                          </p>
+                          {payment.notes && (
+                            <p className="text-[11px] text-muted-foreground/85 italic truncate mt-0.5">
+                              {payment.notes}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <p className="text-base sm:text-[17px] font-bold tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                          +₹{Number(payment.amount || 0).toLocaleString('en-IN')}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(payment.id)}
+                          title="Delete Transaction"
+                          aria-label={`Delete payment ${payment.id}`}
+                          className="p-1.5 text-muted-foreground/70 hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
-      </div>
+      )}
 
       {/* Password Protected Delete Confirmation Modal */}
       <PasswordDeleteModal
         open={deleteConfirm.show}
-        onOpenChange={(open) => setDeleteConfirm(prev => ({ ...prev, show: open }))}
+        onOpenChange={(open) => setDeleteConfirm((prev) => ({ ...prev, show: open }))}
         title="Delete Payment Record"
         description="Are you sure you want to delete this payment record? Enter admin security code to confirm."
         itemDetails={
@@ -290,13 +325,14 @@ const Payments: React.FC = () => {
             <div className="flex items-center justify-between">
               <span>Transaction ID #{deleteConfirm.id}</span>
               <span className="font-bold text-destructive font-mono">
-                ₹{payments.find(p => p.id === deleteConfirm.id)?.amount?.toLocaleString()}
+                ₹{payments.find((p) => p.id === deleteConfirm.id)?.amount?.toLocaleString('en-IN')}
               </span>
             </div>
           ) : undefined
         }
         onConfirm={confirmDelete}
       />
+
       <RecordPaymentModal
         isOpen={isRecordOpen}
         onClose={() => setIsRecordOpen(false)}

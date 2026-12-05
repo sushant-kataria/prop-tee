@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, subscribeTableInvalidation } from '../lib/api';
+import { getDemoTableData } from '../lib/demoData';
 
 const OWNER_TABLES = new Set([
   'rooms',
@@ -20,7 +21,13 @@ export function useSupabase<T>(tableName: string, _select = '*') {
   const { session, role, isDemo } = useAuth();
 
   const fetchData = useCallback(async () => {
-    if (!isSupabaseConfigured() || isDemo) {
+    if (isDemo) {
+      setData(getDemoTableData(tableName) as T[]);
+      setLoading(false);
+      return;
+    }
+
+    if (!isSupabaseConfigured()) {
       setLoading(false);
       return;
     }

@@ -102,8 +102,20 @@ export function downloadPdfBytes(bytes: Uint8Array, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export function openPdfBytes(bytes: Uint8Array) {
+export function openPdfBytes(bytes: Uint8Array, filename = 'PVR_Form.pdf') {
   const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
-  window.open(url, '_blank', 'noopener,noreferrer');
+  const win = window.open(url, '_blank');
+  if (!win) {
+    // Mobile Safari / PWA standalone often blocks window.open after an async await;
+    // trigger a clean anchor navigation/download fallback instead of failing silently.
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

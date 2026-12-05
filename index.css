@@ -52,8 +52,8 @@
 }
 
 @theme inline {
-  --font-sans: "Roboto", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-brand: "Bharvati", "Times New Roman", serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -73,6 +73,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-lavender: var(--lavender);
+  --color-lavender-soft: var(--lavender-soft);
+  --color-lavender-foreground: var(--lavender-foreground);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -80,25 +83,28 @@
 }
 
 :root {
-  --radius: 0.5rem;
-  --background: #F7F7F4;
-  --foreground: #000000;
+  --radius: 0.75rem;
+  --background: #F2F3F7;
+  --foreground: #111216;
   --card: #ffffff;
-  --card-foreground: #000000;
+  --card-foreground: #111216;
   --popover: #ffffff;
-  --popover-foreground: #000000;
-  --primary: #000000;
+  --popover-foreground: #111216;
+  --primary: #14151A;
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #000000;
-  --muted: #f4f4f5;
-  --muted-foreground: #171717;
-  --accent: #f4f4f5;
-  --accent-foreground: #000000;
-  --destructive: #000000;
-  --border: #e4e4e7;
-  --input: #e4e4e7;
-  --ring: #000000;
+  --secondary: #EBECEF;
+  --secondary-foreground: #111216;
+  --muted: #EBECEF;
+  --muted-foreground: #686D7D;
+  --accent: #ECEBF5;
+  --accent-foreground: #111216;
+  --destructive: #DC2626;
+  --border: #E6E7EE;
+  --input: #E2E4EC;
+  --ring: #4F46E5;
+  --lavender: #E9E6FA;
+  --lavender-soft: #F2EFFD;
+  --lavender-foreground: #2E2468;
 }
 
 .dark {
@@ -113,13 +119,16 @@
   --secondary: #171717;
   --secondary-foreground: #ffffff;
   --muted: #171717;
-  --muted-foreground: #e5e5e5;
+  --muted-foreground: #a3a3a3;
   --accent: #171717;
   --accent-foreground: #ffffff;
-  --destructive: #ffffff;
+  --destructive: #f87171;
   --border: #262626;
   --input: #262626;
   --ring: #ffffff;
+  --lavender: #1C1833;
+  --lavender-soft: #141224;
+  --lavender-foreground: #DDD6FE;
 }
 
 @layer base {
@@ -127,7 +136,7 @@
     @apply border-border;
   }
   html {
-    font-size: 110%;
+    font-size: 100%;
   }
   html, body, #root {
     min-height: 100%;
@@ -137,5 +146,62 @@
   }
   button, a, [role="button"] {
     -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@keyframes pgBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pgBackdropOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes pgSheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pgSheetOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+.pg-sheet-overlay[data-state="open"] {
+  animation: pgBackdropIn 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pg-sheet-overlay[data-state="closed"] {
+  animation: pgBackdropOut 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pg-sheet-content[data-state="open"] {
+  animation: pgSheetIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pg-sheet-content[data-state="closed"] {
+  animation: pgSheetOut 180ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-sheet-overlay[data-state="open"],
+  .pg-sheet-overlay[data-state="closed"],
+  .pg-sheet-content[data-state="open"],
+  .pg-sheet-content[data-state="closed"] {
+    animation: none !important;
   }
 }

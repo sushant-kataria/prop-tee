@@ -1,6 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { RoomStatus, Room, Tenant } from '../types';
-import { BedDouble, Wrench, Filter, Plus, Trash, User, AlertTriangle, UserMinus, Users, History } from 'lucide-react';
+import {
+  BedDouble,
+  Wrench,
+  SlidersHorizontal,
+  Plus,
+  Trash,
+  ChevronRight,
+} from 'lucide-react';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, invalidateTables } from '../lib/api';
@@ -9,32 +16,45 @@ import PasswordDeleteModal from '../components/PasswordDeleteModal';
 import { RoomDetailsModal } from '../components/RoomDetailsModal';
 import TenantDetailsModal from '../components/TenantDetailsModal';
 
-
 const Rooms: React.FC = () => {
   const { data: roomsRaw, loading: loadingRooms, setData: setRoomsRaw } = useSupabase<any>('rooms');
   const { data: tenants, loading: loadingTenants } = useSupabase<Tenant>('tenants');
   const { isDemo } = useAuth();
-  
+
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [segment, setSegment] = useState<'All' | 'Vacancies' | 'Occupied'>('All');
   const [filterStatus, setFilterStatus] = useState<RoomStatus | 'All'>('All');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState<{show: boolean, room: Room | null}>({show: false, room: null});
+  const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; room: Room | null }>({
+    show: false,
+    room: null,
+  });
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [selectedTenant, setSelectedTenant] = useState<Tenant | null>(null);
 
   const loading = loadingRooms || loadingTenants;
 
-  // Map database format to TypeScript format
-  const rooms: Room[] = roomsRaw.map((r: any) => ({
-    id: r.id,
-    number: r.number,
-    type: r.type,
-    status: r.status,
-    price: r.price,
-    floor: r.floor,
-    capacity: r.capacity || 1,
-    currentOccupancy: r.current_occupancy || 0
-  }));
+  const rooms: Room[] = useMemo(
+    () =>
+      roomsRaw
+        .map((r: any) => ({
+          id: r.id,
+          number: r.number,
+          type: r.type,
+          status: r.status,
+          price: r.price,
+          floor: r.floor,
+          capacity: r.capacity || 1,
+          currentOccupancy: r.current_occupancy || 0,
+        }))
+        .sort((a, b) => {
+          const na = parseInt(String(a.number || '0'), 10);
+          const nb = parseInt(String(b.number || '0'), 10);
+          if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+          return String(a.number || '').localeCompare(String(b.number || ''));
+        }),
+    [roomsRaw]
+  );
 
   const setRooms = (updater: (prev: Room[]) => Room[]) => {
     setRoomsRaw((prev: any[]) => {
@@ -46,11 +66,9 @@ const Rooms: React.FC = () => {
         price: r.price,
         floor: r.floor,
         capacity: r.capacity || 1,
-        currentOccupancy: r.current_occupancy || 0
+        currentOccupancy: r.current_occupancy || 0,
       }));
-      
       const updated = updater(mappedPrev);
-      
       return updated.map((r: Room) => ({
         id: r.id,
         number: r.number,
@@ -59,40 +77,79 @@ const Rooms: React.FC = () => {
         price: r.price,
         floor: r.floor,
         capacity: r.capacity,
-        current_occupancy: r.currentOccupancy
+        current_occupancy: r.currentOccupancy,
       }));
     });
   };
 
+  const getOccupants = (roomNumber: string): Tenant[] => {
+    if (!tenants) return [];
+    return tenants.filter(
+      (t) => String(t.roomNumber).trim() === String(roomNumber).trim() && t.status !== 'Left'
+    );
+  };
+
+  const getRoomMetrics = (room: Room) => {
+    const cap =
+      Number(room.capacity) ||
+      (room.type?.toLowerCase().includes('double')
+        ? 2
+        : room.type?.toLowerCase().includes('triple')
+        ? 3
+        : 1);
+    const occupants = getOccupants(room.number);
+    const dbOcc = Number(room.currentOccupancy ?? 0);
+    const isSingleFullDouble =
+      cap === 2 &&
+      occupants.length === 1 &&
+      (room.status === RoomStatus.OCCUPIED || Number(occupants[0]?.rentAmount || 0) >= 7500);
+    const effectiveOccupied = isSingleFullDouble
+      ? cap
+      : Math.min(cap, Math.max(occupants.length, dbOcc));
+    const vacantBeds =
+      room.status === RoomStatus.MAINTENANCE ? 0 : Math.max(0, cap - effectiveOccupied);
+    return { cap, occupants, effectiveOccupied, vacantBeds };
+  };
+
+  const summary = useMemo(() => {
+    let totalVacantBeds = 0;
+    rooms.forEach((r) => {
+      totalVacantBeds += getRoomMetrics(r).vacantBeds;
+    });
+    return {
+      totalRooms: rooms.length,
+      totalVacantBeds,
+    };
+  }, [rooms, tenants]);
+
   const handleDeleteClick = (room: Room) => {
     if (isDemo) {
-      alert("Action Restricted: You are in Demo Mode. Cannot delete real data.");
+      alert('Action Restricted: You are in Demo Mode. Cannot delete real data.');
       return;
     }
-
     if (!room.id) {
-      alert("Error: Room ID is missing.");
+      alert('Error: Room ID is missing.');
       return;
     }
-    
     const activeTenants = getOccupants(room.number);
-    
     if (activeTenants.length > 0) {
-      alert(`Cannot Delete Room ${room.number}\n\nIt is currently occupied by:\n${activeTenants.map(t => `- ${t.name}`).join('\n')}\n\nPlease unassign or delete these tenants first.`);
+      alert(
+        `Cannot Delete Room ${room.number}\n\nIt is currently occupied by:\n${activeTenants
+          .map((t) => `- ${t.name}`)
+          .join('\n')}\n\nPlease unassign or delete these tenants first.`
+      );
       return;
     }
-
-    setDeleteConfirm({show: true, room});
+    setDeleteConfirm({ show: true, room });
   };
 
   const confirmDelete = async () => {
     const room = deleteConfirm.room;
-    setDeleteConfirm({show: false, room: null});
-    
+    setDeleteConfirm({ show: false, room: null });
     if (!room || !room.id) return;
 
     const previousRooms = [...rooms];
-    setRooms(prev => prev.filter(r => r.id !== room.id));
+    setRooms((prev) => prev.filter((r) => r.id !== room.id));
 
     try {
       await apiRequest(`/admin/rooms/${room.id}`, {
@@ -100,7 +157,7 @@ const Rooms: React.FC = () => {
       });
       invalidateTables('rooms');
     } catch (error: any) {
-      console.error("Error deleting room:", error);
+      console.error('Error deleting room:', error);
       setRooms(() => previousRooms);
       alert(`Failed to delete room: ${error.message}`);
     }
@@ -108,20 +165,19 @@ const Rooms: React.FC = () => {
 
   const handleToggleStatus = async (id: string | number, room: Room) => {
     if (isDemo) {
-      alert("Demo Mode: Cannot change room status.");
+      alert('Demo Mode: Cannot change room status.');
       return;
     }
-
-    const currentOccupancy = room.currentOccupancy || 0;
-    
+    const currentOccupancy = getRoomMetrics(room).effectiveOccupied;
     if (currentOccupancy > 0) {
       alert(`This room has ${currentOccupancy} tenant(s). Please unassign them first.`);
       return;
     }
-    
-    const newStatus = room.status === RoomStatus.AVAILABLE ? RoomStatus.MAINTENANCE : RoomStatus.AVAILABLE;
-    
-    setRooms(prev => prev.map(r => r.id === id ? { ...r, status: newStatus } : r));
+
+    const newStatus =
+      room.status === RoomStatus.AVAILABLE ? RoomStatus.MAINTENANCE : RoomStatus.AVAILABLE;
+
+    setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r)));
 
     try {
       await apiRequest(`/admin/rooms/${id}`, {
@@ -130,221 +186,271 @@ const Rooms: React.FC = () => {
       });
       invalidateTables('rooms');
     } catch (error) {
-      console.error("Error updating status:", error);
-      setRooms(prev => prev.map(r => r.id === id ? { ...r, status: room.status } : r));
+      console.error('Error updating status:', error);
+      setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, status: room.status } : r)));
     }
   };
 
-  const filteredRooms = rooms.filter(room => {
-    if (filterStatus === 'All') return true;
-    return room.status === filterStatus;
-  });
-
-  const getOccupants = (roomNumber: string): Tenant[] => {
-    if (!tenants) return [];
-    return tenants.filter(t => 
-      String(t.roomNumber).trim() === String(roomNumber).trim() && 
-      t.status !== 'Left'
-    );
-  };
-
-  const getRoomStatusColor = (room: Room) => {
-    const occupancy = room.currentOccupancy || 0;
-    const capacity = room.capacity || 1;
-    
-    if (room.status === RoomStatus.MAINTENANCE) return 'bg-yellow-500';
-    if (occupancy === 0) return 'bg-foreground';
-    if (occupancy >= capacity) return 'bg-destructive';
-    return 'bg-blue-500';
-  };
+  const filteredRooms = useMemo(() => {
+    return rooms.filter((room) => {
+      if (filterStatus !== 'All' && room.status !== filterStatus) return false;
+      const { vacantBeds } = getRoomMetrics(room);
+      if (segment === 'Vacancies') return vacantBeds > 0;
+      if (segment === 'Occupied') return vacantBeds === 0 && room.status !== RoomStatus.MAINTENANCE;
+      return true;
+    });
+  }, [rooms, filterStatus, segment, tenants]);
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-28 md:pb-12">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Rooms</h1>
-          <p className="text-sm text-muted-foreground">Occupancy status and room management.</p>
+    <div className="space-y-5 animate-in fade-in duration-300">
+      {/* Header Row */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[30px] sm:text-4xl font-bold tracking-tight text-foreground leading-tight">
+            Rooms
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            Occupancy and room management.
+          </p>
         </div>
-        <div className="flex gap-2 relative">
-          <button 
-            onClick={() => setIsFilterOpen(!isFilterOpen)}
-            className={`flex items-center gap-2 px-3 py-2 bg-background border rounded-md text-sm font-medium transition-colors ${filterStatus !== 'All' ? 'border-primary text-primary bg-primary/5' : 'border-border text-muted-foreground hover:text-foreground hover:bg-accent'}`}
-          >
-            <Filter className="w-4 h-4" /> 
-            {filterStatus === 'All' ? 'Filter' : filterStatus}
-          </button>
-          
-          {isFilterOpen && (
-            <div className="absolute top-12 left-0 z-10 w-40 bg-card border border-border rounded-lg shadow-xl overflow-hidden animate-in fade-in zoom-in-95">
-              {['All', RoomStatus.AVAILABLE, RoomStatus.OCCUPIED, RoomStatus.MAINTENANCE].map((status) => (
-                <button
-                  key={status}
-                  onClick={() => {
-                    setFilterStatus(status as any);
-                    setIsFilterOpen(false);
-                  }}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-accent hover:text-accent-foreground transition-colors"
-                >
-                  {status}
-                </button>
-              ))}
-            </div>
-          )}
 
-          <button 
-            onClick={() => setIsAddModalOpen(true)}
-            className="bg-primary text-primary-foreground px-4 py-2 rounded-md text-sm font-medium hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" /> Add Room
-          </button>
+        <button
+          type="button"
+          onClick={() => setIsAddModalOpen(true)}
+          aria-label="Add room"
+          className="size-10 sm:h-10 sm:w-auto sm:px-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center gap-1.5 shadow-sm hover:opacity-90 active:scale-95 transition-all shrink-0"
+        >
+          <Plus className="size-5 sm:size-4" />
+          <span className="hidden sm:inline text-xs font-semibold">Add Room</span>
+        </button>
+      </div>
+
+      {/* Live Occupancy Lavender Hero Card */}
+      <div className="rounded-[28px] bg-[var(--lavender)] p-5 sm:p-6 shadow-xs space-y-3">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--lavender-foreground)]/80">
+          LIVE OCCUPANCY
+        </p>
+
+        <div className="grid grid-cols-2 gap-4 items-center">
+          <div>
+            <p className="text-[clamp(2.35rem,11.3vw,3.25rem)] font-bold tracking-tight leading-none tabular-nums text-foreground">
+              {summary.totalRooms.toLocaleString('en-IN')}
+            </p>
+            <p className="text-xs sm:text-sm font-medium text-muted-foreground mt-2">
+              Total rooms
+            </p>
+          </div>
+
+          <div className="pl-4 sm:pl-6 border-l border-[var(--lavender-foreground)]/15">
+            <p className="text-[clamp(2.35rem,11.3vw,3.25rem)] font-bold tracking-tight leading-none tabular-nums text-foreground">
+              {summary.totalVacantBeds.toLocaleString('en-IN')}
+            </p>
+            <p className="text-xs sm:text-sm font-medium text-muted-foreground mt-2">
+              Vacant beds
+            </p>
+          </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {loading && <div className="col-span-full text-center py-10 text-muted-foreground">Loading rooms...</div>}
-        
-        {!loading && filteredRooms.length === 0 && (
-          <div className="col-span-full text-center py-10 text-muted-foreground">
-            No rooms found. Add your first room to get started!
-          </div>
-        )}
-        
-        {filteredRooms.map((room) => {
-          const occupants = getOccupants(room.number);
-          const occupancy = room.currentOccupancy || 0;
-          const capacity = room.capacity || 1;
-          const isPartiallyOccupied = occupancy > 0 && occupancy < capacity;
-
+      {/* Segmented Control */}
+      <div
+        role="tablist"
+        aria-label="Room occupancy filter"
+        className="grid grid-cols-3 p-1 rounded-full bg-secondary/70 dark:bg-card border border-border/60"
+      >
+        {(
+          [
+            { key: 'All', label: 'All rooms' },
+            { key: 'Vacancies', label: 'Vacancies' },
+            { key: 'Occupied', label: 'Occupied' },
+          ] as const
+        ).map((item) => {
+          const active = segment === item.key;
           return (
-            <div key={room.id} className="bg-card rounded-xl border border-border shadow-sm hover:border-primary/50 transition-all group overflow-hidden relative flex flex-col justify-between">
-              <div className="absolute top-0 right-0 p-4 flex gap-2">
-                <div className={`w-2 h-2 rounded-full ${getRoomStatusColor(room)}`}></div>
-              </div>
-              
-              <div className="p-5">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center text-primary">
-                    {capacity > 1 ? <Users className="w-5 h-5" /> : <BedDouble className="w-5 h-5" />}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-foreground font-mono text-lg">{room.number}</h3>
-                    <p className="text-xs text-muted-foreground">{room.type}</p>
-                  </div>
-                </div>
-                
-                <div className="space-y-3">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Price</span>
-                    <span className="font-medium text-foreground font-mono">₹{room.price.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Floor</span>
-                    <span className="font-medium text-foreground">{room.floor}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Occupancy</span>
-                    <span className={`font-medium font-mono ${
-                      occupancy === 0 ? 'text-foreground' :
-                      occupancy >= capacity ? 'text-destructive' :
-                      'text-blue-600'
-                    }`}>
-                      {occupancy}/{capacity}
-                      {isPartiallyOccupied && <span className="text-[10px] ml-1">(Space Available)</span>}
-                    </span>
-                  </div>
-                  
-                  <div className="pt-3 border-t border-border/50 mt-3">
-                    <p className="text-[10px] text-muted-foreground uppercase font-semibold mb-2">
-                      Tenants {occupancy > 0 && `(${occupancy})`}
-                    </p>
-                    
-                    {occupancy > 0 ? (
-                      occupants.length > 0 ? (
-                        <div className="flex flex-col gap-2">
-                          {occupants.map(occ => (
-                            <div key={occ.id} className="flex items-center gap-2 px-2 py-1.5 rounded bg-secondary text-secondary-foreground">
-                              <div className="w-5 h-5 rounded-full bg-background flex items-center justify-center shrink-0 border border-border">
-                                <span className="text-[10px] font-bold">{occ.name.charAt(0)}</span>
-                              </div>
-                              <span className="text-xs font-medium truncate" title={occ.name}>
-                                {occ.name}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2 text-destructive text-xs">
-                          <AlertTriangle className="w-3 h-3" />
-                          <span>Data Mismatch</span>
-                        </div>
-                      )
-                    ) : (
-                      <span className="text-xs text-muted-foreground italic">
-                        {room.status === RoomStatus.MAINTENANCE ? 'Under Maintenance' : 'Empty - Available'}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-secondary/30 px-5 py-3 border-t border-border flex justify-between items-center">
-                <button
-                  onClick={() => setSelectedRoom(room)}
-                  className="flex items-center gap-1.5 text-xs text-foreground hover:text-primary font-medium transition-colors"
-                  type="button"
-                >
-                  <History className="w-3.5 h-3.5" />
-                  <span>Details & History</span>
-                </button>
-                <div className="flex gap-2">
-                  {occupancy === 0 && (
-                    <button 
-                      onClick={() => handleToggleStatus(room.id!, room)}
-                      title={room.status === RoomStatus.AVAILABLE ? "Mark Maintenance" : "Mark Available"}
-                      className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded transition-colors"
-                    >
-                      <Wrench className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button 
-                    onClick={() => handleDeleteClick(room)}
-                    title="Delete Room"
-                    className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors"
-                    type="button"
-                  >
-                    <Trash className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSegment(item.key)}
+              className={`h-9 rounded-full text-xs sm:text-sm font-medium transition-all ${
+                active
+                  ? 'bg-card dark:bg-secondary text-foreground font-semibold shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {item.label}
+            </button>
           );
         })}
-        
-        {!loading && (
-          <button 
-            onClick={() => setIsAddModalOpen(true)}
-            className="border-2 border-dashed border-border rounded-xl flex flex-col items-center justify-center p-6 text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary transition-all h-full min-h-[320px]"
+      </div>
+
+      {/* Directory Header + Filter Popover */}
+      <div className="flex items-center justify-between gap-2 pt-1 relative">
+        <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground">
+          Room directory
+        </h2>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setIsFilterOpen((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-full bg-card border px-3.5 py-1.5 text-xs font-semibold shadow-xs transition-colors ${
+              filterStatus !== 'All'
+                ? 'border-primary text-foreground'
+                : 'border-border/80 text-foreground hover:bg-accent/40'
+            }`}
           >
-            <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-              <span className="text-2xl font-light leading-none">+</span>
-            </div>
-            <span className="text-sm font-medium">Add Room</span>
+            <SlidersHorizontal className="size-3.5 text-muted-foreground" />
+            <span>{filterStatus === 'All' ? 'Filter' : filterStatus}</span>
           </button>
+
+          {isFilterOpen && (
+            <div className="absolute right-0 top-10 z-20 w-44 bg-card border border-border rounded-2xl shadow-xl overflow-hidden py-1 animate-in fade-in zoom-in-95">
+              {(['All', RoomStatus.AVAILABLE, RoomStatus.OCCUPIED, RoomStatus.MAINTENANCE] as const).map(
+                (status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => {
+                      setFilterStatus(status);
+                      setIsFilterOpen(false);
+                    }}
+                    className={`w-full text-left px-4 py-2 text-xs font-medium transition-colors ${
+                      filterStatus === status
+                        ? 'bg-[var(--lavender)] text-[var(--lavender-foreground)] font-semibold'
+                        : 'text-foreground hover:bg-accent'
+                    }`}
+                  >
+                    {status === 'All' ? 'All statuses' : status}
+                  </button>
+                )
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Grouped Room Directory Card */}
+      <div className="rounded-[28px] bg-card border border-border/70 divide-y divide-border/70 shadow-xs overflow-hidden">
+        {loading ? (
+          <div className="p-8 text-center text-xs text-muted-foreground">Loading rooms...</div>
+        ) : filteredRooms.length === 0 ? (
+          <div className="p-8 text-center text-xs text-muted-foreground">
+            No rooms match the current filter.
+          </div>
+        ) : (
+          filteredRooms.map((room) => {
+            const { cap, effectiveOccupied, vacantBeds } = getRoomMetrics(room);
+            const isMaintenance = room.status === RoomStatus.MAINTENANCE;
+            const hasVacancy = vacantBeds > 0;
+
+            return (
+              <div
+                key={room.id}
+                onClick={() => setSelectedRoom(room)}
+                className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/40 active:bg-accent/60 transition-colors cursor-pointer group"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div
+                    className={`size-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                      isMaintenance
+                        ? 'bg-amber-500/12 text-amber-700 dark:text-amber-400'
+                        : hasVacancy
+                        ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
+                        : 'bg-[var(--lavender-soft)] text-[var(--lavender-foreground)]'
+                    }`}
+                  >
+                    {isMaintenance ? (
+                      <Wrench className="size-4" />
+                    ) : (
+                      <BedDouble className="size-4" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-[15px] text-foreground truncate leading-snug">
+                      Room {room.number}
+                    </p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">
+                      {room.type} · Floor {room.floor}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Desktop Quick Utilities on Empty Rooms */}
+                <div
+                  className="hidden md:flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {effectiveOccupied === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleStatus(room.id!, room)}
+                      title={
+                        room.status === RoomStatus.AVAILABLE
+                          ? 'Mark Maintenance'
+                          : 'Mark Available'
+                      }
+                      className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors"
+                    >
+                      <Wrench className="size-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteClick(room)}
+                    title="Delete Room"
+                    className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
+                  >
+                    <Trash className="size-3.5" />
+                  </button>
+                </div>
+
+                {/* Right-Aligned Rate + Occupancy */}
+                <div className="flex items-center gap-2 shrink-0 text-right">
+                  <div>
+                    <p className="text-base sm:text-[17px] font-bold tabular-nums text-foreground leading-tight whitespace-nowrap">
+                      ₹{Number(room.price || 0).toLocaleString('en-IN')}
+                    </p>
+                    <p
+                      className={`text-xs font-semibold tabular-nums mt-0.5 whitespace-nowrap ${
+                        isMaintenance
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : hasVacancy
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-muted-foreground'
+                      }`}
+                    >
+                      {isMaintenance
+                        ? 'Maintenance'
+                        : hasVacancy
+                        ? `${vacantBeds} ${vacantBeds === 1 ? 'bed' : 'beds'} open`
+                        : `${effectiveOccupied} / ${cap} occupied`}
+                    </p>
+                  </div>
+                  <ChevronRight className="size-4 text-muted-foreground/50 shrink-0" />
+                </div>
+              </div>
+            );
+          })
         )}
       </div>
 
       {/* Password Protected Delete Confirmation Modal */}
       <PasswordDeleteModal
         open={deleteConfirm.show}
-        onOpenChange={(open) => setDeleteConfirm(prev => ({ ...prev, show: open }))}
+        onOpenChange={(open) => setDeleteConfirm((prev) => ({ ...prev, show: open }))}
         title={`Delete Room: ${deleteConfirm.room?.number || ''}`}
         description="Are you sure you want to delete this room? Enter admin security code to confirm."
         itemDetails={
           deleteConfirm.room ? (
             <div className="flex items-center justify-between">
-              <span>Room #{deleteConfirm.room.number} ({deleteConfirm.room.type})</span>
+              <span>
+                Room #{deleteConfirm.room.number} ({deleteConfirm.room.type})
+              </span>
               <span className="font-bold text-foreground font-mono">
-                ₹{deleteConfirm.room.price?.toLocaleString()}/mo
+                ₹{Number(deleteConfirm.room.price || 0).toLocaleString('en-IN')}/mo
               </span>
             </div>
           ) : undefined
@@ -363,6 +469,8 @@ const Rooms: React.FC = () => {
           setSelectedRoom(null);
           setSelectedTenant(t);
         }}
+        onToggleMaintenance={(r) => r.id && handleToggleStatus(r.id, r)}
+        onDeleteRoom={(r) => handleDeleteClick(r)}
       />
 
       <TenantDetailsModal

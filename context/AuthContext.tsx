@@ -25,7 +25,38 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const bootstrapDevDemo = (): void => {
+  if (
+    typeof window === 'undefined' ||
+    !import.meta.env.DEV ||
+    !['localhost', '127.0.0.1'].includes(window.location.hostname)
+  ) {
+    return;
+  }
+  const params = new URLSearchParams(window.location.search);
+  const demoParam = params.get('demo');
+  if (demoParam === 'owner' || demoParam === 'tenant') {
+    localStorage.setItem('pg_demo_mode', 'true');
+    localStorage.setItem('pg_user_role', demoParam);
+    localStorage.setItem(
+      'pg_user_email',
+      demoParam === 'owner' ? 'demo.owner@ashirwadpg.com' : 'demo.tenant@ashirwadpg.com'
+    );
+    if (demoParam === 'tenant') {
+      localStorage.setItem('pg_tenant_name', 'Demo Tenant');
+    }
+  } else if (demoParam === 'off') {
+    localStorage.removeItem('pg_demo_mode');
+    localStorage.removeItem('pg_user_role');
+    localStorage.removeItem('pg_user_email');
+    localStorage.removeItem('pg_tenant_name');
+  }
+};
+
+bootstrapDevDemo();
+
 const isDemoMode = (): boolean => {
+  bootstrapDevDemo();
   const demoFlag = localStorage.getItem('pg_demo_mode');
   const demoEmail = localStorage.getItem('pg_user_email');
   return (
