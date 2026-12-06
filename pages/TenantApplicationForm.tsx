@@ -65,7 +65,8 @@ const TenantApplicationForm: React.FC = () => {
   const [homeAddress, setHomeAddress] = useState('');
   const [officeName, setOfficeName] = useState('');
   const [officeAddress, setOfficeAddress] = useState('');
-  const [emergencyPhone, setEmergencyPhone] = useState('');
+  const [guardianName, setGuardianName] = useState('');
+  const [guardianPhone, setGuardianPhone] = useState('');
 
   const [idType1, setIdType1] = useState<string>(POI_OPTIONS[0]);
   const [idType2, setIdType2] = useState<string>(POR_OPTIONS[0]);
@@ -88,14 +89,15 @@ const TenantApplicationForm: React.FC = () => {
 
   const applyTenantPrefill = (t: PrefillTenant) => {
     setName((t.name || '').toUpperCase());
-    setFatherName((t.father_name || t.emergency_name || '').toUpperCase());
+    setFatherName((t.father_name || '').toUpperCase());
+    setGuardianName((t.emergency_name || t.father_name || '').toUpperCase());
     setRoomNumber(t.roomNumber ? String(t.roomNumber) : '');
     setPhone((t.phone || '').replace(/\D/g, '').slice(-10));
     setEmail(t.email || '');
     setHomeAddress(t.home_address || t.address || '');
     setOfficeName(t.office_name || '');
     setOfficeAddress(t.office_address || '');
-    setEmergencyPhone((t.emergency_phone || '').replace(/\D/g, '').slice(-10));
+    setGuardianPhone((t.emergency_phone || '').replace(/\D/g, '').slice(-10));
     if (t.id_type_1) setIdType1(t.id_type_1);
     if (t.id_type_2) setIdType2(t.id_type_2);
     if (t.photo) setPhoto(t.photo);
@@ -205,6 +207,20 @@ const TenantApplicationForm: React.FC = () => {
       setError('Mobile number must be exactly 10 digits.');
       return;
     }
+    const cleanGuardianName = guardianName.trim();
+    const cleanGuardianPhone = guardianPhone.replace(/\D/g, '').slice(-10);
+    if (!cleanGuardianName) {
+      setError("Please enter your parent's or guardian's name.");
+      return;
+    }
+    if (!/^\d{10}$/.test(cleanGuardianPhone)) {
+      setError("Parent / guardian mobile number must be exactly 10 digits.");
+      return;
+    }
+    if (cleanGuardianPhone === cleanPhone) {
+      setError("Parent / guardian mobile must be different from your own mobile number.");
+      return;
+    }
     if (!photo) {
       setError('Please upload your profile photo.');
       return;
@@ -233,8 +249,8 @@ const TenantApplicationForm: React.FC = () => {
           homeAddress: homeAddress.trim(),
           officeName: officeName.trim(),
           officeAddress: officeAddress.trim(),
-          emergencyName: fatherName.toUpperCase(),
-          emergencyPhone: emergencyPhone.replace(/\D/g, '').slice(-10),
+          emergencyName: cleanGuardianName.toUpperCase(),
+          emergencyPhone: cleanGuardianPhone,
           photo,
           idType1,
           idFile1,
@@ -424,28 +440,61 @@ const TenantApplicationForm: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <Label className="flex items-center gap-1.5">
-                        <Building2 className="size-3.5 text-muted-foreground" />
-                        Office / College Name
-                      </Label>
-                      <Input
-                        value={officeName}
-                        onChange={(e) => setOfficeName(e.target.value)}
-                        placeholder="Company or University (optional)"
-                      />
+                  <div className="p-3.5 rounded-xl border border-border bg-secondary/20 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-medium flex items-center gap-1.5">
+                        <UserCheck className="size-3.5 text-primary" />
+                        Parent / Guardian Details *
+                      </p>
+                      {fatherName && guardianName !== fatherName && (
+                        <button
+                          type="button"
+                          onClick={() => setGuardianName(fatherName)}
+                          className="text-[11px] text-primary underline underline-offset-2"
+                        >
+                          Same as father's name
+                        </button>
+                      )}
                     </div>
-                    <div className="space-y-1.5">
-                      <Label>Emergency / Parent Mobile</Label>
-                      <Input
-                        inputMode="numeric"
-                        maxLength={10}
-                        value={emergencyPhone}
-                        onChange={(e) => setEmergencyPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                        placeholder="Optional 10-digit number"
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label>6. Parent / Guardian Name *</Label>
+                        <Input
+                          required
+                          className="uppercase"
+                          value={guardianName}
+                          onChange={(e) => setGuardianName(e.target.value.toUpperCase())}
+                          placeholder="PARENT OR GUARDIAN NAME"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="flex items-center gap-1.5">
+                          <Phone className="size-3.5 text-muted-foreground" />
+                          7. Parent / Guardian Mobile *
+                        </Label>
+                        <Input
+                          required
+                          inputMode="numeric"
+                          pattern="[0-9]{10}"
+                          maxLength={10}
+                          value={guardianPhone}
+                          onChange={(e) => setGuardianPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                          placeholder="98XXXXXXXX"
+                        />
+                      </div>
                     </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="flex items-center gap-1.5">
+                      <Building2 className="size-3.5 text-muted-foreground" />
+                      Office / College Name
+                    </Label>
+                    <Input
+                      value={officeName}
+                      onChange={(e) => setOfficeName(e.target.value)}
+                      placeholder="Company or University (optional)"
+                    />
                   </div>
 
                   {officeName && (
@@ -464,7 +513,7 @@ const TenantApplicationForm: React.FC = () => {
                     <div className="flex items-center justify-between gap-2">
                       <Label className="flex items-center gap-1.5">
                         <Upload className="size-3.5 text-primary" />
-                        6. Passport / Profile Photo *
+                        8. Passport / Profile Photo *
                       </Label>
                       <Badge variant="outline" className="text-[10px]">
                         JPG / PNG / HEIC / WebP
@@ -497,7 +546,7 @@ const TenantApplicationForm: React.FC = () => {
                   {/* ID Documents */}
                   <div className="space-y-3 pt-1">
                     <div>
-                      <p className="text-sm font-medium">7. Identity & Residence Documents *</p>
+                      <p className="text-sm font-medium">9. Identity & Residence Documents *</p>
                       <p className="text-xs text-muted-foreground">
                         Upload at least one document. Any image format is auto-compressed before upload.
                       </p>

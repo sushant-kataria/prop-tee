@@ -251,16 +251,29 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               <div className="flex items-center gap-3 text-sm text-muted-foreground">
                 <DollarSign className="w-4 h-4 shrink-0" /> Rent: ₹{Number(profile.rentAmount || 0).toLocaleString()}
               </div>
-              {(profile.father_name || profile.emergency_name) && (
+              {profile.father_name && (
                 <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                  <User className="w-4 h-4 shrink-0" /> Father: {profile.father_name || profile.emergency_name}
+                  <User className="w-4 h-4 shrink-0" /> Father: {profile.father_name}
                 </div>
               )}
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <User className="w-4 h-4 shrink-0" />
+                <span>
+                  Parent / Guardian: {profile.emergency_name || 'Not added'}
+                  {profile.emergency_phone ? (
+                    <>
+                      {' • '}
+                      <a href={`tel:${profile.emergency_phone}`} className="text-primary underline underline-offset-2">
+                        {profile.emergency_phone}
+                      </a>
+                    </>
+                  ) : null}
+                </span>
+              </div>
             </div>
             <div className="space-y-2.5">
               <div className="flex items-center gap-3 text-sm text-muted-foreground">
                 <Phone className="w-4 h-4 shrink-0" /> {profile.phone || 'No mobile'}
-                {profile.emergency_phone ? ` (Emg: ${profile.emergency_phone})` : ''}
               </div>
               <div className="flex items-center gap-3 text-sm text-muted-foreground break-all">
                 <Mail className="w-4 h-4 shrink-0" /> {profile.email || 'No email'}
