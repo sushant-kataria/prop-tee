@@ -246,6 +246,20 @@ function generateInviteToken(): string {
   return Array.from(randomBytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function findTenantByRoomAndPhone(room: string, phoneDigits: string) {
+  const { data, error } = await supabaseAdmin
+    .from("tenants")
+    .select("*")
+    .eq("roomNumber", room)
+    .neq("status", "Left");
+  if (error) throw new HttpError(error.message, 500);
+  return (
+    (data || []).find(
+      (t: any) => String(t.phone || "").replace(/\D/g, "").slice(-10) === phoneDigits
+    ) || null
+  );
+}
+
 function maskEmail(email: string): string {
   const [user, domain] = email.split("@");
   if (!user || !domain) return "***";
@@ -305,13 +319,15 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // Public: load prefilled application form via per-tenant token OR (room + 10-digit phone)
+    // Public: load prefilled application form.
+    // - With the owner's per-tenant link (token): full details, so the tenant can review and edit them.
+    // - With room + 10-digit phone: only the name, so the tenant can confirm it is their record.
+    //   Nothing else is returned, because anyone who knows a room and a mobile could ask.
     if (method === "GET" && path === "/application-form") {
       const token = url.searchParams.get("token")?.trim();
       const room = url.searchParams.get("room")?.trim();
       const phoneDigits = (url.searchParams.get("phone") || "").replace(/\D/g, "").slice(-10);
 
-      let matched: any = null;
       if (token) {
         const { data, error } = await supabaseAdmin
           .from("tenants")
@@ -319,140 +335,168 @@ Deno.serve(async (req: Request) => {
             "id, name, roomNumber, phone, email, father_name, home_address, address, office_name, office_address, emergency_name, emergency_phone, photo, id_type_1, id_file_1, id_type_2, id_file_2, application_token, application_submitted_at, application_status"
           )
           .eq("application_token", token)
+          .neq("status", "Left")
           .maybeSingle();
         if (error) throw new HttpError(error.message, 500);
-        matched = data;
-      } else if (room && phoneDigits.length === 10) {
-        const { data, error } = await supabaseAdmin
-          .from("tenants")
-          .select(
-            "id, name, roomNumber, phone, email, father_name, home_address, address, office_name, office_address, emergency_name, emergency_phone, photo, id_type_1, id_file_1, id_type_2, id_file_2, application_token, application_submitted_at, application_status"
-          )
-          .eq("roomNumber", room)
-          .neq("status", "Left");
-        if (error) throw new HttpError(error.message, 500);
-        matched = (data || []).find(
-          (t: any) => String(t.phone || "").replace(/\D/g, "").slice(-10) === phoneDigits
-        ) || null;
-      } else {
-        throw new HttpError("Provide an application token or both room number and 10-digit phone.", 400);
+        if (!data) return json({ found: false }, 404);
+        return json({ found: true, access: "full", tenant: data });
       }
 
-      if (!matched) {
-        return json({ found: false }, 404);
+      if (room && phoneDigits.length === 10) {
+        const matched = await findTenantByRoomAndPhone(room, phoneDigits);
+        if (!matched) return json({ found: false }, 404);
+        return json({
+          found: true,
+          access: "limited",
+          tenant: {
+            name: matched.name,
+            roomNumber: matched.roomNumber,
+            phone: phoneDigits,
+          },
+        });
       }
-      return json({ found: true, tenant: matched });
+
+      throw new HttpError("Provide an application token or both room number and 10-digit phone.", 400);
     }
 
-    // Public: submit prefilled tenant KYC/application form (or new applicant form)
+    // Public: submit the tenant KYC/application form (or a new applicant's form).
+    // - With the owner's link (token): may update every field.
+    // - Matched by room + phone with no token: only fills details that are still blank, so nobody
+    //   who merely knows a room and a mobile can change a resident's existing details.
+    // - No match: creates a new pending application.
     if (method === "POST" && path === "/application-form") {
       const body = await parseJson(req);
       const token = typeof body.token === "string" ? body.token.trim() : "";
-      const name = String(body.name || "").trim().toUpperCase();
-      const fatherName = String(body.fatherName || "").trim().toUpperCase();
-      const homeAddress = String(body.homeAddress || "").trim();
-      const phone = String(body.phone || "").replace(/\D/g, "").slice(-10);
-      const email = typeof body.email === "string" ? body.email.toLowerCase().trim() : "";
+      const input = {
+        name: String(body.name || "").trim().toUpperCase(),
+        father_name: String(body.fatherName || "").trim().toUpperCase(),
+        home_address: String(body.homeAddress || "").trim(),
+        phone: String(body.phone || "").replace(/\D/g, "").slice(-10),
+        email: typeof body.email === "string" ? body.email.toLowerCase().trim() : "",
+        office_name: String(body.officeName || "").trim(),
+        office_address: String(body.officeAddress || "").trim(),
+        emergency_name: String(body.emergencyName || "").trim().toUpperCase(),
+        emergency_phone: String(body.emergencyPhone || "").replace(/\D/g, "").slice(-10),
+        photo:
+          typeof body.photo === "string" && body.photo.startsWith("data:image") ? body.photo : "",
+        id_type_1: body.idType1 ? String(body.idType1) : "",
+        id_file_1:
+          typeof body.idFile1 === "string" && body.idFile1.startsWith("data:") ? body.idFile1 : "",
+        id_type_2: body.idType2 ? String(body.idType2) : "",
+        id_file_2:
+          typeof body.idFile2 === "string" && body.idFile2.startsWith("data:") ? body.idFile2 : "",
+      };
       const roomNumber = body.roomNumber ? String(body.roomNumber).trim() : "";
-      const officeName = String(body.officeName || "").trim();
-      const officeAddress = String(body.officeAddress || "").trim();
-      const emergencyPhone = String(body.emergencyPhone || "").replace(/\D/g, "").slice(-10);
-      const emergencyName = String(body.emergencyName || "").trim().toUpperCase();
-      const photo =
-        typeof body.photo === "string" && body.photo.startsWith("data:image")
-          ? body.photo
-          : "";
-      const idType1 = body.idType1 ? String(body.idType1) : null;
-      const idFile1 =
-        typeof body.idFile1 === "string" && body.idFile1.startsWith("data:")
-          ? body.idFile1
-          : "";
-      const idType2 = body.idType2 ? String(body.idType2) : null;
-      const idFile2 =
-        typeof body.idFile2 === "string" && body.idFile2.startsWith("data:")
-          ? body.idFile2
-          : "";
 
-      if (!name || !fatherName || !homeAddress) {
-        throw new HttpError("Name, father's name, and permanent address are required.", 400);
-      }
-      if (!/^\d{10}$/.test(phone)) {
+      if (!/^\d{10}$/.test(input.phone)) {
         throw new HttpError("Mobile number must be exactly 10 digits.", 400);
       }
-      if (!emergencyName) {
-        throw new HttpError("Parent / guardian name is required.", 400);
-      }
-      if (!/^\d{10}$/.test(emergencyPhone)) {
-        throw new HttpError("Parent / guardian mobile number must be exactly 10 digits.", 400);
-      }
-      if (emergencyPhone === phone) {
-        throw new HttpError("Parent / guardian mobile must be different from the applicant's mobile.", 400);
-      }
-      if (email && ADMIN_EMAILS.has(email)) {
+      if (input.email && ADMIN_EMAILS.has(input.email)) {
         throw new HttpError("This email is reserved for admin.", 403);
-      }
-      if (!photo) {
-        throw new HttpError("Profile photo is required.", 400);
-      }
-      if (!idFile1 && !idFile2) {
-        throw new HttpError("Upload at least one ID document (POI or POR).", 400);
       }
 
       let existing: any = null;
+      let access: "full" | "limited" | "new" = "new";
       if (token) {
         const { data } = await supabaseAdmin
           .from("tenants")
           .select("*")
           .eq("application_token", token)
+          .neq("status", "Left")
           .maybeSingle();
+        if (!data) {
+          throw new HttpError("This form link is no longer valid. Ask the PG office for a new one.", 404);
+        }
         existing = data;
-      } else if (roomNumber && phone) {
-        const { data } = await supabaseAdmin
-          .from("tenants")
-          .select("*")
-          .eq("roomNumber", roomNumber)
-          .neq("status", "Left");
-        existing = (data || []).find(
-          (t: any) => String(t.phone || "").replace(/\D/g, "").slice(-10) === phone
-        ) || null;
+        access = "full";
+      } else if (roomNumber) {
+        existing = await findTenantByRoomAndPhone(roomNumber, input.phone);
+        if (existing) access = "limited";
+      }
+
+      // Work out the values the record will hold after this submission.
+      const blank = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
+      const pick = (field: keyof typeof input, current: unknown) => {
+        const incoming = input[field];
+        if (access === "limited") return blank(current) ? incoming || null : current;
+        return incoming || (blank(current) ? null : current);
+      };
+
+      const next: Record<string, any> = {};
+      if (access === "full" || access === "new") {
+        next.name = input.name;
+        next.phone = input.phone;
+        next.father_name = input.father_name;
+        next.home_address = input.home_address;
+        next.address = input.home_address;
+        next.emergency_name = input.emergency_name;
+        next.emergency_phone = input.emergency_phone;
+        next.email = input.email || existing?.email || "";
+        next.office_name = input.office_name || existing?.office_name || null;
+        next.office_address = input.office_address || existing?.office_address || null;
+        next.photo = input.photo || existing?.photo || null;
+        next.id_file_1 = input.id_file_1 || existing?.id_file_1 || null;
+        next.id_type_1 = input.id_file_1 ? input.id_type_1 || null : existing?.id_type_1 || input.id_type_1 || null;
+        next.id_file_2 = input.id_file_2 || existing?.id_file_2 || null;
+        next.id_type_2 = input.id_file_2 ? input.id_type_2 || null : existing?.id_type_2 || null;
+      } else {
+        next.father_name = pick("father_name", existing.father_name);
+        next.home_address = pick("home_address", existing.home_address);
+        if (blank(existing.address)) next.address = next.home_address;
+        next.email = pick("email", existing.email) || "";
+        next.office_name = pick("office_name", existing.office_name);
+        next.office_address = pick("office_address", existing.office_address);
+        next.emergency_name = pick("emergency_name", existing.emergency_name);
+        next.emergency_phone = pick("emergency_phone", existing.emergency_phone);
+        next.photo = pick("photo", existing.photo);
+        next.id_file_1 = pick("id_file_1", existing.id_file_1);
+        if (blank(existing.id_file_1) && input.id_file_1) next.id_type_1 = input.id_type_1 || null;
+        next.id_file_2 = pick("id_file_2", existing.id_file_2);
+        if (blank(existing.id_file_2) && input.id_file_2) next.id_type_2 = input.id_type_2 || null;
+      }
+
+      const finalName = next.name ?? existing?.name;
+      const finalPhone = String(next.phone ?? existing?.phone ?? "").replace(/\D/g, "").slice(-10);
+      const finalGuardianPhone = String(next.emergency_phone || "").replace(/\D/g, "");
+
+      if (blank(finalName) || blank(next.father_name) || blank(next.home_address)) {
+        throw new HttpError("Name, father's name, and permanent address are required.", 400);
+      }
+      if (blank(next.emergency_name)) {
+        throw new HttpError("Parent / guardian name is required.", 400);
+      }
+      if (!/^\d{10}$/.test(finalGuardianPhone)) {
+        throw new HttpError("Parent / guardian mobile number must be exactly 10 digits.", 400);
+      }
+      if (finalGuardianPhone === finalPhone) {
+        throw new HttpError("Parent / guardian mobile must be different from the applicant's mobile.", 400);
+      }
+      if (blank(next.photo)) {
+        throw new HttpError("Profile photo is required.", 400);
+      }
+      if (blank(next.id_file_1) && blank(next.id_file_2)) {
+        throw new HttpError("Upload at least one ID document (POI or POR).", 400);
       }
 
       const nowIso = new Date().toISOString();
-      const sharedFields = {
-        name,
-        father_name: fatherName,
-        home_address: homeAddress,
-        address: homeAddress,
-        phone,
-        email: email || (existing?.email ?? ""),
-        office_name: officeName || existing?.office_name || null,
-        office_address: officeAddress || existing?.office_address || null,
-        emergency_name: emergencyName,
-        emergency_phone: emergencyPhone,
-        photo,
-        id_type_1: idType1,
-        id_file_1: idFile1 || existing?.id_file_1 || null,
-        id_type_2: idFile2 ? idType2 : existing?.id_type_2 || null,
-        id_file_2: idFile2 || existing?.id_file_2 || null,
-        application_submitted_at: nowIso,
-      };
+      next.application_submitted_at = nowIso;
 
       if (existing) {
         const { data: updated, error: updErr } = await supabaseAdmin
           .from("tenants")
-          .update(sharedFields)
+          .update(next)
           .eq("id", existing.id)
-          .select("id, name, roomNumber, phone, email, application_status, application_submitted_at")
+          .select("id, name, roomNumber, application_status, application_submitted_at")
           .single();
         if (updErr) throw new HttpError(updErr.message, 500);
-        return json({ ok: true, mode: "updated", tenant: updated });
+        return json({ ok: true, mode: "updated", access, tenant: updated });
       }
 
       const newToken = generateInviteToken().slice(0, 24);
       const { data: inserted, error: insErr } = await supabaseAdmin
         .from("tenants")
         .insert({
-          ...sharedFields,
+          ...next,
           roomNumber: roomNumber || null,
           rentAmount: 0,
           rentStatus: "Pending",
@@ -462,10 +506,10 @@ Deno.serve(async (req: Request) => {
           joinDate: nowIso.slice(0, 10),
           owner_id: null,
         })
-        .select("id, name, roomNumber, phone, email, application_status, application_submitted_at")
+        .select("id, name, roomNumber, application_status, application_submitted_at")
         .single();
       if (insErr) throw new HttpError(insErr.message, 500);
-      return json({ ok: true, mode: "created", tenant: inserted }, 201);
+      return json({ ok: true, mode: "created", access, tenant: inserted }, 201);
     }
 
     // All remaining routes require a cryptographically verified WorkOS JWT
