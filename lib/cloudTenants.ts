@@ -1,4 +1,5 @@
 import { apiRequest, invalidateTables } from './api';
+import { fetchTable, markTableStale } from './tableCache';
 
 export type IdDocType = string;
 
@@ -45,6 +46,8 @@ export interface CloudTenant {
   id_file_1?: string | null;
   id_type_2?: IdDocType | null;
   id_file_2?: string | null;
+  has_id_file_1?: boolean;
+  has_id_file_2?: boolean;
   home_address?: string | null;
   father_name?: string | null;
   emergency_name?: string | null;
@@ -100,9 +103,11 @@ export async function listPendingApplications(): Promise<CloudTenant[]> {
   return all.filter((t) => t.application_status === 'pending');
 }
 
+/** Applications without ID scans (see lib/tenantFiles for opening one). Always a fresh copy. */
 export async function listAllApplications(): Promise<CloudTenant[]> {
-  const res = await apiRequest<{ data: CloudTenant[] }>('/admin/table?name=applications');
-  return res?.data || [];
+  markTableStale('applications');
+  const data = await fetchTable<CloudTenant[] | null>('applications');
+  return data || [];
 }
 
 export async function listApprovedApplications(): Promise<CloudTenant[]> {

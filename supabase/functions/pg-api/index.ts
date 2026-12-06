@@ -1110,6 +1110,19 @@ Deno.serve(async (req: Request) => {
           if (error) throw new HttpError(error.message, 500);
           return json({ data: data || [] });
         }
+        // lite=1 leaves out the ID scans (most of the table's size) and only says
+        // whether each one exists; the app loads a scan when it is opened.
+        const lite = url.searchParams.get("lite") === "1";
+        const liteRows = (rows: any[]) =>
+          lite
+            ? rows.map((r) => ({
+                ...r,
+                id_file_1: null,
+                id_file_2: null,
+                has_id_file_1: Boolean(r.id_file_1),
+                has_id_file_2: Boolean(r.id_file_2),
+              }))
+            : rows;
         if (name === "tenants") {
           const { data, error } = await supabaseAdmin
             .from("tenants")
@@ -1117,7 +1130,7 @@ Deno.serve(async (req: Request) => {
             .or("application_status.is.null,application_status.neq.pending")
             .order("id", { ascending: true });
           if (error) throw new HttpError(error.message, 500);
-          return json({ data: data || [] });
+          return json({ data: liteRows(data || []) });
         }
         if (name === "applications") {
           const { data, error } = await supabaseAdmin
@@ -1126,7 +1139,7 @@ Deno.serve(async (req: Request) => {
             .order("application_submitted_at", { ascending: false, nullsFirst: false })
             .order("created_at", { ascending: false });
           if (error) throw new HttpError(error.message, 500);
-          return json({ data: data || [] });
+          return json({ data: liteRows(data || []) });
         }
         if (name === "payments") {
           const { data, error } = await supabaseAdmin
@@ -1528,6 +1541,18 @@ Deno.serve(async (req: Request) => {
         }
 
         return json({ tenant: updated });
+      }
+
+      const tenantFilesMatch = path.match(/^\/admin\/tenants\/(\d+)\/files$/);
+      if (method === "GET" && tenantFilesMatch) {
+        const { data, error } = await supabaseAdmin
+          .from("tenants")
+          .select("id, photo, id_type_1, id_file_1, id_type_2, id_file_2")
+          .eq("id", Number(tenantFilesMatch[1]))
+          .maybeSingle();
+        if (error) throw new HttpError(error.message, 500);
+        if (!data) throw new HttpError("Tenant not found.", 404);
+        return json({ data });
       }
 
       const tenantMatch = path.match(/^\/admin\/tenants\/(\d+)$/);

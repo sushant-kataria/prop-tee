@@ -1,7 +1,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest, subscribeTableInvalidation } from '../lib/api';
+import { subscribeTableInvalidation } from '../lib/api';
+import { fetchTable, getCachedTable, markTableStale, setCacheUser } from '../lib/tableCache';
 import { getDemoTableData } from '../lib/demoData';
 
 const OWNER_TABLES = new Set([
@@ -16,10 +17,15 @@ const OWNER_TABLES = new Set([
   'payment_claims',
 ]);
 
+const asRows = <T,>(value: unknown): T[] =>
+  Array.isArray(value) ? (value as T[]) : value ? [value as T] : [];
+
 export function useSupabase<T>(tableName: string, _select = '*') {
-  const [data, setData] = useState<T[]>([]);
-  const [loading, setLoading] = useState(true);
   const { session, role, isDemo } = useAuth();
+  const canUseCache = !isDemo && role === 'owner' && OWNER_TABLES.has(tableName);
+  const cached = canUseCache ? getCachedTable(tableName) : undefined;
+  const [data, setData] = useState<T[]>(() => asRows<T>(cached));
+  const [loading, setLoading] = useState(cached === undefined);
 
   const fetchData = useCallback(async () => {
     if (isDemo) {
@@ -38,17 +44,15 @@ export function useSupabase<T>(tableName: string, _select = '*') {
       return;
     }
 
+    setCacheUser(session.user?.email || '');
+    const ready = getCachedTable(tableName);
+    if (ready !== undefined) {
+      setData(asRows<T>(ready));
+      setLoading(false);
+    }
+
     try {
-      const res = await apiRequest<{ data: T[] | T | null }>(
-        `/admin/table?name=${encodeURIComponent(tableName)}`
-      );
-      if (Array.isArray(res?.data)) {
-        setData(res.data);
-      } else if (res?.data) {
-        setData([res.data as T]);
-      } else {
-        setData([]);
-      }
+      setData(asRows<T>(await fetchTable(tableName)));
     } catch (e) {
       console.error(`Error fetching ${tableName}:`, e);
     } finally {
@@ -58,9 +62,7 @@ export function useSupabase<T>(tableName: string, _select = '*') {
 
   useEffect(() => {
     let mounted = true;
-    if (mounted) {
-      fetchData();
-    }
+    fetchData();
 
     const unsubscribe = subscribeTableInvalidation(tableName, () => {
       if (mounted) {
@@ -74,5 +76,10 @@ export function useSupabase<T>(tableName: string, _select = '*') {
     };
   }, [tableName, fetchData]);
 
-  return { data, loading, setData, refresh: fetchData };
+  const refresh = useCallback(() => {
+    markTableStale(tableName);
+    return fetchData();
+  }, [tableName, fetchData]);
+
+  return { data, loading, setData, refresh };
 }
