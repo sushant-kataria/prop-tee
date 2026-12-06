@@ -8,11 +8,12 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import StatCard from '../components/StatCard';
 import RevenueChart from '../components/RevenueChart';
 import TenantDetailsModal from '../components/TenantDetailsModal';
+import PaymentClaimsPanel from '../components/PaymentClaimsPanel';
 import RoomDetailsModal from '../components/RoomDetailsModal';
 import PendingBreakdownModal from '../components/PendingBreakdownModal';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
-import { Tenant, Room, Payment, Expense, RoomHistoryEntry } from '../types';
+import { Tenant, Room, Payment, Expense, RoomHistoryEntry, PaymentClaim } from '../types';
 import { computeTenantBalanceSummary, TenantBalanceSummary } from '../lib/balances';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
@@ -38,6 +39,8 @@ const Dashboard: React.FC = () => {
   const { data: payments, loading: l3 } = useSupabase<Payment>('payments');
   const { data: expenses, loading: l4 } = useSupabase<Expense>('expenses');
   const { data: roomHistory, loading: l5 } = useSupabase<RoomHistoryEntry>('room_history');
+  const { data: paymentClaims } = useSupabase<PaymentClaim>('payment_claims');
+  const pendingClaims = paymentClaims.filter((c) => c.status === 'pending');
   
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7)); // YYYY-MM
 
@@ -208,11 +211,9 @@ This is a gentle reminder from *Ashirwad PG Management* regarding your rent for 
 *Room Number:* ${tenant.roomNumber || 'N/A'}
 *Pending Due:* ₹${tenant.dueAmount.toLocaleString()}
 
-Kindly complete your payment via UPI to:
-*UPI ID:* \`ashirwadpg@upi\`
-*Payment Link / QR:* https://ashirwadpg.com/#/my-payments
+Kindly complete your payment at the earliest.
 
-If you have already paid, please share the transaction screenshot. Thank you!`;
+If you have already paid, please let us know on https://ashirwadpg.com/#/my-payments or share the transaction screenshot. Thank you!`;
 
     const encoded = encodeURIComponent(message);
     const url = `https://wa.me/${cleanPhone}?text=${encoded}`;
@@ -479,6 +480,21 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
           </div>
         )}
       </div>
+
+      {/* Tenants' "I've paid" reports waiting for the owner's check */}
+      {pendingClaims.length > 0 && (
+        <div className="p-3.5 sm:p-4 rounded-2xl border border-amber-500/30 bg-card">
+          <PaymentClaimsPanel
+            claims={pendingClaims}
+            showTenant
+            title="Payment screenshots to check"
+            onOpenTenant={(tenantId) => {
+              const t = tenants.find((x) => String(x.id) === String(tenantId));
+              if (t) setViewingTenant(t);
+            }}
+          />
+        </div>
+      )}
 
       {/* Stats Cards — 2 Columns on Mobile, 4 Columns on Desktop */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
@@ -942,7 +958,7 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
           <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs flex items-center gap-2.5">
             <QrCode className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <p className="text-amber-800 dark:text-amber-300 text-[11px] leading-tight">
-              WhatsApp reminders automatically include your UPI ID (<strong>ashirwadpg@upi</strong>) and online payment link.
+              WhatsApp reminders include a link to the tenant's payments page.
             </p>
           </div>
 

@@ -74,6 +74,26 @@ export interface Payment {
   followup_label?: string | null;
 }
 
+export type PaymentClaimStatus = 'pending' | 'approved' | 'rejected';
+
+/** A tenant's "I've paid" report, waiting for (or after) the owner's check. */
+export interface PaymentClaim {
+  id: number;
+  tenant_id: number;
+  tenant_name?: string | null;
+  room_number?: string | null;
+  amount: number;
+  billing_month: string;
+  method: string;
+  utr?: string | null;
+  screenshot_path?: string | null;
+  status: PaymentClaimStatus;
+  reject_reason?: string | null;
+  payment_id?: number | null;
+  created_at: string;
+  reviewed_at?: string | null;
+}
+
 export interface RoomHistoryEntry {
   id?: string | number;
   room_number: string;

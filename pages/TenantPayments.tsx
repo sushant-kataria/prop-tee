@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Payment, Tenant } from '../types';
+import { Payment, PaymentClaim, Tenant } from '../types';
+import { compressFileWithStats, formatFileSize } from '../lib/files';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { 
   CreditCard, IndianRupee, Calendar, Loader2, QrCode, Copy, Check, 
-  ExternalLink, Smartphone, CheckCircle2, ArrowUpRight 
+  ExternalLink, Smartphone, CheckCircle2, ArrowUpRight, Clock, XCircle, Upload
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,23 +19,27 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 
-const UPI_ID = 'ashirwadpg@upi';
 const PG_NAME = 'Ashirwad PG';
 
 const TenantPayments: React.FC = () => {
   const { user } = useAuth();
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [claims, setClaims] = useState<PaymentClaim[]>([]);
   const [loading, setLoading] = useState(true);
 
   // UPI Payment Modal State
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
-  const [copiedUpi, setCopiedUpi] = useState(false);
   const [payAmount, setPayAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [transactionRef, setTransactionRef] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [billingMonth, setBillingMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [screenshot, setScreenshot] = useState('');
+  const [screenshotInfo, setScreenshotInfo] = useState('');
+  const [compressing, setCompressing] = useState(false);
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
     if (user?.id) {
@@ -46,23 +51,18 @@ const TenantPayments: React.FC = () => {
 
   const fetchTenantAndPayments = async () => {
     try {
-      const res = await apiRequest<{ tenant: Tenant | null; payments: Payment[] }>('/my/dashboard');
+      const res = await apiRequest<{ tenant: Tenant | null; payments: Payment[]; claims?: PaymentClaim[] }>('/my/dashboard');
       if (res?.tenant) {
         setTenant(res.tenant);
         setPayAmount(Number(res.tenant.rentAmount) || 0);
         setPayments(res.payments || []);
+        setClaims(res.claims || []);
       }
     } catch (error) {
       console.error('Error fetching payments:', error);
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleCopyUpi = () => {
-    navigator.clipboard.writeText(UPI_ID);
-    setCopiedUpi(true);
-    setTimeout(() => setCopiedUpi(false), 2000);
   };
 
   const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
@@ -78,44 +78,69 @@ const TenantPayments: React.FC = () => {
     return Math.max(0, rent - totalPaidThisMonth);
   }, [tenant, totalPaidThisMonth]);
 
-  // Generate UPI deep link intent
-  const upiIntentUrl = useMemo(() => {
-    const amount = payAmount || rentDueThisMonth || tenant?.rentAmount || 0;
-    const note = encodeURIComponent(`Rent for ${tenant?.name || 'Ashirwad PG'}`);
-    return `upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent(PG_NAME)}&am=${amount}&cu=INR&tn=${note}`;
-  }, [payAmount, rentDueThisMonth, tenant]);
+  const handleScreenshotPick = async (file: File | undefined) => {
+    if (!file) return;
+    setFormError('');
+    setCompressing(true);
+    try {
+      const res = await compressFileWithStats(file, { maxEdge: 1400, targetBytes: 400 * 1024 });
+      if (!res.dataUrl.startsWith('data:image/')) {
+        setFormError('Please choose an image of the payment (JPG, PNG or a phone screenshot).');
+        return;
+      }
+      setScreenshot(res.dataUrl);
+      setScreenshotInfo(`Screenshot attached (${formatFileSize(res.compressedBytes)})`);
+    } catch (err: any) {
+      setFormError(err?.message || 'Could not read that image. Please try another one.');
+    } finally {
+      setCompressing(false);
+    }
+  };
+
+  const resetPayForm = () => {
+    setTransactionRef('');
+    setScreenshot('');
+    setScreenshotInfo('');
+    setFormError('');
+    setBillingMonth(new Date().toISOString().slice(0, 7));
+  };
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tenant) return;
+    setFormError('');
 
     setSubmitting(true);
     try {
-      const res = await apiRequest<{ payment: Payment }>('/my/payments', {
+      const res = await apiRequest<{ claim: PaymentClaim }>('/my/payments', {
         method: 'POST',
         body: JSON.stringify({
           amount: Number(payAmount) || Number(tenant.rentAmount) || 0,
           method: paymentMethod || 'UPI',
+          billingMonth,
+          utr: transactionRef.trim() || undefined,
+          screenshot: screenshot || undefined,
         }),
       });
 
       setPaymentSuccess(true);
-      if (res?.payment) {
-        setPayments(prev => [res.payment, ...prev]);
+      if (res?.claim) {
+        setClaims(prev => [res.claim, ...prev]);
       }
-      
+
       setTimeout(() => {
         setIsPayModalOpen(false);
         setPaymentSuccess(false);
-        setTransactionRef('');
-      }, 2000);
-    } catch (err) {
-      console.error('Failed to submit payment:', err);
-      alert('Failed to record payment. Please try again.');
+        resetPayForm();
+      }, 2500);
+    } catch (err: any) {
+      setFormError(err?.message || 'Could not send your payment. Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  const visibleClaims = claims.filter(c => c.status !== 'approved').slice(0, 6);
 
   if (loading) {
     return (
@@ -146,7 +171,7 @@ const TenantPayments: React.FC = () => {
           className="bg-primary text-primary-foreground font-semibold h-10 px-4 gap-2 shadow-sm shrink-0"
         >
           <Smartphone className="size-4" />
-          Pay Rent via UPI
+          I've paid rent
         </Button>
       </div>
 
@@ -181,6 +206,38 @@ const TenantPayments: React.FC = () => {
         </div>
       )}
 
+      {/* Payments the tenant reported that the owner has not approved yet */}
+      {visibleClaims.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-foreground">Sent for the owner's check</h3>
+          {visibleClaims.map((claim) => (
+            <div
+              key={claim.id}
+              className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
+                claim.status === 'rejected' ? 'border-destructive/30 bg-destructive/5' : 'border-amber-500/30 bg-amber-500/5'
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">
+                  ₹{Number(claim.amount).toLocaleString('en-IN')}{' '}
+                  <span className="font-normal text-muted-foreground">for {claim.billing_month}</span>
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {claim.status === 'rejected'
+                    ? `Not accepted${claim.reject_reason ? `: ${claim.reject_reason}` : ''}. Please contact the PG office.`
+                    : 'Waiting for the owner to check. It will show in your receipts once approved.'}
+                </p>
+              </div>
+              {claim.status === 'rejected' ? (
+                <XCircle className="size-5 text-destructive shrink-0" />
+              ) : (
+                <Clock className="size-5 text-amber-600 shrink-0" />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Payment Transactions Register */}
       {payments.length === 0 ? (
         <div className="text-center py-16 border border-dashed border-border rounded-2xl bg-card/50">
@@ -195,7 +252,7 @@ const TenantPayments: React.FC = () => {
             className="mt-4 text-xs gap-1.5"
             onClick={() => setIsPayModalOpen(true)}
           >
-            <Smartphone className="size-3.5" /> Pay Now via UPI
+            <Smartphone className="size-3.5" /> I've paid rent
           </Button>
         </div>
       ) : (
@@ -256,57 +313,23 @@ const TenantPayments: React.FC = () => {
           <DialogHeader>
             <DialogTitle className="text-lg font-bold flex items-center gap-2">
               <Smartphone className="size-5 text-primary" />
-              Pay Rent via UPI
+              Report a rent payment
             </DialogTitle>
             <DialogDescription>
-              Pay directly using Google Pay, PhonePe, Paytm, or BHIM.
+              Already paid? Tell the owner here. It shows in your receipts once they check it.
             </DialogDescription>
           </DialogHeader>
 
           {paymentSuccess ? (
             <div className="py-8 text-center space-y-3 animate-in zoom-in-95">
               <CheckCircle2 className="size-14 text-emerald-500 mx-auto" />
-              <h3 className="text-lg font-bold text-foreground">Payment Recorded!</h3>
+              <h3 className="text-lg font-bold text-foreground">Sent for checking</h3>
               <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-                Thank you! Your payment receipt has been appended to your history.
+                Thank you! The owner will check your payment, and it will show in your receipts once approved.
               </p>
             </div>
           ) : (
             <form onSubmit={handleRecordPayment} className="space-y-4 pt-1">
-              {/* UPI ID Box with Copy Button */}
-              <div className="p-3.5 rounded-xl bg-secondary/50 border border-border space-y-2">
-                <p className="text-xs text-muted-foreground font-medium">Ashirwad PG Official UPI ID</p>
-                <div className="flex items-center justify-between bg-background p-2.5 rounded-lg border border-border">
-                  <span className="font-mono font-bold text-sm text-foreground">{UPI_ID}</span>
-                  <Button 
-                    type="button"
-                    size="sm" 
-                    variant="ghost" 
-                    onClick={handleCopyUpi} 
-                    className="h-7 px-2.5 text-xs gap-1 text-primary hover:text-primary"
-                  >
-                    {copiedUpi ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
-                    {copiedUpi ? 'Copied' : 'Copy'}
-                  </Button>
-                </div>
-              </div>
-
-              {/* Direct UPI Intent Button (Mobile) */}
-              <a 
-                href={upiIntentUrl}
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 px-4 rounded-lg flex items-center justify-center gap-2 text-sm shadow-sm transition-colors text-center"
-              >
-                <Smartphone className="size-4" />
-                Pay via UPI App (GPay / PhonePe)
-                <ArrowUpRight className="size-4" />
-              </a>
-
-              <div className="relative flex py-1 items-center">
-                <div className="flex-grow border-t border-border"></div>
-                <span className="flex-shrink mx-3 text-[11px] text-muted-foreground uppercase font-semibold">Or Record Details</span>
-                <div className="flex-grow border-t border-border"></div>
-              </div>
-
               {/* Amount Input */}
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-foreground">Amount (₹)</label>
@@ -320,6 +343,18 @@ const TenantPayments: React.FC = () => {
                 />
               </div>
 
+              {/* Month this payment is for */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-foreground">Rent for month</label>
+                <Input
+                  type="month"
+                  required
+                  value={billingMonth}
+                  onChange={(e) => setBillingMonth(e.target.value)}
+                  className="h-10 text-sm"
+                />
+              </div>
+
               {/* Payment Mode */}
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-foreground">Payment Mode</label>
@@ -329,7 +364,7 @@ const TenantPayments: React.FC = () => {
                   className="w-full h-10 px-3 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 >
                   <option value="UPI">UPI (GPay / PhonePe / Paytm)</option>
-                  <option value="Net Banking">Net Banking / IMPS</option>
+                  <option value="Bank Transfer">Net Banking / IMPS</option>
                   <option value="Cash">Cash to Warden</option>
                 </select>
               </div>
@@ -346,13 +381,40 @@ const TenantPayments: React.FC = () => {
                 />
               </div>
 
+              {/* Payment screenshot */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-foreground flex items-center gap-1.5">
+                  <Upload className="size-3.5" />
+                  Payment screenshot (optional)
+                </label>
+                <Input
+                  type="file"
+                  accept="image/*,.heic,.heif"
+                  onChange={(e) => handleScreenshotPick(e.target.files?.[0])}
+                  className="h-10 text-xs"
+                />
+                {compressing && (
+                  <p className="text-xs text-primary flex items-center gap-1.5">
+                    <Loader2 className="size-3.5 animate-spin" /> Preparing image...
+                  </p>
+                )}
+                {screenshotInfo && (
+                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{screenshotInfo}</p>
+                )}
+                {screenshot && (
+                  <img src={screenshot} alt="Payment screenshot" className="mt-1 h-24 rounded border border-border object-cover" />
+                )}
+              </div>
+
+              {formError && <p className="text-xs text-destructive">{formError}</p>}
+
               <Button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || compressing}
                 className="w-full h-10 font-semibold text-sm"
               >
                 {submitting ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
-                {submitting ? 'Recording Payment...' : 'I Have Paid — Save Receipt'}
+                {submitting ? 'Sending...' : "I've Paid: Send for Owner's Check"}
               </Button>
             </form>
           )}
