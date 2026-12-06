@@ -4,6 +4,8 @@ import { MessageSquare, Plus, AlertCircle, Loader2, X, Save } from 'lucide-react
 import { useAuth } from '../context/AuthContext';
 import { trackEvent } from '../lib/analytics';
 import { apiRequest } from '../lib/api';
+import { toast } from '../lib/toast';
+import { PageSkeleton } from '@/components/ui/skeleton';
 
 
 const TenantComplaints: React.FC = () => {
@@ -51,12 +53,12 @@ const TenantComplaints: React.FC = () => {
     e.preventDefault();
     
     if (isDemo) {
-      alert("Demo Mode: Cannot submit complaints in demo mode.");
+      toast("Demo Mode: Cannot submit complaints in demo mode.");
       return;
     }
 
     if (!allowed || !tenantId) {
-      alert('Complaints are available after the office assigns you a room.');
+      toast('Complaints are available after the office assigns you a room.');
       return;
     }
     
@@ -76,18 +78,13 @@ const TenantComplaints: React.FC = () => {
       fetchComplaints();
     } catch (error: any) {
       console.error('Error submitting complaint:', error);
-      alert(`Failed to submit complaint: ${error.message}`);
+      toast(`Failed to submit complaint: ${error.message}`);
     }
   };
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Loading complaints...</p>
-        </div>
-      </div>
+      <PageSkeleton cards={0} rows={3} />
     );
   }
 

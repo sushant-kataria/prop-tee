@@ -18,6 +18,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { PageSkeleton } from '@/components/ui/skeleton';
 
 const PG_NAME = 'Ashirwad PG';
 
@@ -144,12 +145,7 @@ const TenantPayments: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="size-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Loading payments...</p>
-        </div>
-      </div>
+      <PageSkeleton cards={2} rows={4} />
     );
   }
 

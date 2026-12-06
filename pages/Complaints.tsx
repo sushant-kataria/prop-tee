@@ -9,6 +9,8 @@ import { apiRequest, invalidateTables } from '../lib/api';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { toast } from '../lib/toast';
+import { ListRowsSkeleton } from '@/components/ui/skeleton';
 
 const Complaints: React.FC = () => {
   const { data: complaints, loading, setData: setComplaints } = useComplaints();
@@ -23,7 +25,7 @@ const Complaints: React.FC = () => {
 
   const updateStatus = async (id: string | number, status: 'Resolved' | 'In Progress') => {
     if (isDemo) {
-      alert("Demo Mode: Cannot update complaint status.");
+      toast("Demo Mode: Cannot update complaint status.");
       return;
     }
 
@@ -58,12 +60,12 @@ const Complaints: React.FC = () => {
 
   const handleDeleteComplaint = (id: string | number) => {
     if (isDemo) {
-      alert("Action Restricted: You are in Demo Mode. Cannot delete real data.");
+      toast("Action Restricted: You are in Demo Mode. Cannot delete real data.");
       return;
     }
 
     if (!id) {
-      alert("Error: Complaint ID missing.");
+      toast("Error: Complaint ID missing.");
       return;
     }
 
@@ -86,7 +88,7 @@ const Complaints: React.FC = () => {
       invalidateTables('complaints');
     } catch (e: any) {
       console.error('Delete failed:', e);
-      alert(`Failed to delete complaint: ${e.message}`);
+      toast(`Failed to delete complaint: ${e.message}`);
       setComplaints(prev);
     }
   };
@@ -139,8 +141,8 @@ const Complaints: React.FC = () => {
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <div className="animate-spin rounded-full size-8 border-b-2 border-primary"></div>
+        <div className="rounded-[28px] bg-card border border-border/70 overflow-hidden">
+          <ListRowsSkeleton rows={4} />
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">

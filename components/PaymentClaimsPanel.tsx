@@ -4,6 +4,7 @@ import { PaymentClaim } from '../types';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { Button } from '@/components/ui/button';
 import DocumentPreviewModal from './DocumentPreviewModal';
+import { confirmDialog } from '../lib/toast';
 
 interface PaymentClaimsPanelProps {
   claims: PaymentClaim[];
@@ -70,9 +71,10 @@ const PaymentClaimsPanel: React.FC<PaymentClaimsPanelProps> = ({
       if (input === null) return;
       reason = input.trim();
     } else if (
-      !window.confirm(
-        `Approve ₹${Number(claim.amount).toLocaleString('en-IN')} for ${monthLabel(claim.billing_month)}? This records it as rent paid.`
-      )
+      !(await confirmDialog(
+        `Approve ₹${Number(claim.amount).toLocaleString('en-IN')} for ${monthLabel(claim.billing_month)}?`,
+        { description: 'This records it as rent paid.', confirmLabel: 'Approve' }
+      ))
     ) {
       return;
     }

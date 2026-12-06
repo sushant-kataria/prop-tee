@@ -26,6 +26,7 @@ import { Loader2 } from 'lucide-react';
 import TenantLayout from './components/TenantLayout';
 import TenantPayments from './pages/TenantPayments';
 import TenantComplaints from './pages/TenantComplaints';
+import Toaster from './components/ui/toaster';
 
 /**
  * Protected Route — requires a real Supabase session or demo mode.
@@ -367,6 +368,7 @@ const AppContent: React.FC = () => {
   return (
     <Router>
       <AppRoutes />
+      <Toaster />
     </Router>
   );
 };

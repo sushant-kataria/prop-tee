@@ -27,6 +27,8 @@ import {
   getPaymentBillingMonth,
   TenantBalanceSummary,
 } from '../lib/balances';
+import { toast } from '../lib/toast';
+import { ListRowsSkeleton } from '@/components/ui/skeleton';
 
 const formatMonthLabel = formatBillingMonthShort;
 
@@ -110,12 +112,12 @@ const Tenants: React.FC = () => {
     e.stopPropagation();
 
     if (isDemo) {
-      alert('Action Restricted: You are in Demo Mode.');
+      toast('Action Restricted: You are in Demo Mode.');
       return;
     }
 
     if (!tenant.id) {
-      alert('Error: Tenant ID is missing.');
+      toast('Error: Tenant ID is missing.');
       return;
     }
 
@@ -134,10 +136,10 @@ const Tenants: React.FC = () => {
       });
       setTenants((prev) => prev.filter((t) => t.id !== tenant.id));
       invalidateTables('tenants', 'rooms', 'payments', 'complaints', 'applications', 'room_history');
-      alert(`✅ ${tenant.name} has been deleted successfully.`);
+      toast.success(`${tenant.name} deleted`);
     } catch (e: any) {
       console.error('❌ Delete failed:', e);
-      alert(e.message || 'Failed to delete tenant. Please check your connection or permissions.');
+      toast(e.message || 'Failed to delete tenant. Please check your connection or permissions.');
     }
   };
 
@@ -145,12 +147,12 @@ const Tenants: React.FC = () => {
     e.stopPropagation();
 
     if (isDemo) {
-      alert('Action Restricted: You are in Demo Mode.');
+      toast('Action Restricted: You are in Demo Mode.');
       return;
     }
 
     if (!tenant.id) {
-      alert('Error: Tenant ID is missing.');
+      toast('Error: Tenant ID is missing.');
       return;
     }
 
@@ -160,7 +162,7 @@ const Tenants: React.FC = () => {
     }
 
     if (!cleanPhone || cleanPhone.length < 10) {
-      alert("❌ Invalid phone number. Please update the tenant's phone number first.");
+      toast("❌ Invalid phone number. Please update the tenant's phone number first.");
       return;
     }
 
@@ -188,16 +190,13 @@ const Tenants: React.FC = () => {
       const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
       window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
 
-      setTimeout(() => {
-        alert(
-          `✅ Invitation created successfully!\n\n` +
-            `📱 WhatsApp should open with the message.\n\n` +
-            `If WhatsApp didn't open, share this link:\n${inviteLink}`
-        );
-      }, 500);
+      toast.success('Invitation created', {
+        description: "WhatsApp should open with the message. If it didn't, copy the link and send it yourself.",
+        action: { label: 'Copy link', onClick: () => { void navigator.clipboard?.writeText(inviteLink); } },
+      });
     } catch (error: any) {
       console.error('❌ Error creating invitation:', error);
-      alert(`❌ Failed to create invitation.\n\nError: ${error.message}\n\nPlease try again.`);
+      toast.error('Could not create the invitation', { description: error.message });
     }
   };
 
@@ -424,7 +423,7 @@ const Tenants: React.FC = () => {
       {/* Grouped Tenant Directory Card */}
       <div className="rounded-[28px] bg-card border border-border/70 divide-y divide-border/70 shadow-xs overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-xs text-muted-foreground">Loading tenants...</div>
+          <ListRowsSkeleton rows={7} />
         ) : filteredRows.length === 0 ? (
           <div className="p-8 text-center text-xs text-muted-foreground">
             No tenants match the current filter.

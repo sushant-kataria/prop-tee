@@ -19,6 +19,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { insertPendingTenant } from '../lib/cloudTenants';
 import { apiRequest } from '../lib/api';
+import { PageSkeleton } from '@/components/ui/skeleton';
 
 const TenantDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -97,12 +98,7 @@ const TenantDashboard: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Loading your dashboard...</p>
-        </div>
-      </div>
+      <PageSkeleton cards={2} rows={3} />
     );
   }
 

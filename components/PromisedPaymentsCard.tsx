@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Payment, RoomHistoryEntry, Tenant } from '../types';
 import { computeTenantBalanceSummary } from '../lib/balances';
 import { apiRequest, invalidateTables } from '../lib/api';
+import { toast, confirmDialog } from '../lib/toast';
 
 interface Props {
   tenants: Tenant[];
@@ -66,7 +67,7 @@ const PromisedPaymentsCard: React.FC<Props> = ({ tenants, payments, roomHistory,
   const total = promises.reduce((sum, p) => sum + p.due, 0);
 
   const clearPromise = async (tenant: Tenant) => {
-    if (!window.confirm(`Remove ${tenant.name}'s pay-by date?`)) return;
+    if (!(await confirmDialog(`Remove ${tenant.name}'s pay-by date?`, { confirmLabel: 'Remove', danger: true }))) return;
     setClearingId(tenant.id);
     try {
       await apiRequest(`/admin/tenants/${tenant.id}`, {
@@ -75,7 +76,7 @@ const PromisedPaymentsCard: React.FC<Props> = ({ tenants, payments, roomHistory,
       });
       invalidateTables('tenants');
     } catch (err: any) {
-      alert(err?.message || 'Could not remove the date.');
+      toast(err?.message || 'Could not remove the date.');
     } finally {
       setClearingId(null);
     }
