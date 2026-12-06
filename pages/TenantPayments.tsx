@@ -19,7 +19,6 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 
-const UPI_ID = 'ashirwadpg@upi';
 const PG_NAME = 'Ashirwad PG';
 
 const TenantPayments: React.FC = () => {
@@ -31,7 +30,6 @@ const TenantPayments: React.FC = () => {
 
   // UPI Payment Modal State
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
-  const [copiedUpi, setCopiedUpi] = useState(false);
   const [payAmount, setPayAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [transactionRef, setTransactionRef] = useState('');
@@ -67,12 +65,6 @@ const TenantPayments: React.FC = () => {
     }
   };
 
-  const handleCopyUpi = () => {
-    navigator.clipboard.writeText(UPI_ID);
-    setCopiedUpi(true);
-    setTimeout(() => setCopiedUpi(false), 2000);
-  };
-
   const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
 
   const totalPaidThisMonth = useMemo(() => {
@@ -85,13 +77,6 @@ const TenantPayments: React.FC = () => {
     const rent = Number(tenant?.rentAmount) || 0;
     return Math.max(0, rent - totalPaidThisMonth);
   }, [tenant, totalPaidThisMonth]);
-
-  // Generate UPI deep link intent
-  const upiIntentUrl = useMemo(() => {
-    const amount = payAmount || rentDueThisMonth || tenant?.rentAmount || 0;
-    const note = encodeURIComponent(`Rent for ${tenant?.name || 'Ashirwad PG'}`);
-    return `upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent(PG_NAME)}&am=${amount}&cu=INR&tn=${note}`;
-  }, [payAmount, rentDueThisMonth, tenant]);
 
   const handleScreenshotPick = async (file: File | undefined) => {
     if (!file) return;
@@ -124,10 +109,6 @@ const TenantPayments: React.FC = () => {
     e.preventDefault();
     if (!tenant) return;
     setFormError('');
-    if (!screenshot && paymentMethod !== 'Cash') {
-      setFormError('Please attach a screenshot of your payment so the owner can check it.');
-      return;
-    }
 
     setSubmitting(true);
     try {
@@ -190,7 +171,7 @@ const TenantPayments: React.FC = () => {
           className="bg-primary text-primary-foreground font-semibold h-10 px-4 gap-2 shadow-sm shrink-0"
         >
           <Smartphone className="size-4" />
-          Pay Rent via UPI
+          I've paid rent
         </Button>
       </div>
 
@@ -271,7 +252,7 @@ const TenantPayments: React.FC = () => {
             className="mt-4 text-xs gap-1.5"
             onClick={() => setIsPayModalOpen(true)}
           >
-            <Smartphone className="size-3.5" /> Pay Now via UPI
+            <Smartphone className="size-3.5" /> I've paid rent
           </Button>
         </div>
       ) : (
@@ -332,10 +313,10 @@ const TenantPayments: React.FC = () => {
           <DialogHeader>
             <DialogTitle className="text-lg font-bold flex items-center gap-2">
               <Smartphone className="size-5 text-primary" />
-              Pay Rent via UPI
+              Report a rent payment
             </DialogTitle>
             <DialogDescription>
-              Pay directly using Google Pay, PhonePe, Paytm, or BHIM.
+              Already paid? Tell the owner here. It shows in your receipts once they check it.
             </DialogDescription>
           </DialogHeader>
 
@@ -349,40 +330,6 @@ const TenantPayments: React.FC = () => {
             </div>
           ) : (
             <form onSubmit={handleRecordPayment} className="space-y-4 pt-1">
-              {/* UPI ID Box with Copy Button */}
-              <div className="p-3.5 rounded-xl bg-secondary/50 border border-border space-y-2">
-                <p className="text-xs text-muted-foreground font-medium">Ashirwad PG Official UPI ID</p>
-                <div className="flex items-center justify-between bg-background p-2.5 rounded-lg border border-border">
-                  <span className="font-mono font-bold text-sm text-foreground">{UPI_ID}</span>
-                  <Button 
-                    type="button"
-                    size="sm" 
-                    variant="ghost" 
-                    onClick={handleCopyUpi} 
-                    className="h-7 px-2.5 text-xs gap-1 text-primary hover:text-primary"
-                  >
-                    {copiedUpi ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
-                    {copiedUpi ? 'Copied' : 'Copy'}
-                  </Button>
-                </div>
-              </div>
-
-              {/* Direct UPI Intent Button (Mobile) */}
-              <a 
-                href={upiIntentUrl}
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 px-4 rounded-lg flex items-center justify-center gap-2 text-sm shadow-sm transition-colors text-center"
-              >
-                <Smartphone className="size-4" />
-                Pay via UPI App (GPay / PhonePe)
-                <ArrowUpRight className="size-4" />
-              </a>
-
-              <div className="relative flex py-1 items-center">
-                <div className="flex-grow border-t border-border"></div>
-                <span className="flex-shrink mx-3 text-[11px] text-muted-foreground uppercase font-semibold">After paying, send proof</span>
-                <div className="flex-grow border-t border-border"></div>
-              </div>
-
               {/* Amount Input */}
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-foreground">Amount (₹)</label>
@@ -438,7 +385,7 @@ const TenantPayments: React.FC = () => {
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-foreground flex items-center gap-1.5">
                   <Upload className="size-3.5" />
-                  Payment screenshot {paymentMethod === 'Cash' ? '(optional for cash)' : '*'}
+                  Payment screenshot (optional)
                 </label>
                 <Input
                   type="file"

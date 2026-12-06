@@ -47,7 +47,6 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
       `Hello *${tenant.name}* (Room ${tenant.roomNumber || 'N/A'}),\n\n` +
       `Your pending PG rent balance up to *${formatBillingMonthShort(selectedMonth)}* is *₹${summary.totalPending.toLocaleString('en-IN')}*:\n` +
       `${breakdownLines}\n\n` +
-      `*UPI ID:* ashirwadpg@upi\n` +
       `Please settle the pending balance at your earliest convenience. Thank you!`;
 
     window.open(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');

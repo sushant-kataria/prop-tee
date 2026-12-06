@@ -211,11 +211,9 @@ This is a gentle reminder from *Ashirwad PG Management* regarding your rent for 
 *Room Number:* ${tenant.roomNumber || 'N/A'}
 *Pending Due:* ₹${tenant.dueAmount.toLocaleString()}
 
-Kindly complete your payment via UPI to:
-*UPI ID:* \`ashirwadpg@upi\`
-*Payment Link / QR:* https://ashirwadpg.com/#/my-payments
+Kindly complete your payment at the earliest.
 
-If you have already paid, please share the transaction screenshot. Thank you!`;
+If you have already paid, please let us know on https://ashirwadpg.com/#/my-payments or share the transaction screenshot. Thank you!`;
 
     const encoded = encodeURIComponent(message);
     const url = `https://wa.me/${cleanPhone}?text=${encoded}`;
@@ -960,7 +958,7 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
           <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs flex items-center gap-2.5">
             <QrCode className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <p className="text-amber-800 dark:text-amber-300 text-[11px] leading-tight">
-              WhatsApp reminders automatically include your UPI ID (<strong>ashirwadpg@upi</strong>) and online payment link.
+              WhatsApp reminders include a link to the tenant's payments page.
             </p>
           </div>
 

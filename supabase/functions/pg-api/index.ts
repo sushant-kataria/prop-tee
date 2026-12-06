@@ -791,9 +791,6 @@ Deno.serve(async (req: Request) => {
       const utr = String(body.utr || "").trim().slice(0, 64) || null;
       const screenshot = typeof body.screenshot === "string" ? body.screenshot : "";
 
-      if (!screenshot && methodVal !== "Cash") {
-        throw new HttpError("Please attach a screenshot of the payment.", 400);
-      }
 
       const { count: pendingCount } = await supabaseAdmin
         .from("payment_claims")
