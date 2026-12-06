@@ -98,7 +98,7 @@ const AdminLogin: React.FC = () => {
             </p>
             <Button className="w-full" onClick={handleSubmit} disabled={busy || !workosReady}>
               {(busy || !workosReady) && <Loader2 className="size-4 animate-spin" />}
-              {workosReady ? 'Continue with WorkOS' : 'Starting WorkOS…'}
+              {workosReady ? 'Continue' : 'Starting…'}
             </Button>
             {error && (
               <Alert>
