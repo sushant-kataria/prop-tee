@@ -200,20 +200,6 @@ async function findCallerTenant(caller: VerifiedCaller) {
   return null;
 }
 
-async function findTenantByRoomAndPhone(room: string, phoneDigits: string) {
-  const { data, error } = await supabaseAdmin
-    .from("tenants")
-    .select("*")
-    .eq("roomNumber", room)
-    .neq("status", "Left");
-  if (error) throw new HttpError(error.message, 500);
-  return (
-    (data || []).find(
-      (t: any) => String(t.phone || "").replace(/\D/g, "").slice(-10) === phoneDigits
-    ) || null
-  );
-}
-
 async function adjustRoomOccupancy(roomNumber: string | null | undefined, delta: number) {
   const cleanRoom = roomNumber?.trim();
   if (!cleanRoom) return;
@@ -258,6 +244,20 @@ function generateInviteToken(): string {
   const randomBytes = new Uint8Array(18);
   crypto.getRandomValues(randomBytes);
   return Array.from(randomBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function findTenantByRoomAndPhone(room: string, phoneDigits: string) {
+  const { data, error } = await supabaseAdmin
+    .from("tenants")
+    .select("*")
+    .eq("roomNumber", room)
+    .neq("status", "Left");
+  if (error) throw new HttpError(error.message, 500);
+  return (
+    (data || []).find(
+      (t: any) => String(t.phone || "").replace(/\D/g, "").slice(-10) === phoneDigits
+    ) || null
+  );
 }
 
 function maskEmail(email: string): string {
