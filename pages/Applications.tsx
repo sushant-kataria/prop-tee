@@ -36,6 +36,9 @@ import TenantDetailsModal from '../components/TenantDetailsModal';
 import DocumentPreviewModal from '../components/DocumentPreviewModal';
 import { getDemoTableData } from '../lib/demoData';
 import { Tenant } from '../types';
+import { apiRequest } from '../lib/api';
+import { DEFAULT_RENT_RATES, RentChoice, RentRates, finalRent, loadRentRates, rentPayload } from '../lib/rent';
+import RentFields from '../components/RentFields';
 
 type FilterTab = 'submitted' | 'current' | 'approved' | 'rejected';
 
@@ -56,6 +59,23 @@ const Applications: React.FC = () => {
   const [allotFor, setAllotFor] = useState<CloudTenant | null>(null);
   const [roomNumber, setRoomNumber] = useState('');
   const [rentAmount, setRentAmount] = useState('6500');
+  const [rates, setRates] = useState<RentRates>(DEFAULT_RENT_RATES);
+  const [rentChoice, setRentChoice] = useState<RentChoice>({ occupancy: 'bed', usesGeyser: false, customRent: '' });
+  const [roomTypes, setRoomTypes] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!allotFor) return;
+    loadRentRates().then(setRates);
+    setRentChoice({ occupancy: 'bed', usesGeyser: false, customRent: '' });
+    apiRequest<{ data: any[] }>('/admin/table?name=rooms')
+      .then((res) =>
+        setRoomTypes(Object.fromEntries((res?.data || []).map((r: any) => [String(r.number), String(r.type || '')])))
+      )
+      .catch(() => setRoomTypes({}));
+  }, [allotFor]);
+
+  const allotRoomType = roomTypes[roomNumber.trim()];
+  const allotRent = finalRent(allotRoomType, rentChoice, rates) ?? (Number(rentAmount) || 0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [pvrBusyId, setPvrBusyId] = useState<string | number | null>(null);
@@ -207,7 +227,13 @@ const Applications: React.FC = () => {
     setError('');
     setBusy(true);
     try {
-      await approveCloudTenant(allotFor.id, roomNumber, Number(rentAmount) || 6500, user.id);
+      await approveCloudTenant(
+        allotFor.id,
+        roomNumber,
+        allotRent,
+        user.id,
+        allotRoomType ? rentPayload(rentChoice) : undefined
+      );
       setAllotFor(null);
       setRoomNumber('');
       await refresh();
@@ -634,10 +660,19 @@ const Applications: React.FC = () => {
                   <Label>Room number</Label>
                   <Input value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} placeholder="e.g. 101" />
                 </div>
-                <div className="space-y-2">
-                  <Label>Monthly rent (₹)</Label>
-                  <Input type="number" min={1} value={rentAmount} onChange={(e) => setRentAmount(e.target.value)} />
-                </div>
+                {allotRoomType ? (
+                  <RentFields roomType={allotRoomType} value={rentChoice} onChange={setRentChoice} rates={rates} />
+                ) : (
+                  <div className="space-y-2">
+                    <Label>Monthly rent (₹)</Label>
+                    <Input type="number" min={1} value={rentAmount} onChange={(e) => setRentAmount(e.target.value)} />
+                    {roomNumber.trim() && (
+                      <p className="text-[11px] text-muted-foreground">
+                        Room {roomNumber.trim()} isn't in your room list, so enter the rent by hand.
+                      </p>
+                    )}
+                  </div>
+                )}
                 {error && <p className="text-sm text-destructive">{error}</p>}
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" onClick={() => setAllotFor(null)}>Cancel</Button>

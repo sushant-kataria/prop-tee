@@ -4,6 +4,8 @@ import { RoomStatus, Room } from '../types';
 import { trackEvent } from '../lib/analytics';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { DEFAULT_RENT_RATES, RentChoice, RentRates, finalRent, loadRentRates, rentPayload } from '../lib/rent';
+import RentFields from './RentFields';
 
 interface AddTenantModalProps {
   isOpen: boolean;
@@ -16,6 +18,8 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
   const [availableRooms, setAvailableRooms] = useState<Room[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [error, setError] = useState('');
+  const [rates, setRates] = useState<RentRates>(DEFAULT_RENT_RATES);
+  const [rentChoice, setRentChoice] = useState<RentChoice>({ occupancy: 'bed', usesGeyser: false, customRent: '' });
 
   const [formData, setFormData] = useState({
     name: '',
@@ -29,6 +33,8 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
   useEffect(() => {
     if (isOpen) {
       fetchRooms();
+      loadRentRates().then(setRates);
+      setRentChoice({ occupancy: 'bed', usesGeyser: false, customRent: '' });
       setFormData({
         name: '',
         roomNumber: '',
@@ -77,6 +83,8 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
 
   if (!isOpen) return null;
 
+  const selectedRoomType = availableRooms.find((r) => String(r.number) === String(formData.roomNumber))?.type;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isDemo) {
@@ -103,7 +111,8 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
           roomNumber: formData.roomNumber || null,
           phone: formData.phone.trim(),
           email: formData.email.toLowerCase().trim(),
-          rentAmount: Number(formData.rentAmount) || 0,
+          rentAmount: finalRent(selectedRoomType, rentChoice, rates) ?? (Number(rentChoice.customRent) || 0),
+          ...(formData.roomNumber ? rentPayload(rentChoice) : {}),
           joinDate: formData.joinDate,
         }),
       });
@@ -121,7 +130,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-background w-full max-w-md rounded-xl shadow-2xl border border-border flex flex-col animate-in zoom-in-95 duration-200">
+      <div className="bg-background w-full max-w-md rounded-xl shadow-2xl border border-border flex flex-col max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="flex justify-between items-center p-4 border-b border-border">
           <h3 className="text-lg font-semibold text-foreground">Add New Tenant</h3>
@@ -196,11 +205,10 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
                 value={formData.roomNumber}
                 onChange={e => {
                   const selectedRoom = availableRooms.find(r => String(r.number) === e.target.value);
-                  setFormData({
-                    ...formData, 
-                    roomNumber: e.target.value,
-                    rentAmount: selectedRoom ? selectedRoom.price.toString() : formData.rentAmount
-                  });
+                  setFormData({ ...formData, roomNumber: e.target.value });
+                  if (selectedRoom && selectedRoom.type !== 'Double') {
+                    setRentChoice({ ...rentChoice, occupancy: 'bed' });
+                  }
                 }}
                 className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none cursor-pointer"
               >
@@ -219,23 +227,11 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
               </select>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground uppercase flex items-center gap-1">
-                <IndianRupee className="w-3 h-3" />
-                Rent (₹)
-              </label>
-              <input 
-                required
-                type="number"
-                min="0"
-                step="100"
-                value={formData.rentAmount}
-                onChange={e => setFormData({...formData, rentAmount: e.target.value})}
-                className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
-                placeholder="15000"
-              />
-            </div>
           </div>
+
+          {formData.roomNumber && (
+            <RentFields roomType={selectedRoomType} value={rentChoice} onChange={setRentChoice} rates={rates} />
+          )}
 
           {/* Join Date */}
           <div className="space-y-2">

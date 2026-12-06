@@ -3,6 +3,8 @@ import { X, Save, Loader2 } from 'lucide-react';
 import { RoomStatus, Room, Tenant } from '../types';
 import { trackEvent } from '../lib/analytics';
 import { apiRequest, invalidateTables } from '../lib/api';
+import { DEFAULT_RENT_RATES, RentChoice, RentRates, choiceFromTenant, finalRent, loadRentRates, rentPayload } from '../lib/rent';
+import RentFields from './RentFields';
 
 interface EditTenantModalProps {
   isOpen: boolean;
@@ -15,6 +17,9 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [availableRooms, setAvailableRooms] = useState<Room[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
+  const [rates, setRates] = useState<RentRates>(DEFAULT_RENT_RATES);
+  const [rentChoice, setRentChoice] = useState<RentChoice>({ occupancy: 'bed', usesGeyser: false, customRent: '' });
+  const [applyThisMonth, setApplyThisMonth] = useState(false);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -35,6 +40,9 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
         rentAmount: String(tenant.rentAmount ?? 0),
         joinDate: tenant.joinDate || ''
       });
+      setRentChoice(choiceFromTenant(tenant));
+      setApplyThisMonth(false);
+      loadRentRates().then(setRates);
       fetchRooms();
     }
   }, [isOpen, tenant]);
@@ -71,6 +79,10 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
 
   if (!isOpen || !tenant) return null;
 
+  const selectedRoomType = availableRooms.find((r) => String(r.number) === String(formData.roomNumber))?.type;
+  const newRent = formData.roomNumber ? finalRent(selectedRoomType, rentChoice, rates) : null;
+  const rentChanges = newRent !== null && Number(newRent) !== Number(tenant.rentAmount || 0);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -82,7 +94,8 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
           roomNumber: formData.roomNumber || null,
           phone: formData.phone,
           email: formData.email,
-          rentAmount: Number(formData.rentAmount),
+          ...rentPayload(rentChoice),
+          applyThisMonth: rentChanges && applyThisMonth,
           joinDate: formData.joinDate,
         }),
       });
@@ -101,7 +114,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-background w-full max-w-md rounded-xl shadow-2xl border border-border flex flex-col animate-in zoom-in-95 duration-200">
+      <div className="bg-background w-full max-w-md rounded-xl shadow-2xl border border-border flex flex-col max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200">
         <div className="flex justify-between items-center p-4 border-b border-border">
           <h3 className="text-lg font-semibold text-foreground">Edit Tenant Details</h3>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
@@ -128,11 +141,10 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
                 value={formData.roomNumber}
                 onChange={e => {
                     const selectedRoom = availableRooms.find(r => String(r.number) === e.target.value);
-                    setFormData({
-                        ...formData, 
-                        roomNumber: e.target.value,
-                        rentAmount: selectedRoom ? selectedRoom.price.toString() : formData.rentAmount
-                    });
+                    setFormData({ ...formData, roomNumber: e.target.value });
+                    if (selectedRoom && selectedRoom.type !== 'Double') {
+                        setRentChoice({ ...rentChoice, occupancy: 'bed' });
+                    }
                 }}
                 className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
               >
@@ -153,16 +165,27 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
               </select>
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground uppercase">Rent Amount (₹)</label>
-              <input 
-                required
-                type="number"
-                value={formData.rentAmount}
-                onChange={e => setFormData({...formData, rentAmount: e.target.value})}
-                className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
-              />
+              <label className="text-xs font-medium text-muted-foreground uppercase">Current Rent</label>
+              <p className="px-3 py-2 text-sm font-mono">₹{Number(tenant.rentAmount || 0).toLocaleString('en-IN')}</p>
             </div>
           </div>
+
+          {formData.roomNumber && (
+            <div className="space-y-2">
+              <RentFields roomType={selectedRoomType} value={rentChoice} onChange={setRentChoice} rates={rates} />
+              {rentChanges && (
+                <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={applyThisMonth}
+                    onChange={(e) => setApplyThisMonth(e.target.checked)}
+                  />
+                  Also charge ₹{Number(newRent).toLocaleString('en-IN')} for this month. Otherwise the new rent starts next month.
+                </label>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2">
           <label className="text-xs font-medium text-muted-foreground uppercase">

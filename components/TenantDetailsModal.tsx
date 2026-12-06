@@ -250,6 +250,9 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               </div>
               <div className="flex items-center gap-3 text-sm text-muted-foreground">
                 <DollarSign className="w-4 h-4 shrink-0" /> Rent: ₹{Number(profile.rentAmount || 0).toLocaleString()}
+                {profile.rent_override != null
+                  ? ' (custom)'
+                  : `${profile.occupancy === 'whole_room' ? ' · whole room' : ''}${profile.uses_geyser ? ' · with geyser' : ''}`}
               </div>
               {profile.father_name && (
                 <div className="flex items-center gap-3 text-sm text-muted-foreground">

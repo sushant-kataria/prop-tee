@@ -12,6 +12,8 @@ import { Label } from '@/components/ui/label';
 import { ArrowRightLeft, Loader2 } from 'lucide-react';
 import { Room, Tenant } from '../types';
 import { apiRequest, invalidateTables } from '../lib/api';
+import { DEFAULT_RENT_RATES, RentChoice, RentRates, choiceFromTenant, loadRentRates } from '../lib/rent';
+import RentFields from './RentFields';
 
 interface MoveRoomModalProps {
   isOpen: boolean;
@@ -29,7 +31,8 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [toRoomNumber, setToRoomNumber] = useState('');
-  const [newRentAmount, setNewRentAmount] = useState('');
+  const [rates, setRates] = useState<RentRates>(DEFAULT_RENT_RATES);
+  const [rentChoice, setRentChoice] = useState<RentChoice>({ occupancy: 'bed', usesGeyser: false, customRent: '' });
   const [effectiveMonth, setEffectiveMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [moveCurrentMonthPayments, setMoveCurrentMonthPayments] = useState(true);
   const [notes, setNotes] = useState('');
@@ -40,7 +43,9 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({
     if (!isOpen || !tenant) return;
     setError('');
     setToRoomNumber('');
-    setNewRentAmount(String(tenant.rentAmount ?? 4500));
+    // The rent follows the new room unless a custom rent is typed.
+    setRentChoice({ ...choiceFromTenant(tenant), customRent: '' });
+    loadRentRates().then(setRates);
     setEffectiveMonth(new Date().toISOString().slice(0, 7));
     setMoveCurrentMonthPayments(true);
     setNotes('');
@@ -84,7 +89,9 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({
           method: 'POST',
           body: JSON.stringify({
             toRoomNumber: toRoomNumber.trim(),
-            newRentAmount: Number(newRentAmount) || undefined,
+            newRentAmount: rentChoice.customRent.trim() ? Number(rentChoice.customRent) : undefined,
+            occupancy: rentChoice.occupancy,
+            uses_geyser: rentChoice.usesGeyser,
             effectiveMonth,
             moveCurrentMonthPayments,
             notes: notes.trim() || undefined,
@@ -124,7 +131,7 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({
                 const val = e.target.value;
                 setToRoomNumber(val);
                 const selected = rooms.find((r) => String(r.number) === val);
-                if (selected?.price) setNewRentAmount(String(selected.price));
+                if (selected && selected.type !== 'Double') setRentChoice((c) => ({ ...c, occupancy: 'bed' }));
               }}
               className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
             >
@@ -149,18 +156,16 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Monthly Rent (₹)</Label>
-              <Input
-                type="number"
-                required
-                min={1}
-                value={newRentAmount}
-                onChange={(e) => setNewRentAmount(e.target.value)}
-                className="font-mono font-semibold"
-              />
-            </div>
+          {toRoomNumber && (
+            <RentFields
+              roomType={rooms.find((r) => String(r.number) === toRoomNumber)?.type}
+              value={rentChoice}
+              onChange={setRentChoice}
+              rates={rates}
+            />
+          )}
+
+          <div className="grid grid-cols-1 gap-3">
             <div className="space-y-1.5">
               <Label>Effective Month</Label>
               <Input
