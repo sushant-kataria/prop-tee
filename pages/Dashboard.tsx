@@ -12,9 +12,11 @@ import PaymentClaimsPanel from '../components/PaymentClaimsPanel';
 import RoomDetailsModal from '../components/RoomDetailsModal';
 import PendingBreakdownModal from '../components/PendingBreakdownModal';
 import PromisedPaymentsCard from '../components/PromisedPaymentsCard';
+import ActivityFeed from '../components/ActivityFeed';
+import type { CloudTenant } from '../lib/cloudTenants';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
-import { Tenant, Room, Payment, Expense, RoomHistoryEntry, PaymentClaim } from '../types';
+import { Tenant, Room, Payment, Expense, RoomHistoryEntry, PaymentClaim, Complaint } from '../types';
 import { computeTenantBalanceSummary, TenantBalanceSummary } from '../lib/balances';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
@@ -42,6 +44,15 @@ const Dashboard: React.FC = () => {
   const { data: roomHistory, loading: l5 } = useSupabase<RoomHistoryEntry>('room_history');
   const { data: paymentClaims } = useSupabase<PaymentClaim>('payment_claims');
   const pendingClaims = paymentClaims.filter((c) => c.status === 'pending');
+  const { data: complaints } = useSupabase<Complaint>('complaints');
+  const { data: applications } = useSupabase<CloudTenant>('applications');
+  const openComplaints = complaints.filter((c) => c.status !== 'Resolved').length;
+  const newApplications = applications.filter((a) => a.application_status === 'pending').length;
+  const claimsRef = React.useRef<HTMLDivElement>(null);
+  const greeting = (() => {
+    const h = new Date().getHours();
+    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  })();
   
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7)); // YYYY-MM
 
@@ -197,8 +208,6 @@ const Dashboard: React.FC = () => {
     return roomOccupancyData.filter(r => r.vacantCount === 0);
   }, [roomOccupancyData]);
 
-  // Recent 5 tenants
-  const recentTenants = useMemo(() => tenants.slice(0, 5), [tenants]);
 
   // Send WhatsApp Reminder function
   const handleSendWhatsAppReminder = (tenant: typeof unpaidTenantsList[0]) => {
@@ -287,9 +296,9 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
     <div className="space-y-6 animate-in fade-in duration-300 pb-28 md:pb-12">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">{greeting}</h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Overview for <span className="font-semibold text-foreground">{formattedMonthName}</span>
+            Here's how <span className="font-medium text-foreground">{formattedMonthName}</span> looks
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -334,10 +343,10 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
         <div className="relative">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
-            placeholder="Search tenant name, phone, or room number (e.g. Rajesh, 102)..."
+            placeholder="Find a tenant or room"
             value={globalSearch}
             onChange={(e) => setGlobalSearch(e.target.value)}
-            className="pl-10 pr-9 h-10 text-xs sm:text-sm bg-card border-border shadow-sm rounded-xl"
+            className="pl-10 pr-9 h-11 text-sm bg-card border-border shadow-sm rounded-2xl"
           />
           {globalSearch && (
             <button
@@ -482,9 +491,62 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
         )}
       </div>
 
+      {/* Status pills: the few things that need a look, one tap each */}
+      <div className="-mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        {[
+          {
+            show: totalDues > 0,
+            label: `₹${totalDues.toLocaleString('en-IN')} due · ${unpaidTenantsList.length}`,
+            tone: 'bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/20',
+            onClick: () => setActiveModal('dues'),
+          },
+          {
+            show: totalDues === 0,
+            label: 'All rent collected',
+            tone: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
+            onClick: () => setActiveModal('collection'),
+          },
+          {
+            show: pendingClaims.length > 0,
+            label: `${pendingClaims.length} payment${pendingClaims.length > 1 ? 's' : ''} to check`,
+            tone: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20',
+            onClick: () => claimsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+          },
+          {
+            show: newApplications > 0,
+            label: `${newApplications} new application${newApplications > 1 ? 's' : ''}`,
+            tone: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20',
+            onClick: () => navigate('/applications'),
+          },
+          {
+            show: openComplaints > 0,
+            label: `${openComplaints} open complaint${openComplaints > 1 ? 's' : ''}`,
+            tone: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20',
+            onClick: () => navigate('/complaints'),
+          },
+          {
+            show: true,
+            label: `${bedStats.vacantBeds} bed${bedStats.vacantBeds === 1 ? '' : 's'} free`,
+            tone: 'bg-secondary text-foreground border-border',
+            onClick: () => setActiveModal('occupancy'),
+          },
+        ]
+          .filter((p) => p.show)
+          .map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              onClick={p.onClick}
+              className={`shrink-0 h-8 px-3.5 rounded-full border text-xs font-medium whitespace-nowrap active:scale-95 transition-transform ${p.tone}`}
+            >
+              {p.label}
+            </button>
+          ))}
+      </div>
+
       {/* Tenants' "I've paid" reports waiting for the owner's check */}
       {pendingClaims.length > 0 && (
-        <div className="p-3.5 sm:p-4 rounded-2xl border border-amber-500/30 bg-card">
+        <div ref={claimsRef} className="scroll-mt-20 p-3.5 sm:p-4 rounded-2xl border border-amber-500/30 bg-card">
           <PaymentClaimsPanel
             claims={pendingClaims}
             showTenant
@@ -549,64 +611,13 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
           <RevenueChart />
         </div>
         
-        {/* Recent Tenants Section */}
-        <Card className="flex flex-col overflow-hidden py-0 shadow-sm border-border">
-          <div className="p-4 border-b border-border flex items-center justify-between">
-            <h3 className="font-semibold text-sm sm:text-base text-foreground">Recent Tenants</h3>
-            <Link
-              to="/tenants"
-              className="text-primary text-xs font-semibold hover:underline flex items-center gap-1"
-            >
-              View All
-              <ArrowRight className="size-3" />
-            </Link>
-          </div>
-           
-          <div className="p-3 sm:p-4 space-y-2">
-            {recentTenants.length > 0 ? (
-              recentTenants.slice(0, 4).map((tenant) => (
-                <div 
-                  key={tenant.id} 
-                  className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent/60 transition-colors border border-border/40 hover:border-border group cursor-pointer"
-                  onClick={() => navigate('/tenants')}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="size-8 rounded-full bg-secondary flex items-center justify-center text-foreground text-xs font-bold ring-1 ring-border shrink-0">
-                      {(tenant.name || 'U').charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0 flex-1 truncate">
-                      <p className="text-xs sm:text-sm font-semibold text-foreground truncate">{tenant.name || 'Unknown'}</p>
-                      <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                        <span className="font-medium text-foreground">Room {tenant.roomNumber || 'N/A'}</span>
-                        <span>•</span>
-                        <span className="font-mono">₹{Number(tenant.rentAmount || 0).toLocaleString()}</span>
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    {(() => {
-                      const sum = computeTenantBalanceSummary(tenant, selectedMonth, payments, roomHistory);
-                      const isCleared = sum.totalPending === 0;
-                      return (
-                        <Badge variant={isCleared ? 'default' : 'outline'} className="text-[10px]">
-                          {isCleared ? 'Paid' : `₹${sum.totalPending.toLocaleString()} Due`}
-                        </Badge>
-                      );
-                    })()}
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="flex flex-col items-center justify-center py-10 text-center">
-                <Users className="size-10 text-muted-foreground/40 mb-2" />
-                <p className="text-sm font-medium text-muted-foreground">No tenants yet</p>
-                <Link to="/tenants" className="text-xs text-primary hover:underline mt-1">
-                  Add your first tenant
-                </Link>
-              </div>
-            )}
-          </div>
-        </Card>
+        <ActivityFeed
+          payments={payments}
+          complaints={complaints}
+          applications={applications}
+          tenants={tenants}
+          onOpenTenant={setViewingTenant}
+        />
       </div>
 
       {/* ========================================================================= */}
