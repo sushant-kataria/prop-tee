@@ -1,12 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   CreditCard,
   MessageSquare,
   LogOut,
-  Menu,
-  X,
 } from 'lucide-react';
 import BrandMark from './BrandMark';
 import { useAuth } from '../context/AuthContext';
@@ -17,7 +15,6 @@ import { cn } from '@/lib/utils';
 const TenantSidebar: React.FC = () => {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
-  const [isMobileOpen, setIsMobileOpen] = useState(false);
   const tenantName = localStorage.getItem('pg_tenant_name') || user?.email || 'Tenant';
 
   const handleLogout = async () => {
@@ -39,22 +36,9 @@ const TenantSidebar: React.FC = () => {
 
   return (
     <>
-      <div className="lg:hidden fixed top-4 left-4 right-4 z-50 flex items-center justify-between">
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={() => setIsMobileOpen(!isMobileOpen)}
-          aria-label="Toggle menu"
-        >
-          {isMobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
-        </Button>
-        <ThemeToggle />
-      </div>
-
       <aside
         className={cn(
-          'fixed lg:static inset-y-0 left-0 z-40 w-72 bg-card border-r border-border transition-transform duration-300 ease-in-out',
-          isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          'hidden lg:block lg:static w-72 shrink-0 bg-card border-r border-border'
         )}
       >
         <div className="flex flex-col h-full">
@@ -80,7 +64,6 @@ const TenantSidebar: React.FC = () => {
               <NavLink
                 key={item.path}
                 to={item.path}
-                onClick={() => setIsMobileOpen(false)}
                 className={({ isActive }) =>
                   cn(
                     'flex items-center gap-3 px-4 py-3 rounded-lg transition-colors',
@@ -105,12 +88,6 @@ const TenantSidebar: React.FC = () => {
         </div>
       </aside>
 
-      {isMobileOpen && (
-        <div
-          onClick={() => setIsMobileOpen(false)}
-          className="lg:hidden fixed inset-0 bg-background/80 backdrop-blur-sm z-30"
-        />
-      )}
     </>
   );
 };
