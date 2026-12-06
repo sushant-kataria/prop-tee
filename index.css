@@ -205,3 +205,11 @@
     animation: none !important;
   }
 }
+
+/* Horizontal pill rows scroll without a visible bar */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
