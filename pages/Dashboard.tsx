@@ -10,6 +10,7 @@ import RevenueChart from '../components/RevenueChart';
 import TenantDetailsModal from '../components/TenantDetailsModal';
 import RoomDetailsModal from '../components/RoomDetailsModal';
 import PendingBreakdownModal from '../components/PendingBreakdownModal';
+import PromisedPaymentsCard from '../components/PromisedPaymentsCard';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
 import { Tenant, Room, Payment, Expense, RoomHistoryEntry } from '../types';
@@ -516,6 +517,15 @@ If you have already paid, please share the transaction screenshot. Thank you!`;
           badge={unpaidTenantsList.length > 0 ? `${unpaidTenantsList.length} Due` : undefined}
         />
       </div>
+
+      {role !== 'tenant' && (
+        <PromisedPaymentsCard
+          tenants={tenants}
+          payments={payments}
+          roomHistory={roomHistory}
+          onOpenTenant={setViewingTenant}
+        />
+      )}
 
       {/* Chart and Recent Tenants */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
