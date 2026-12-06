@@ -19,7 +19,7 @@ import {
   ArrowRightLeft,
   ZoomIn,
 } from 'lucide-react';
-import { Tenant, Payment } from '../types';
+import { Tenant, Payment, PaymentClaim } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { buildApplicationFormLink, ensureTenantApplicationLink, type CloudTenant } from '../lib/cloudTenants';
@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import RecordPaymentModal from './RecordPaymentModal';
 import MoveRoomModal from './MoveRoomModal';
 import DocumentPreviewModal from './DocumentPreviewModal';
+import PaymentClaimsPanel from './PaymentClaimsPanel';
 
 interface TenantDetailsModalProps {
   isOpen: boolean;
@@ -41,6 +42,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   const { isDemo } = useAuth();
   const [profile, setProfile] = useState<Tenant | null>(tenant);
   const [history, setHistory] = useState<Payment[]>([]);
+  const [claims, setClaims] = useState<PaymentClaim[]>([]);
   const [loading, setLoading] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [pvrLoading, setPvrLoading] = useState(false);
@@ -60,6 +62,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
     setNoteText(tenant?.notes || '');
     setEditingFollowup(false);
     setPreviewDoc(null);
+    setClaims([]);
     if (isOpen && tenant?.id && !isDemo) {
       fetchDetails(tenant.id);
     }
@@ -68,9 +71,10 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   const fetchDetails = async (tenantId: string | number) => {
     setLoading(true);
     try {
-      const res = await apiRequest<{ tenant?: Tenant | null; payments: Payment[] }>(
+      const res = await apiRequest<{ tenant?: Tenant | null; payments: Payment[]; claims?: PaymentClaim[] }>(
         `/admin/tenants/${tenantId}`
       );
+      setClaims(res?.claims || []);
       if (res?.tenant) {
         setProfile(res.tenant);
         setFollowupDate(res.tenant.followup_date || '');
@@ -504,6 +508,12 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                 </p>
               )}
             </div>
+
+            <PaymentClaimsPanel
+              claims={claims}
+              title="Payments reported by tenant"
+              onChanged={() => profile.id && fetchDetails(profile.id)}
+            />
 
             <div>
               <h4 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted-foreground">

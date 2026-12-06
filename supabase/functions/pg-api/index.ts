@@ -200,6 +200,89 @@ async function findCallerTenant(caller: VerifiedCaller) {
   return null;
 }
 
+const SCREENSHOT_BUCKET = "payment-screenshots";
+const SCREENSHOT_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+const MAX_SCREENSHOT_BYTES = 3 * 1024 * 1024;
+
+async function uploadPaymentScreenshot(tenantId: number, dataUrl: string): Promise<string> {
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl);
+  if (!match) {
+    throw new HttpError("Screenshot must be a JPG, PNG or WebP image.", 400);
+  }
+  const mime = match[1];
+  const binary = atob(match[2].replace(/\s+/g, ""));
+  if (binary.length > MAX_SCREENSHOT_BYTES) {
+    throw new HttpError("Screenshot is too large. Please upload a smaller image.", 400);
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const path = `${tenantId}/${crypto.randomUUID()}.${SCREENSHOT_TYPES[mime]}`;
+  const { error } = await supabaseAdmin.storage
+    .from(SCREENSHOT_BUCKET)
+    .upload(path, bytes, { contentType: mime, upsert: false });
+  if (error) {
+    console.error("Screenshot upload failed:", error);
+    throw new HttpError("Could not save the screenshot. Please try again.", 500);
+  }
+  return path;
+}
+
+// Inserts a payment and marks this month's rent as Paid once the month is fully covered.
+async function insertPaymentForTenant(
+  tenantRow: any,
+  opts: {
+    amount: number;
+    billingMonth: string;
+    date: string;
+    method: string;
+    type: string;
+    notes: string | null;
+    roomNumber?: string | null;
+  }
+) {
+  const { data: payment, error: insErr } = await supabaseAdmin
+    .from("payments")
+    .insert({
+      tenantId: tenantRow.id,
+      tenantName: tenantRow.name,
+      room_number: opts.roomNumber ?? tenantRow.roomNumber ?? null,
+      billing_month: opts.billingMonth,
+      amount: opts.amount,
+      date: opts.date,
+      type: opts.type,
+      method: opts.method,
+      notes: opts.notes,
+      owner_id: tenantRow.owner_id || null,
+    })
+    .select("*")
+    .single();
+  if (insErr) throw new HttpError(insErr.message, 500);
+
+  const currentCalMonth = new Date().toISOString().slice(0, 7);
+  if (opts.type === "Rent" && opts.billingMonth >= currentCalMonth && tenantRow.status !== "Left") {
+    const { data: monthPays } = await supabaseAdmin
+      .from("payments")
+      .select("amount")
+      .eq("tenantId", tenantRow.id)
+      .eq("billing_month", opts.billingMonth);
+    const totalPaidForMonth = (monthPays || []).reduce(
+      (sum: number, p: any) => sum + Number(p.amount || 0),
+      0
+    );
+    if (totalPaidForMonth >= Number(tenantRow.rentAmount || 0)) {
+      await supabaseAdmin.from("tenants").update({ rentStatus: "Paid" }).eq("id", tenantRow.id);
+    }
+  }
+  return payment;
+}
+
+const CLAIM_PUBLIC_FIELDS =
+  "id, tenant_id, tenant_name, room_number, amount, billing_month, method, utr, status, reject_reason, payment_id, created_at, reviewed_at";
+
 async function adjustRoomOccupancy(roomNumber: string | null | undefined, delta: number) {
   const cleanRoom = roomNumber?.trim();
   if (!cleanRoom) return;
@@ -561,7 +644,7 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      const [paymentsRes, complaintsRes] = await Promise.all([
+      const [paymentsRes, complaintsRes, claimsRes] = await Promise.all([
         supabaseAdmin
           .from("payments")
           .select("*")
@@ -572,12 +655,19 @@ Deno.serve(async (req: Request) => {
           .select("*")
           .eq("tenantId", tenant.id)
           .order("created_at", { ascending: false }),
+        supabaseAdmin
+          .from("payment_claims")
+          .select(CLAIM_PUBLIC_FIELDS)
+          .eq("tenant_id", tenant.id)
+          .order("created_at", { ascending: false })
+          .limit(20),
       ]);
 
       return json({
         tenant,
         payments: paymentsRes.data || [],
         complaints: complaintsRes.data || [],
+        claims: claimsRes.data || [],
       });
     }
 
@@ -680,6 +770,7 @@ Deno.serve(async (req: Request) => {
       return json({ tenant: inserted }, 201);
     }
 
+    // A tenant reports a payment. It becomes a claim for the owner to check, not a payment.
     if (method === "POST" && path === "/my/payments") {
       const tenant = await findCallerTenant(caller);
       if (!tenant || tenant.application_status === "pending" || tenant.application_status === "rejected") {
@@ -690,32 +781,49 @@ Deno.serve(async (req: Request) => {
       if (!Number.isFinite(amount) || amount <= 0) {
         throw new HttpError("Payment amount must be a positive number.", 400);
       }
-
-      const today = new Date().toISOString().slice(0, 10);
-      const methodVal = ["UPI", "Cash", "Bank Transfer", "Card"].includes(
-        String(body.method || "")
-      )
+      const methodVal = ["UPI", "Cash", "Bank Transfer", "Card"].includes(String(body.method || ""))
         ? String(body.method)
         : "UPI";
+      const billingMonth =
+        typeof body.billingMonth === "string" && /^\d{4}-\d{2}$/.test(body.billingMonth.trim())
+          ? body.billingMonth.trim()
+          : new Date().toISOString().slice(0, 7);
+      const utr = String(body.utr || "").trim().slice(0, 64) || null;
+      const screenshot = typeof body.screenshot === "string" ? body.screenshot : "";
+
+      if (!screenshot && methodVal !== "Cash") {
+        throw new HttpError("Please attach a screenshot of the payment.", 400);
+      }
+
+      const { count: pendingCount } = await supabaseAdmin
+        .from("payment_claims")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenant.id)
+        .eq("status", "pending");
+      if ((pendingCount || 0) >= 5) {
+        throw new HttpError("You already have 5 payments waiting for the owner's check.", 429);
+      }
+
+      const screenshotPath = screenshot ? await uploadPaymentScreenshot(tenant.id, screenshot) : null;
 
       const { data, error } = await supabaseAdmin
-        .from("payments")
+        .from("payment_claims")
         .insert({
-          tenantId: tenant.id,
-          tenantName: tenant.name,
+          tenant_id: tenant.id,
+          tenant_name: tenant.name,
           room_number: tenant.roomNumber || null,
-          billing_month: today.slice(0, 7),
           amount,
-          date: today,
-          type: "Rent",
+          billing_month: billingMonth,
           method: methodVal,
-          owner_id: tenant.owner_id || null,
+          utr,
+          screenshot_path: screenshotPath,
+          status: "pending",
         })
-        .select("*")
+        .select(CLAIM_PUBLIC_FIELDS)
         .single();
 
       if (error) throw new HttpError(error.message, 500);
-      return json({ payment: data }, 201);
+      return json({ claim: data }, 201);
     }
 
     if (method === "POST" && path === "/my/complaints") {
@@ -833,6 +941,15 @@ Deno.serve(async (req: Request) => {
             .maybeSingle();
           if (error) throw new HttpError(error.message, 500);
           return json({ data: data || null });
+        }
+        if (name === "payment_claims") {
+          const { data, error } = await supabaseAdmin
+            .from("payment_claims")
+            .select(CLAIM_PUBLIC_FIELDS + ", screenshot_path")
+            .order("created_at", { ascending: false })
+            .limit(500);
+          if (error) throw new HttpError(error.message, 500);
+          return json({ data: data || [] });
         }
         if (name === "room_history") {
           const { data, error } = await supabaseAdmin
@@ -1176,17 +1293,27 @@ Deno.serve(async (req: Request) => {
       if (tenantMatch) {
         const id = Number(tenantMatch[1]);
         if (method === "GET") {
-          const [tenRes, payRes] = await Promise.all([
+          const [tenRes, payRes, claimRes] = await Promise.all([
             supabaseAdmin.from("tenants").select("*").eq("id", id).maybeSingle(),
             supabaseAdmin
               .from("payments")
               .select("*")
               .eq("tenantId", id)
               .order("date", { ascending: false }),
+            supabaseAdmin
+              .from("payment_claims")
+              .select(CLAIM_PUBLIC_FIELDS + ", screenshot_path")
+              .eq("tenant_id", id)
+              .order("created_at", { ascending: false })
+              .limit(30),
           ]);
           if (tenRes.error) throw new HttpError(tenRes.error.message, 500);
           if (payRes.error) throw new HttpError(payRes.error.message, 500);
-          return json({ tenant: tenRes.data || null, payments: payRes.data || [] });
+          return json({
+            tenant: tenRes.data || null,
+            payments: payRes.data || [],
+            claims: claimRes.data || [],
+          });
         }
         if (method === "PATCH") {
           const body = await parseJson(req);
@@ -1448,46 +1575,133 @@ Deno.serve(async (req: Request) => {
           ? String(body.room_number).trim()
           : tenantRow.roomNumber || null;
 
-        const { data: payment, error: insErr } = await supabaseAdmin
-          .from("payments")
-          .insert({
-            tenantId,
-            tenantName: tenantRow.name,
-            room_number: roomNumber,
-            billing_month: billingMonth,
-            amount,
-            date,
-            type: typeVal,
-            method: methodVal,
-            notes,
-            owner_id: tenantRow.owner_id || null,
-          })
-          .select("*")
-          .single();
-
-        if (insErr) throw new HttpError(insErr.message, 500);
-
-        // Update current month rentStatus on tenant if this payment settles the billing_month rent
-        const currentCalMonth = new Date().toISOString().slice(0, 7);
-        if (typeVal === "Rent" && billingMonth >= currentCalMonth && tenantRow.status !== "Left") {
-          const { data: monthPays } = await supabaseAdmin
-            .from("payments")
-            .select("amount")
-            .eq("tenantId", tenantId)
-            .eq("billing_month", billingMonth);
-          const totalPaidForMonth = (monthPays || []).reduce(
-            (s: number, p: any) => s + Number(p.amount || 0),
-            0
-          );
-          if (totalPaidForMonth >= Number(tenantRow.rentAmount || 0)) {
-            await supabaseAdmin
-              .from("tenants")
-              .update({ rentStatus: "Paid" })
-              .eq("id", tenantId);
-          }
-        }
+        const payment = await insertPaymentForTenant(tenantRow, {
+          amount,
+          billingMonth,
+          date,
+          method: methodVal,
+          type: typeVal,
+          notes,
+          roomNumber,
+        });
 
         return json({ payment }, 201);
+      }
+
+      const claimShotMatch = path.match(/^\/admin\/payment-claims\/(\d+)\/screenshot$/);
+      if (method === "GET" && claimShotMatch) {
+        const id = Number(claimShotMatch[1]);
+        const { data: claim, error } = await supabaseAdmin
+          .from("payment_claims")
+          .select("id, screenshot_path")
+          .eq("id", id)
+          .maybeSingle();
+        if (error) throw new HttpError(error.message, 500);
+        if (!claim) throw new HttpError("Payment claim not found.", 404);
+        if (!claim.screenshot_path) throw new HttpError("No screenshot was attached.", 404);
+        const { data: signed, error: signErr } = await supabaseAdmin.storage
+          .from(SCREENSHOT_BUCKET)
+          .createSignedUrl(claim.screenshot_path, 600);
+        if (signErr || !signed?.signedUrl) {
+          throw new HttpError("Could not open the screenshot.", 500);
+        }
+        return json({ url: signed.signedUrl });
+      }
+
+      const claimDecisionMatch = path.match(/^\/admin\/payment-claims\/(\d+)\/(approve|reject)$/);
+      if (method === "POST" && claimDecisionMatch) {
+        const id = Number(claimDecisionMatch[1]);
+        const decision = claimDecisionMatch[2];
+        const body = await parseJson(req);
+
+        const { data: claim, error: claimErr } = await supabaseAdmin
+          .from("payment_claims")
+          .select("*")
+          .eq("id", id)
+          .maybeSingle();
+        if (claimErr) throw new HttpError(claimErr.message, 500);
+        if (!claim) throw new HttpError("Payment claim not found.", 404);
+        if (claim.status !== "pending") {
+          throw new HttpError(`This payment was already ${claim.status}.`, 409);
+        }
+
+        const reviewedAt = new Date().toISOString();
+        if (decision === "reject") {
+          const reason = String(body.reason || "").trim().slice(0, 200) || null;
+          const { data, error } = await supabaseAdmin
+            .from("payment_claims")
+            .update({
+              status: "rejected",
+              reject_reason: reason,
+              reviewed_at: reviewedAt,
+              reviewed_by: caller.email,
+            })
+            .eq("id", id)
+            .eq("status", "pending")
+            .select(CLAIM_PUBLIC_FIELDS)
+            .maybeSingle();
+          if (error) throw new HttpError(error.message, 500);
+          if (!data) throw new HttpError("This payment was already checked.", 409);
+          return json({ claim: data });
+        }
+
+        const amount =
+          body.amount !== undefined && Number(body.amount) > 0 ? Number(body.amount) : Number(claim.amount);
+        const billingMonth =
+          typeof body.billing_month === "string" && /^\d{4}-\d{2}$/.test(body.billing_month.trim())
+            ? body.billing_month.trim()
+            : claim.billing_month;
+
+        // Claim the row first so two quick taps can't create two payments.
+        const { data: locked, error: lockErr } = await supabaseAdmin
+          .from("payment_claims")
+          .update({ status: "approved", reviewed_at: reviewedAt, reviewed_by: caller.email })
+          .eq("id", id)
+          .eq("status", "pending")
+          .select("id")
+          .maybeSingle();
+        if (lockErr) throw new HttpError(lockErr.message, 500);
+        if (!locked) throw new HttpError("This payment was already checked.", 409);
+
+        const { data: tenantRow, error: tenErr } = await supabaseAdmin
+          .from("tenants")
+          .select("*")
+          .eq("id", claim.tenant_id)
+          .maybeSingle();
+        if (tenErr || !tenantRow) {
+          await supabaseAdmin
+            .from("payment_claims")
+            .update({ status: "pending", reviewed_at: null, reviewed_by: null })
+            .eq("id", id);
+          throw new HttpError("Tenant not found for this payment.", 404);
+        }
+
+        let payment: any;
+        try {
+          payment = await insertPaymentForTenant(tenantRow, {
+            amount,
+            billingMonth,
+            date: String(claim.created_at || reviewedAt).slice(0, 10),
+            method: claim.method || "UPI",
+            type: "Rent",
+            notes: claim.utr ? `UTR ${claim.utr} (checked from tenant's screenshot)` : "Checked from tenant's report",
+            roomNumber: claim.room_number,
+          });
+        } catch (e) {
+          await supabaseAdmin
+            .from("payment_claims")
+            .update({ status: "pending", reviewed_at: null, reviewed_by: null })
+            .eq("id", id);
+          throw e;
+        }
+
+        const { data: updatedClaim } = await supabaseAdmin
+          .from("payment_claims")
+          .update({ payment_id: payment.id, amount, billing_month: billingMonth })
+          .eq("id", id)
+          .select(CLAIM_PUBLIC_FIELDS)
+          .maybeSingle();
+        return json({ claim: updatedClaim, payment });
       }
 
       const paymentMatch = path.match(/^\/admin\/payments\/(\d+)$/);
