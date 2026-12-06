@@ -357,7 +357,7 @@ Deno.serve(async (req: Request) => {
       const officeName = String(body.officeName || "").trim();
       const officeAddress = String(body.officeAddress || "").trim();
       const emergencyPhone = String(body.emergencyPhone || "").replace(/\D/g, "").slice(-10);
-      const emergencyName = String(body.emergencyName || fatherName || "").trim();
+      const emergencyName = String(body.emergencyName || "").trim().toUpperCase();
       const photo =
         typeof body.photo === "string" && body.photo.startsWith("data:image")
           ? body.photo
@@ -378,6 +378,15 @@ Deno.serve(async (req: Request) => {
       }
       if (!/^\d{10}$/.test(phone)) {
         throw new HttpError("Mobile number must be exactly 10 digits.", 400);
+      }
+      if (!emergencyName) {
+        throw new HttpError("Parent / guardian name is required.", 400);
+      }
+      if (!/^\d{10}$/.test(emergencyPhone)) {
+        throw new HttpError("Parent / guardian mobile number must be exactly 10 digits.", 400);
+      }
+      if (emergencyPhone === phone) {
+        throw new HttpError("Parent / guardian mobile must be different from the applicant's mobile.", 400);
       }
       if (email && ADMIN_EMAILS.has(email)) {
         throw new HttpError("This email is reserved for admin.", 403);
@@ -418,8 +427,8 @@ Deno.serve(async (req: Request) => {
         email: email || (existing?.email ?? ""),
         office_name: officeName || existing?.office_name || null,
         office_address: officeAddress || existing?.office_address || null,
-        emergency_name: emergencyName || fatherName,
-        emergency_phone: emergencyPhone || existing?.emergency_phone || null,
+        emergency_name: emergencyName,
+        emergency_phone: emergencyPhone,
         photo,
         id_type_1: idType1,
         id_file_1: idFile1 || existing?.id_file_1 || null,
