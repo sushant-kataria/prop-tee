@@ -30,6 +30,8 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { toast } from '../lib/toast';
+import { PageSkeleton } from '@/components/ui/skeleton';
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -223,7 +225,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
 
   const generatePDF = () => {
     if (isLoading) {
-      alert('Please wait for data to load...');
+      toast.info('Still loading, try again in a moment');
       return;
     }
 
@@ -268,18 +270,13 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
       doc.save(`Ashirwad-PG-${selectedMonth}.pdf`);
     } catch (e) {
       console.error('Failed to generate PDF:', e);
-      alert('Could not generate PDF report. Check console for details.');
+      toast('Could not generate PDF report. Check console for details.');
     }
   };
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-full min-h-[400px]">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Loading dashboard...</p>
-        </div>
-      </div>
+      <PageSkeleton />
     );
   }
 

@@ -6,6 +6,7 @@ import { Receipt, Plus, Trash2, Loader2 } from 'lucide-react';
 import { trackEvent } from '../lib/analytics';
 import { apiRequest, invalidateTables } from '../lib/api';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
+import { toast } from '../lib/toast';
 
 
 const Expenses: React.FC = () => {
@@ -30,13 +31,13 @@ const Expenses: React.FC = () => {
     setIsSubmitting(true);
     
     if (!user && !isDemo) {
-      alert("You must be logged in to add expenses.");
+      toast("You must be logged in to add expenses.");
       setIsSubmitting(false);
       return;
     }
 
     if (isDemo) {
-      alert("Demo Mode: Cannot add real data.");
+      toast("Demo Mode: Cannot add real data.");
       setIsSubmitting(false);
       return;
     }
@@ -69,7 +70,7 @@ const Expenses: React.FC = () => {
       });
     } catch (error: any) {
       console.error("Insert Error:", error);
-      alert(`Failed to add expense: ${error.message}`);
+      toast(`Failed to add expense: ${error.message}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -80,13 +81,13 @@ const Expenses: React.FC = () => {
     
     if (isDemo) {
         console.log('Blocked: Demo mode');
-        alert("Action Restricted: You are in Demo Mode. Cannot delete real data.");
+        toast("Action Restricted: You are in Demo Mode. Cannot delete real data.");
         return;
     }
 
     if (!id) {
         console.error('❌ ID is undefined/null');
-        alert("Error: Expense ID missing.");
+        toast("Error: Expense ID missing.");
         return;
     }
     
@@ -117,7 +118,7 @@ const Expenses: React.FC = () => {
     } catch (error: any) {
       console.error("❌ Delete operation failed:", error);
       setExpenses(previousExpenses);
-      alert(`Failed to delete expense: ${error.message}`);
+      toast(`Failed to delete expense: ${error.message}`);
     }
   };
 

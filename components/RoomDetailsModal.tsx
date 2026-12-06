@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { computeTenantBalanceSummary } from '../lib/balances';
 import RecordPaymentModal from './RecordPaymentModal';
 import MoveRoomModal from './MoveRoomModal';
+import { toast } from '../lib/toast';
 
 const formatBillingMonth = (ym?: string | null) => {
   if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '';
@@ -167,7 +168,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
       setNoteTarget(null);
       setRefreshTick((t) => t + 1);
     } catch (err: any) {
-      alert(err?.message || 'Failed to save follow-up note.');
+      toast(err?.message || 'Failed to save follow-up note.');
     } finally {
       setSavingNote(false);
     }

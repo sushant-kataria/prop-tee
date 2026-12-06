@@ -13,6 +13,7 @@ import {
 import { apiRequest, invalidateTables } from '../lib/api';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
 import RecordPaymentModal from '../components/RecordPaymentModal';
+import { toast } from '../lib/toast';
 
 const formatBillingMonthLabel = (ym?: string | null) => {
   if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return null;
@@ -117,11 +118,11 @@ const Payments: React.FC = () => {
 
   const handleDelete = (id?: string | number) => {
     if (isDemo) {
-      alert('Action Restricted: You are in Demo Mode. Cannot delete real data.');
+      toast('Action Restricted: You are in Demo Mode. Cannot delete real data.');
       return;
     }
     if (!id) {
-      alert('Error: Missing Record ID');
+      toast('Error: Missing Record ID');
       return;
     }
     setDeleteConfirm({ show: true, id: Number(id) });
@@ -143,7 +144,7 @@ const Payments: React.FC = () => {
     } catch (error: any) {
       console.error('Delete failed:', error);
       setPayments(previousPayments);
-      alert(`Failed to delete: ${error.message}`);
+      toast(`Failed to delete: ${error.message}`);
     }
   };
 

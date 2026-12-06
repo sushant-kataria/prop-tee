@@ -15,6 +15,8 @@ import AddRoomModal from '../components/AddRoomModal';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
 import { RoomDetailsModal } from '../components/RoomDetailsModal';
 import TenantDetailsModal from '../components/TenantDetailsModal';
+import { toast } from '../lib/toast';
+import { ListRowsSkeleton } from '@/components/ui/skeleton';
 
 const Rooms: React.FC = () => {
   const { data: roomsRaw, loading: loadingRooms, setData: setRoomsRaw } = useSupabase<any>('rooms');
@@ -124,16 +126,16 @@ const Rooms: React.FC = () => {
 
   const handleDeleteClick = (room: Room) => {
     if (isDemo) {
-      alert('Action Restricted: You are in Demo Mode. Cannot delete real data.');
+      toast('Action Restricted: You are in Demo Mode. Cannot delete real data.');
       return;
     }
     if (!room.id) {
-      alert('Error: Room ID is missing.');
+      toast('Error: Room ID is missing.');
       return;
     }
     const activeTenants = getOccupants(room.number);
     if (activeTenants.length > 0) {
-      alert(
+      toast(
         `Cannot Delete Room ${room.number}\n\nIt is currently occupied by:\n${activeTenants
           .map((t) => `- ${t.name}`)
           .join('\n')}\n\nPlease unassign or delete these tenants first.`
@@ -159,18 +161,18 @@ const Rooms: React.FC = () => {
     } catch (error: any) {
       console.error('Error deleting room:', error);
       setRooms(() => previousRooms);
-      alert(`Failed to delete room: ${error.message}`);
+      toast(`Failed to delete room: ${error.message}`);
     }
   };
 
   const handleToggleStatus = async (id: string | number, room: Room) => {
     if (isDemo) {
-      alert('Demo Mode: Cannot change room status.');
+      toast('Demo Mode: Cannot change room status.');
       return;
     }
     const currentOccupancy = getRoomMetrics(room).effectiveOccupied;
     if (currentOccupancy > 0) {
-      alert(`This room has ${currentOccupancy} tenant(s). Please unassign them first.`);
+      toast(`This room has ${currentOccupancy} tenant(s). Please unassign them first.`);
       return;
     }
 
@@ -334,7 +336,7 @@ const Rooms: React.FC = () => {
       {/* Grouped Room Directory Card */}
       <div className="rounded-[28px] bg-card border border-border/70 divide-y divide-border/70 shadow-xs overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-xs text-muted-foreground">Loading rooms...</div>
+          <ListRowsSkeleton rows={7} />
         ) : filteredRooms.length === 0 ? (
           <div className="p-8 text-center text-xs text-muted-foreground">
             No rooms match the current filter.

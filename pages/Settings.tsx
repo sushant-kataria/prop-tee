@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
+import { toast, confirmDialog } from '../lib/toast';
 
 const Settings: React.FC = () => {
   const [settings, setSettings] = useState<SettingsData | null>(null);
@@ -34,7 +35,7 @@ const Settings: React.FC = () => {
 
   const applyRentUpdate = async () => {
     if (!rentChanges || rentChanges.length === 0) return;
-    if (!window.confirm(`Change the rent for ${rentChanges.length} tenant(s) from next month?`)) return;
+    if (!(await confirmDialog(`Change the rent for ${rentChanges.length} tenant(s) from next month?`, { confirmLabel: 'Change rent' }))) return;
     setRentBusy(true);
     try {
       const res = await apiRequest<{ changed: unknown[] }>('/admin/rent/recalculate', { method: 'POST', body: '{}' });
@@ -82,9 +83,9 @@ const Settings: React.FC = () => {
         loadRentRates(true);
         setRentChanges(null);
         trackEvent('settings_saved');
-        alert('Settings saved successfully!');
+        toast.success('Settings saved');
       } catch (err: any) {
-        alert(err?.message || 'Error saving settings');
+        toast(err?.message || 'Error saving settings');
       }
     }
   };

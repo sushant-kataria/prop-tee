@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/bottom-sheet';
 import { Tenant } from '../types';
 import { TenantBalanceSummary, formatBillingMonthShort } from '../lib/balances';
+import { toast } from '../lib/toast';
 
 interface PendingBreakdownModalProps {
   isOpen: boolean;
@@ -32,7 +33,7 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
   const handleWhatsAppReminder = () => {
     const cleanPhone = (tenant.phone || '').replace(/\D/g, '').slice(-10);
     if (cleanPhone.length !== 10) {
-      alert('No valid 10-digit mobile number on record for this tenant.');
+      toast('No valid 10-digit mobile number on record for this tenant.');
       return;
     }
     const breakdownLines = summary.allMonthItems

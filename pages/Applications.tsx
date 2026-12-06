@@ -39,6 +39,7 @@ import { Tenant } from '../types';
 import { apiRequest } from '../lib/api';
 import { DEFAULT_RENT_RATES, RentChoice, RentRates, finalRent, loadRentRates, rentPayload } from '../lib/rent';
 import RentFields from '../components/RentFields';
+import { confirmDialog } from '../lib/toast';
 
 type FilterTab = 'submitted' | 'current' | 'approved' | 'rejected';
 
@@ -205,7 +206,7 @@ const Applications: React.FC = () => {
   };
 
   const handleDeny = async (row: CloudTenant) => {
-    if (!window.confirm(`Deny application for ${row.name}? They will not be able to use the tenant portal.`)) return;
+    if (!(await confirmDialog(`Deny ${row.name}'s application?`, { description: 'They will not be able to use the tenant portal.', confirmLabel: 'Deny', danger: true }))) return;
     setBusy(true);
     setError('');
     try {

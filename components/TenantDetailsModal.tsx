@@ -30,6 +30,7 @@ import RecordPaymentModal from './RecordPaymentModal';
 import MoveRoomModal from './MoveRoomModal';
 import DocumentPreviewModal from './DocumentPreviewModal';
 import PaymentClaimsPanel from './PaymentClaimsPanel';
+import { toast } from '../lib/toast';
 
 interface TenantDetailsModalProps {
   isOpen: boolean;
@@ -171,7 +172,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
       invalidateTables('tenants', 'room_history');
       setEditingFollowup(false);
     } catch (err: any) {
-      alert(err?.message || 'Failed to save note.');
+      toast(err?.message || 'Failed to save note.');
     } finally {
       setSavingNote(false);
     }

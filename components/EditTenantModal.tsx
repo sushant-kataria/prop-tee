@@ -5,6 +5,7 @@ import { trackEvent } from '../lib/analytics';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { DEFAULT_RENT_RATES, RentChoice, RentRates, choiceFromTenant, finalRent, loadRentRates, rentPayload } from '../lib/rent';
 import RentFields from './RentFields';
+import { toast } from '../lib/toast';
 
 interface EditTenantModalProps {
   isOpen: boolean;
@@ -106,7 +107,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
       onClose();
     } catch (error: any) {
       console.error('Failed to update tenant', error);
-      alert(`Error updating tenant: ${error.message}`);
+      toast(`Error updating tenant: ${error.message}`);
     } finally {
       setIsSubmitting(false);
     }

@@ -18,6 +18,7 @@ import {
   getPaymentBillingMonth,
   TenantBalanceSummary,
 } from '../lib/balances';
+import { PageSkeleton } from '@/components/ui/skeleton';
 
 interface RegisterRow {
   key: string;
@@ -445,12 +446,7 @@ const MonthRegister: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[360px]">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="size-7 animate-spin text-primary" />
-          <p className="text-xs text-muted-foreground">Loading month register...</p>
-        </div>
-      </div>
+      <PageSkeleton cards={0} rows={8} />
     );
   }
 
