@@ -38,6 +38,11 @@ export interface Tenant {
   notes?: string | null;
   followup_date?: string | null;
   followup_label?: string | null;
+  /** 'whole_room' when one tenant takes a whole double room. */
+  occupancy?: 'bed' | 'whole_room' | null;
+  uses_geyser?: boolean | null;
+  /** Custom monthly rent; when set it is used instead of the rates. */
+  rent_override?: number | null;
   auth_user_id?: string;
   workos_user_id?: string | null;
   application_status?: 'pending' | 'approved' | 'rejected' | null;
@@ -143,6 +148,11 @@ export interface SettingsData {
   managerEmail?: string;
   totalRooms?: number;
   defaultRent?: number;
+  rate_single?: number;
+  rate_double_bed?: number;
+  rate_double_whole?: number;
+  rate_triple_bed?: number;
+  geyser_charge?: number;
 }
 
 // Alias for Settings

@@ -190,7 +190,8 @@ export async function approveCloudTenant(
   id: string | number,
   roomNumber: string,
   rentAmount: number,
-  _ownerId: string
+  _ownerId: string,
+  rentFields?: { occupancy: 'bed' | 'whole_room'; uses_geyser: boolean; rent_override: number | null }
 ): Promise<void> {
   const room = roomNumber.trim();
   if (!room) throw new Error('Assign a room number before approving.');
@@ -200,7 +201,7 @@ export async function approveCloudTenant(
 
   await apiRequest(`/admin/applications/${id}/approve`, {
     method: 'POST',
-    body: JSON.stringify({ roomNumber: room, rentAmount }),
+    body: JSON.stringify({ roomNumber: room, rentAmount, ...(rentFields || {}) }),
   });
 
   invalidateTables('tenants', 'rooms', 'applications');

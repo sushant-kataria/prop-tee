@@ -200,33 +200,215 @@ async function findCallerTenant(caller: VerifiedCaller) {
   return null;
 }
 
-async function adjustRoomOccupancy(roomNumber: string | null | undefined, delta: number) {
-  const cleanRoom = roomNumber?.trim();
-  if (!cleanRoom) return;
+interface RentRates {
+  single: number;
+  doubleBed: number;
+  doubleWhole: number;
+  tripleBed: number;
+  geyser: number;
+}
 
-  const { data: rooms, error } = await supabaseAdmin
+const DEFAULT_RENT_RATES: RentRates = {
+  single: 6500,
+  doubleBed: 4500,
+  doubleWhole: 8000,
+  tripleBed: 3500,
+  geyser: 300,
+};
+
+type Occupancy = "bed" | "whole_room";
+
+async function getRentRates(): Promise<RentRates> {
+  const { data } = await supabaseAdmin
+    .from("settings")
+    .select("*")
+    .order("id", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  const num = (v: unknown, fallback: number) =>
+    v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : fallback;
+  return {
+    single: num(data?.rate_single, DEFAULT_RENT_RATES.single),
+    doubleBed: num(data?.rate_double_bed, DEFAULT_RENT_RATES.doubleBed),
+    doubleWhole: num(data?.rate_double_whole, DEFAULT_RENT_RATES.doubleWhole),
+    tripleBed: num(data?.rate_triple_bed, DEFAULT_RENT_RATES.tripleBed),
+    geyser: num(data?.geyser_charge, DEFAULT_RENT_RATES.geyser),
+  };
+}
+
+function baseRentFor(roomType: string, occupancy: Occupancy, rates: RentRates): number | null {
+  switch (roomType) {
+    case "Single":
+      return rates.single;
+    case "Double":
+      return occupancy === "whole_room" ? rates.doubleWhole : rates.doubleBed;
+    case "Triple":
+      return rates.tripleBed;
+    default:
+      return null;
+  }
+}
+
+async function getRoomByNumber(roomNumber: string | null | undefined) {
+  const clean = roomNumber ? String(roomNumber).trim() : "";
+  if (!clean) return null;
+  const { data } = await supabaseAdmin
     .from("rooms")
     .select("*")
-    .eq("number", cleanRoom)
+    .eq("number", clean)
     .order("id", { ascending: true })
-    .limit(1);
+    .limit(1)
+    .maybeSingle();
+  return data || null;
+}
 
-  if (error || !rooms || rooms.length === 0) return;
+function parseOccupancy(v: unknown): Occupancy {
+  return v === "whole_room" ? "whole_room" : "bed";
+}
 
-  const roomData = rooms[0];
-  const nextOccupancy = Math.max(0, (roomData.current_occupancy || 0) + delta);
-  const capacity = roomData.capacity || 1;
-  const nextStatus =
-    nextOccupancy === 0
-      ? "Available"
-      : nextOccupancy >= capacity
-      ? "Occupied"
-      : "Available";
+/**
+ * Works out a tenant's monthly rent from their room type, bed or whole room, and geyser.
+ * A custom rent (rent_override) always wins. Returns null when there is nothing to work from.
+ */
+async function resolveTenantRent(
+  t: { roomNumber?: string | null; occupancy?: string | null; uses_geyser?: boolean | null; rent_override?: number | null },
+  rates?: RentRates
+): Promise<number | null> {
+  if (t.rent_override !== null && t.rent_override !== undefined && Number.isFinite(Number(t.rent_override))) {
+    return Number(t.rent_override);
+  }
+  const room = await getRoomByNumber(t.roomNumber);
+  if (!room) return null;
+  const r = rates || (await getRentRates());
+  const base = baseRentFor(String(room.type || ""), parseOccupancy(t.occupancy), r);
+  if (base === null) return null;
+  return base + (t.uses_geyser ? r.geyser : 0);
+}
 
+/** A double room taken whole by one tenant can't take a second tenant, and the other way round. */
+async function assertRoomFits(roomNumber: string | null | undefined, tenantId: number | null, occupancy: Occupancy) {
+  const clean = roomNumber ? String(roomNumber).trim() : "";
+  if (!clean) return;
+  let q = supabaseAdmin
+    .from("tenants")
+    .select("id, name, occupancy")
+    .eq("roomNumber", clean)
+    .neq("status", "Left");
+  if (tenantId) q = q.neq("id", tenantId);
+  const { data: others } = await q;
+  const list = others || [];
+  const whole = list.find((o: any) => o.occupancy === "whole_room");
+  if (whole) {
+    throw new HttpError(`Room ${clean} is taken as a whole room by ${whole.name}.`, 409);
+  }
+  if (occupancy === "whole_room" && list.length > 0) {
+    throw new HttpError(
+      `Room ${clean} already has ${list.map((o: any) => o.name).join(", ")}, so it can't be taken as a whole room.`,
+      409
+    );
+  }
+}
+
+/** Sets a room's occupancy and status from the tenants actually in it. */
+async function recomputeRoomOccupancy(roomNumber: string | null | undefined) {
+  const roomRow = await getRoomByNumber(roomNumber);
+  if (!roomRow) return;
+  const { data: active } = await supabaseAdmin
+    .from("tenants")
+    .select("id, rentAmount, occupancy")
+    .eq("roomNumber", roomRow.number)
+    .neq("status", "Left");
+  const list = active || [];
+  const cap = Number(roomRow.capacity || 1);
+  const takenWhole = list.some((t: any) => t.occupancy === "whole_room");
+  const legacyWhole =
+    cap === 2 && list.length === 1 && list[0].occupancy == null && Number(list[0].rentAmount || 0) >= 7500;
+  const nextOcc = takenWhole || legacyWhole ? cap : Math.min(cap, list.length);
+  const nextStatus = nextOcc === 0 ? "Available" : nextOcc >= cap ? "Occupied" : "Available";
   await supabaseAdmin
     .from("rooms")
-    .update({ current_occupancy: nextOccupancy, status: nextStatus })
-    .eq("id", roomData.id);
+    .update({ current_occupancy: nextOcc, status: nextStatus })
+    .eq("id", roomRow.id);
+}
+
+// Kept for older call sites: the delta is ignored and the room is recounted instead.
+async function adjustRoomOccupancy(roomNumber: string | null | undefined, _delta: number) {
+  await recomputeRoomOccupancy(roomNumber);
+}
+
+/** Sets this month's rent snapshot for one tenant (used when a rent change should apply now). */
+async function setCurrentMonthRentSnapshot(tenantRow: any, rent: number) {
+  const month = new Date().toISOString().slice(0, 7);
+  const { data: stay } = await supabaseAdmin
+    .from("room_history")
+    .select("id")
+    .eq("tenant_id", tenantRow.id)
+    .eq("billing_month", month)
+    .eq("event_type", "Stay")
+    .limit(1)
+    .maybeSingle();
+  if (stay?.id) {
+    await supabaseAdmin.from("room_history").update({ monthly_rent: rent }).eq("id", stay.id);
+  } else if (tenantRow.roomNumber) {
+    await supabaseAdmin.from("room_history").insert({
+      room_number: tenantRow.roomNumber,
+      tenant_id: tenantRow.id,
+      tenant_name: tenantRow.name,
+      tenant_phone: tenantRow.phone || null,
+      billing_month: month,
+      event_type: "Stay",
+      monthly_rent: rent,
+      notes: "Rent changed this month",
+    });
+  }
+}
+
+let lastSnapshotCheck = { month: "", at: 0 };
+
+/**
+ * Makes sure every active tenant has a rent snapshot for the current month. Dues are worked out
+ * from these snapshots, so without one a tenant would show nothing due for the month, and a rent
+ * change made during the month would rewrite what this month was billed.
+ */
+async function ensureMonthlySnapshots() {
+  const month = new Date().toISOString().slice(0, 7);
+  if (lastSnapshotCheck.month === month && Date.now() - lastSnapshotCheck.at < 60_000) return;
+  lastSnapshotCheck = { month, at: Date.now() };
+
+  const [tenRes, histRes] = await Promise.all([
+    supabaseAdmin
+      .from("tenants")
+      .select("id, name, phone, roomNumber, rentAmount, status, application_status")
+      .neq("status", "Left")
+      .not("roomNumber", "is", null),
+    supabaseAdmin
+      .from("room_history")
+      .select("tenant_id")
+      .eq("billing_month", month)
+      .eq("event_type", "Stay"),
+  ]);
+  if (tenRes.error || histRes.error) return;
+  const have = new Set((histRes.data || []).map((h: any) => String(h.tenant_id)));
+  const missing = (tenRes.data || []).filter(
+    (t: any) =>
+      t.roomNumber &&
+      t.application_status !== "pending" &&
+      t.application_status !== "rejected" &&
+      !have.has(String(t.id))
+  );
+  if (missing.length === 0) return;
+  await supabaseAdmin.from("room_history").insert(
+    missing.map((t: any) => ({
+      room_number: t.roomNumber,
+      tenant_id: t.id,
+      tenant_name: t.name,
+      tenant_phone: t.phone || null,
+      billing_month: month,
+      event_type: "Stay",
+      monthly_rent: Number(t.rentAmount || 0),
+      notes: "Monthly rent snapshot",
+    }))
+  );
 }
 
 function getCapacityForType(type: string): number {
@@ -913,6 +1095,13 @@ Deno.serve(async (req: Request) => {
 
       if (method === "GET" && path === "/admin/table") {
         const name = url.searchParams.get("name") || "";
+        if (name === "tenants" || name === "room_history") {
+          try {
+            await ensureMonthlySnapshots();
+          } catch (e) {
+            console.error("Monthly snapshot check failed:", e);
+          }
+        }
         if (name === "rooms") {
           const { data, error } = await supabaseAdmin
             .from("rooms")
@@ -1133,7 +1322,24 @@ Deno.serve(async (req: Request) => {
         const email = String(body.email || "").toLowerCase().trim();
         const phone = String(body.phone || "").trim();
         const roomNumber = body.roomNumber ? String(body.roomNumber).trim() : null;
-        const rentAmount = Number(body.rentAmount) || 0;
+        const createRoom = await getRoomByNumber(roomNumber);
+        const occupancy: Occupancy =
+          createRoom?.type === "Double" ? parseOccupancy(body.occupancy) : "bed";
+        const usesGeyser = Boolean(body.uses_geyser);
+        const rentOverride =
+          body.rent_override !== undefined && body.rent_override !== null && body.rent_override !== ""
+            ? Number(body.rent_override)
+            : null;
+        if (rentOverride !== null && (!Number.isFinite(rentOverride) || rentOverride < 0)) {
+          throw new HttpError("Custom rent must be a number.", 400);
+        }
+        await assertRoomFits(roomNumber, null, occupancy);
+        const usesRentRules =
+          body.occupancy !== undefined || body.uses_geyser !== undefined || body.rent_override !== undefined;
+        const rentAmount = usesRentRules
+          ? (await resolveTenantRent({ roomNumber, occupancy, uses_geyser: usesGeyser, rent_override: rentOverride })) ??
+            (Number(body.rentAmount) || 0)
+          : Number(body.rentAmount) || 0;
         const joinDate =
           String(body.joinDate || "").trim() ||
           new Date().toISOString().split("T")[0];
@@ -1150,6 +1356,9 @@ Deno.serve(async (req: Request) => {
             phone,
             roomNumber,
             rentAmount,
+            occupancy,
+            uses_geyser: usesGeyser,
+            rent_override: usesRentRules ? rentOverride : rentAmount,
             joinDate,
             rentStatus: "Pending",
             status: "Active",
@@ -1162,7 +1371,7 @@ Deno.serve(async (req: Request) => {
 
         if (tenErr) throw new HttpError(tenErr.message, 500);
         if (roomNumber) {
-          await adjustRoomOccupancy(roomNumber, 1);
+          await recomputeRoomOccupancy(roomNumber);
           await supabaseAdmin.from("room_history").insert({
             room_number: roomNumber,
             tenant_id: newTenant.id,
@@ -1229,16 +1438,33 @@ Deno.serve(async (req: Request) => {
           throw new HttpError(`Tenant is already assigned to Room ${toRoomNumber}.`, 400);
         }
 
+        const destRoom = await getRoomByNumber(toRoomNumber);
+        const nextOccupancy: Occupancy =
+          destRoom?.type === "Double"
+            ? parseOccupancy(body.occupancy !== undefined ? body.occupancy : existing.occupancy)
+            : "bed";
+        const nextGeyser =
+          body.uses_geyser !== undefined ? Boolean(body.uses_geyser) : Boolean(existing.uses_geyser);
+        // A custom rent typed in the move dialog sticks; otherwise the rent follows the new room.
+        const nextOverride =
+          body.newRentAmount !== undefined && Number(body.newRentAmount) > 0 ? Number(body.newRentAmount) : null;
+        await assertRoomFits(toRoomNumber, id, nextOccupancy);
         const nextRent =
-          body.newRentAmount !== undefined && Number(body.newRentAmount) > 0
-            ? Number(body.newRentAmount)
-            : Number(existing.rentAmount || 0);
+          (await resolveTenantRent({
+            roomNumber: toRoomNumber,
+            occupancy: nextOccupancy,
+            uses_geyser: nextGeyser,
+            rent_override: nextOverride,
+          })) ?? Number(existing.rentAmount || 0);
 
         const { data: updated, error: updErr } = await supabaseAdmin
           .from("tenants")
           .update({
             roomNumber: toRoomNumber,
             rentAmount: nextRent,
+            occupancy: nextOccupancy,
+            uses_geyser: nextGeyser,
+            rent_override: nextOverride,
           })
           .eq("id", id)
           .select("*")
@@ -1246,33 +1472,7 @@ Deno.serve(async (req: Request) => {
         if (updErr) throw new HttpError(updErr.message, 500);
 
         // Recalculate accurate occupancy on both source and destination rooms
-        const recomputeRoom = async (rNum: string | null) => {
-          if (!rNum) return;
-          const [roomRes, activeRes] = await Promise.all([
-            supabaseAdmin.from("rooms").select("*").eq("number", rNum).limit(1).maybeSingle(),
-            supabaseAdmin
-              .from("tenants")
-              .select("id, rentAmount")
-              .eq("roomNumber", rNum)
-              .neq("status", "Left"),
-          ]);
-          const roomRow = roomRes.data;
-          if (!roomRow) return;
-          const activeList = activeRes.data || [];
-          const cap = Number(roomRow.capacity || 1);
-          const isSingleTenantFullDouble =
-            cap === 2 &&
-            activeList.length === 1 &&
-            Number(activeList[0].rentAmount || 0) >= 7500;
-          const nextOcc = isSingleTenantFullDouble ? 2 : Math.min(cap, activeList.length);
-          const nextStatus = nextOcc === 0 ? "Available" : nextOcc >= cap ? "Occupied" : "Available";
-          await supabaseAdmin
-            .from("rooms")
-            .update({ current_occupancy: nextOcc, status: nextStatus })
-            .eq("id", roomRow.id);
-        };
-
-        await Promise.all([recomputeRoom(fromRoom), recomputeRoom(toRoomNumber)]);
+        await Promise.all([recomputeRoomOccupancy(fromRoom), recomputeRoomOccupancy(toRoomNumber)]);
 
         // Move effective-month 'Stay' snapshot in room_history to the new room while preserving past months
         const { data: existingStay } = await supabaseAdmin
@@ -1392,6 +1592,16 @@ Deno.serve(async (req: Request) => {
           if (body.followup_label !== undefined) {
             updates.followup_label = body.followup_label ? String(body.followup_label).trim() : null;
           }
+          if (body.occupancy !== undefined) updates.occupancy = parseOccupancy(body.occupancy);
+          if (body.uses_geyser !== undefined) updates.uses_geyser = Boolean(body.uses_geyser);
+          if (body.rent_override !== undefined) {
+            const raw = body.rent_override;
+            const val = raw === null || raw === "" ? null : Number(raw);
+            if (val !== null && (!Number.isFinite(val) || val < 0)) {
+              throw new HttpError("Custom rent must be a number.", 400);
+            }
+            updates.rent_override = val;
+          }
 
           const nextRoomNumber =
             body.roomNumber !== undefined
@@ -1400,14 +1610,34 @@ Deno.serve(async (req: Request) => {
                 : null
               : existing.roomNumber;
 
-          if (body.roomNumber !== undefined && nextRoomNumber !== existing.roomNumber) {
+          const roomChanged = body.roomNumber !== undefined && nextRoomNumber !== existing.roomNumber;
+          const rentRulesTouched =
+            body.occupancy !== undefined || body.uses_geyser !== undefined || body.rent_override !== undefined;
+          if (rentRulesTouched || roomChanged) {
+            const nextRoom = await getRoomByNumber(nextRoomNumber);
+            const merged = {
+              roomNumber: nextRoomNumber,
+              occupancy: (updates.occupancy ?? existing.occupancy) as string,
+              uses_geyser: (updates.uses_geyser ?? existing.uses_geyser) as boolean,
+              rent_override: (updates.rent_override !== undefined ? updates.rent_override : existing.rent_override) as
+                | number
+                | null,
+            };
+            if (nextRoom?.type !== "Double" && merged.occupancy === "whole_room") {
+              merged.occupancy = "bed";
+              updates.occupancy = "bed";
+            }
+            if (updates.status !== "Left" && existing.status !== "Left") {
+              await assertRoomFits(nextRoomNumber, existing.id, parseOccupancy(merged.occupancy));
+            }
+            if (rentRulesTouched || (existing.occupancy != null && body.rentAmount === undefined)) {
+              const computed = await resolveTenantRent(merged);
+              if (computed !== null) updates.rentAmount = computed;
+            }
+          }
+
+          if (roomChanged) {
             updates.roomNumber = nextRoomNumber;
-            if (existing.roomNumber) {
-              await adjustRoomOccupancy(existing.roomNumber, -1);
-            }
-            if (nextRoomNumber) {
-              await adjustRoomOccupancy(nextRoomNumber, 1);
-            }
             await supabaseAdmin.from("room_history").insert({
               room_number: nextRoomNumber || existing.roomNumber || "",
               tenant_id: existing.id,
@@ -1465,6 +1695,20 @@ Deno.serve(async (req: Request) => {
             .select("*")
             .single();
           if (updErr) throw new HttpError(updErr.message, 500);
+
+          if (roomChanged || updates.occupancy !== undefined || updates.status !== undefined) {
+            await Promise.all([
+              recomputeRoomOccupancy(existing.roomNumber),
+              roomChanged ? recomputeRoomOccupancy(nextRoomNumber) : Promise.resolve(),
+            ]);
+          }
+          if (
+            body.applyThisMonth === true &&
+            updates.rentAmount !== undefined &&
+            Number(updates.rentAmount) !== Number(existing.rentAmount)
+          ) {
+            await setCurrentMonthRentSnapshot(updated, Number(updates.rentAmount));
+          }
           return json({ tenant: updated });
         }
         if (method === "DELETE") {
@@ -1476,10 +1720,6 @@ Deno.serve(async (req: Request) => {
           if (exErr) throw new HttpError(exErr.message, 500);
           if (!existing) throw new HttpError("Tenant not found.", 404);
 
-          if (existing.roomNumber) {
-            await adjustRoomOccupancy(existing.roomNumber, -1);
-          }
-
           const { data: deleted, error: delErr } = await supabaseAdmin
             .from("tenants")
             .delete()
@@ -1489,6 +1729,7 @@ Deno.serve(async (req: Request) => {
           if (!deleted || deleted.length === 0) {
             throw new HttpError("Tenant not found.", 404);
           }
+          await recomputeRoomOccupancy(existing.roomNumber);
           return json({ deleted: deleted[0] });
         }
       }
@@ -1498,11 +1739,24 @@ Deno.serve(async (req: Request) => {
         const id = Number(appApproveMatch[1]);
         const body = await parseJson(req);
         const roomNumber = String(body.roomNumber || "").trim();
-        const rentAmount = Number(body.rentAmount);
         if (!roomNumber) throw new HttpError("Assign a room number before approving.", 400);
+        const approveRoom = await getRoomByNumber(roomNumber);
+        const occupancy: Occupancy = approveRoom?.type === "Double" ? parseOccupancy(body.occupancy) : "bed";
+        const usesGeyser = Boolean(body.uses_geyser);
+        const rentOverride =
+          body.rent_override !== undefined && body.rent_override !== null && body.rent_override !== ""
+            ? Number(body.rent_override)
+            : null;
+        const usesRentRules =
+          body.occupancy !== undefined || body.uses_geyser !== undefined || body.rent_override !== undefined;
+        const rentAmount = usesRentRules
+          ? (await resolveTenantRent({ roomNumber, occupancy, uses_geyser: usesGeyser, rent_override: rentOverride })) ??
+            Number(body.rentAmount)
+          : Number(body.rentAmount);
         if (!Number.isFinite(rentAmount) || rentAmount <= 0) {
           throw new HttpError("Enter a valid monthly rent.", 400);
         }
+        await assertRoomFits(roomNumber, id, occupancy);
 
         const { data: existing, error: exErr } = await supabaseAdmin
           .from("tenants")
@@ -1519,6 +1773,9 @@ Deno.serve(async (req: Request) => {
             status: "Active",
             roomNumber,
             rentAmount,
+            occupancy,
+            uses_geyser: usesGeyser,
+            rent_override: usesRentRules ? rentOverride : rentAmount,
             approved_at: existing.approved_at || new Date().toISOString(),
           })
           .eq("id", id);
@@ -1535,7 +1792,7 @@ Deno.serve(async (req: Request) => {
             .limit(1)
             .maybeSingle();
           if (roomData) {
-            await adjustRoomOccupancy(roomNumber, 1);
+            await recomputeRoomOccupancy(roomNumber);
           } else {
             await supabaseAdmin.from("rooms").insert({
               number: roomNumber,
@@ -1834,6 +2091,32 @@ Deno.serve(async (req: Request) => {
         }
       }
 
+      // Applies the current rates to every tenant without a custom rent. This month's dues are
+      // already fixed by this month's snapshot, so the new rents count from next month.
+      if (method === "POST" && path === "/admin/rent/recalculate") {
+        await ensureMonthlySnapshots();
+        const rates = await getRentRates();
+        const { data: list, error } = await supabaseAdmin
+          .from("tenants")
+          .select("id, name, roomNumber, rentAmount, occupancy, uses_geyser, rent_override, status, application_status")
+          .neq("status", "Left")
+          .not("roomNumber", "is", null);
+        if (error) throw new HttpError(error.message, 500);
+        const changed: Array<{ id: number; name: string; from: number; to: number }> = [];
+        for (const t of list || []) {
+          if (t.application_status === "pending" || t.application_status === "rejected") continue;
+          if (t.rent_override !== null && t.rent_override !== undefined) continue;
+          const next = await resolveTenantRent(t, rates);
+          if (next === null || Number(next) === Number(t.rentAmount || 0)) continue;
+          changed.push({ id: t.id, name: t.name, from: Number(t.rentAmount || 0), to: next });
+        }
+        if (url.searchParams.get("preview") === "1") return json({ preview: true, changed });
+        for (const c of changed) {
+          await supabaseAdmin.from("tenants").update({ rentAmount: c.to }).eq("id", c.id);
+        }
+        return json({ preview: false, changed });
+      }
+
       if (method === "PUT" && path === "/admin/settings") {
         const body = await parseJson(req);
         const payload = {
@@ -1844,6 +2127,20 @@ Deno.serve(async (req: Request) => {
           managerName: String(body.managerName || "").trim(),
           managerPhone: String(body.managerPhone || "").trim(),
         };
+        const rateFields: Array<[string, string]> = [
+          ["rate_single", "rate_single"],
+          ["rate_double_bed", "rate_double_bed"],
+          ["rate_double_whole", "rate_double_whole"],
+          ["rate_triple_bed", "rate_triple_bed"],
+          ["geyser_charge", "geyser_charge"],
+        ];
+        for (const [key, col] of rateFields) {
+          if (body[key] !== undefined && body[key] !== null && body[key] !== "") {
+            const v = Number(body[key]);
+            if (!Number.isFinite(v) || v < 0) throw new HttpError("Rent rates must be numbers.", 400);
+            (payload as Record<string, unknown>)[col] = v;
+          }
+        }
         const { data, error } = await supabaseAdmin
           .from("settings")
           .upsert(payload)
