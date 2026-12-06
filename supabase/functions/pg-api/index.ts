@@ -200,6 +200,67 @@ async function findCallerTenant(caller: VerifiedCaller) {
   return null;
 }
 
+async function adjustRoomOccupancy(roomNumber: string | null | undefined, delta: number) {
+  const cleanRoom = roomNumber?.trim();
+  if (!cleanRoom) return;
+
+  const { data: rooms, error } = await supabaseAdmin
+    .from("rooms")
+    .select("*")
+    .eq("number", cleanRoom)
+    .order("id", { ascending: true })
+    .limit(1);
+
+  if (error || !rooms || rooms.length === 0) return;
+
+  const roomData = rooms[0];
+  const nextOccupancy = Math.max(0, (roomData.current_occupancy || 0) + delta);
+  const capacity = roomData.capacity || 1;
+  const nextStatus =
+    nextOccupancy === 0
+      ? "Available"
+      : nextOccupancy >= capacity
+      ? "Occupied"
+      : "Available";
+
+  await supabaseAdmin
+    .from("rooms")
+    .update({ current_occupancy: nextOccupancy, status: nextStatus })
+    .eq("id", roomData.id);
+}
+
+function getCapacityForType(type: string): number {
+  switch (type) {
+    case "Double":
+      return 2;
+    case "Triple":
+      return 3;
+    default:
+      return 1;
+  }
+}
+
+function generateInviteToken(): string {
+  const randomBytes = new Uint8Array(18);
+  crypto.getRandomValues(randomBytes);
+  return Array.from(randomBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function maskEmail(email: string): string {
+  const [user, domain] = email.split("@");
+  if (!user || !domain) return "***";
+  const prefix = user.slice(0, Math.min(2, user.length));
+  return `${prefix}***@${domain}`;
+}
+
+async function parseJson(req: Request): Promise<Record<string, any>> {
+  try {
+    return (await req.json()) || {};
+  } catch {
+    throw new HttpError("Invalid JSON request body.", 400);
+  }
+}
+
 const SCREENSHOT_BUCKET = "payment-screenshots";
 const SCREENSHOT_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -282,67 +343,6 @@ async function insertPaymentForTenant(
 
 const CLAIM_PUBLIC_FIELDS =
   "id, tenant_id, tenant_name, room_number, amount, billing_month, method, utr, status, reject_reason, payment_id, created_at, reviewed_at";
-
-async function adjustRoomOccupancy(roomNumber: string | null | undefined, delta: number) {
-  const cleanRoom = roomNumber?.trim();
-  if (!cleanRoom) return;
-
-  const { data: rooms, error } = await supabaseAdmin
-    .from("rooms")
-    .select("*")
-    .eq("number", cleanRoom)
-    .order("id", { ascending: true })
-    .limit(1);
-
-  if (error || !rooms || rooms.length === 0) return;
-
-  const roomData = rooms[0];
-  const nextOccupancy = Math.max(0, (roomData.current_occupancy || 0) + delta);
-  const capacity = roomData.capacity || 1;
-  const nextStatus =
-    nextOccupancy === 0
-      ? "Available"
-      : nextOccupancy >= capacity
-      ? "Occupied"
-      : "Available";
-
-  await supabaseAdmin
-    .from("rooms")
-    .update({ current_occupancy: nextOccupancy, status: nextStatus })
-    .eq("id", roomData.id);
-}
-
-function getCapacityForType(type: string): number {
-  switch (type) {
-    case "Double":
-      return 2;
-    case "Triple":
-      return 3;
-    default:
-      return 1;
-  }
-}
-
-function generateInviteToken(): string {
-  const randomBytes = new Uint8Array(18);
-  crypto.getRandomValues(randomBytes);
-  return Array.from(randomBytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function maskEmail(email: string): string {
-  const [user, domain] = email.split("@");
-  if (!user || !domain) return "***";
-  const prefix = user.slice(0, Math.min(2, user.length));
-  return `${prefix}***@${domain}`;
-}
-
-async function parseJson(req: Request): Promise<Record<string, any>> {
-  try {
-    return (await req.json()) || {};
-  } catch {
-    throw new HttpError("Invalid JSON request body.", 400);
-  }
-}
 
 function routePath(url: URL): string {
   const idx = url.pathname.indexOf("/pg-api");
