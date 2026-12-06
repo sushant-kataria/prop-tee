@@ -160,7 +160,7 @@ const TenantAuth: React.FC = () => {
                 </div>
                 <Button type="submit" className="w-full" disabled={busy}>
                   {busy && <Loader2 className="size-4 animate-spin" />}
-                  Continue with WorkOS
+                  Continue
                 </Button>
               </form>
             ) : (
@@ -275,7 +275,7 @@ const TenantAuth: React.FC = () => {
 
                 <Button type="submit" className="w-full" disabled={busy}>
                   {busy && <Loader2 className="size-4 animate-spin" />}
-                  Continue to WorkOS signup
+                  Create account
                 </Button>
               </form>
             )}

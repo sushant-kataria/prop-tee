@@ -85,6 +85,7 @@ const TenantApplicationForm: React.FC = () => {
   const [compressingField, setCompressingField] = useState<'photo' | 'id1' | 'id2' | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const [step, setStep] = useState(0);
   const [error, setError] = useState('');
   const [submittedResult, setSubmittedResult] = useState<{
     name: string;
@@ -227,38 +228,67 @@ const TenantApplicationForm: React.FC = () => {
     }
   };
 
+  const STEPS = ['About you', 'Family & work', 'Photo & ID'] as const;
+
+  /** Returns the first problem on a step, or '' when the step is complete. */
+  const stepError = (index: number): string => {
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    if (index === 0) {
+      if (!name.trim()) return 'Please enter your full name.';
+      if (!fatherName.trim() && !matched) return "Please enter your father's name.";
+      if (!/^\d{10}$/.test(cleanPhone)) return 'Mobile number must be exactly 10 digits.';
+      if (!homeAddress.trim() && !matched) return 'Please enter your permanent address.';
+      if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) return 'Please check your email address.';
+      return '';
+    }
+    if (index === 1) {
+      const cleanGuardianName = guardianName.trim();
+      const cleanGuardianPhone = guardianPhone.replace(/\D/g, '').slice(-10);
+      if (!cleanGuardianName && !matched) return "Please enter your parent's or guardian's name.";
+      if (!matched || cleanGuardianPhone) {
+        if (!/^\d{10}$/.test(cleanGuardianPhone)) return 'Parent / guardian mobile number must be exactly 10 digits.';
+        if (cleanGuardianPhone === cleanPhone) return 'Parent / guardian mobile must be different from your own mobile number.';
+      }
+      return '';
+    }
+    if (!photo && !matched) return 'Please upload your profile photo.';
+    if (!idFile1 && !idFile2 && !matched) return 'Please upload at least one ID document: POI (ID 1) or POR (ID 2).';
+    return '';
+  };
+
+  const goToStep = (index: number) => {
+    setStep(index);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNext = () => {
+    const problem = stepError(step);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError('');
+    goToStep(Math.min(step + 1, STEPS.length - 1));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-    if (!/^\d{10}$/.test(cleanPhone)) {
-      setError('Mobile number must be exactly 10 digits.');
+    if (step < STEPS.length - 1) {
+      handleNext();
       return;
     }
+    for (let k = 0; k < STEPS.length; k++) {
+      const problem = stepError(k);
+      if (problem) {
+        setError(problem);
+        if (k !== step) goToStep(k);
+        return;
+      }
+    }
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     const cleanGuardianName = guardianName.trim();
     const cleanGuardianPhone = guardianPhone.replace(/\D/g, '').slice(-10);
-    if (!cleanGuardianName && !matched) {
-      setError("Please enter your parent's or guardian's name.");
-      return;
-    }
-    if (!matched || cleanGuardianPhone) {
-      if (!/^\d{10}$/.test(cleanGuardianPhone)) {
-        setError("Parent / guardian mobile number must be exactly 10 digits.");
-        return;
-      }
-      if (cleanGuardianPhone === cleanPhone) {
-        setError("Parent / guardian mobile must be different from your own mobile number.");
-        return;
-      }
-    }
-    if (!photo && !matched) {
-      setError('Please upload your profile photo.');
-      return;
-    }
-    if (!idFile1 && !idFile2 && !matched) {
-      setError('Please upload at least one ID document: POI (ID 1) or POR (ID 2).');
-      return;
-    }
 
     setSubmitting(true);
     try {
@@ -368,6 +398,7 @@ const TenantApplicationForm: React.FC = () => {
                     />
                     <Input
                       placeholder="10-digit Mobile"
+                      type="tel"
                       inputMode="numeric"
                       maxLength={10}
                       value={lookupPhone}
@@ -394,7 +425,25 @@ const TenantApplicationForm: React.FC = () => {
 
             <Card>
               <CardContent className="pt-6">
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                  <div className="space-y-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-base font-semibold text-foreground">{STEPS[step]}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        Step {step + 1} of {STEPS.length}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5" aria-hidden>
+                      {STEPS.map((label, k) => (
+                        <div
+                          key={label}
+                          className={`h-1.5 rounded-full transition-colors duration-300 ${k <= step ? 'bg-emerald-500' : 'bg-muted'}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className={step === 0 ? 'space-y-4 animate-in fade-in slide-in-from-right-4 duration-300' : 'hidden'}>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="sm:col-span-2 space-y-1.5">
                       <Label>1. Name of Applicant (Block Letters) *</Label>
@@ -456,6 +505,8 @@ const TenantApplicationForm: React.FC = () => {
                         readOnly={matched}
                         onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                         placeholder="98XXXXXXXX"
+                        type="tel"
+                        autoComplete="tel-national"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -465,6 +516,8 @@ const TenantApplicationForm: React.FC = () => {
                       </Label>
                       <Input
                         type="email"
+                        inputMode="email"
+                        autoComplete="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder={matched ? KEEP_TEXT : 'you@example.com'}
@@ -472,6 +525,9 @@ const TenantApplicationForm: React.FC = () => {
                     </div>
                   </div>
 
+                  </div>
+
+                  <div className={step === 1 ? 'space-y-4 animate-in fade-in slide-in-from-right-4 duration-300' : 'hidden'}>
                   <div className="p-3.5 rounded-xl border border-border bg-secondary/20 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-sm font-medium flex items-center gap-1.5">
@@ -510,6 +566,7 @@ const TenantApplicationForm: React.FC = () => {
                           pattern="[0-9]{10}"
                           maxLength={10}
                           value={guardianPhone}
+                          type="tel"
                           onChange={(e) => setGuardianPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                           placeholder={matched ? KEEP_TEXT : '98XXXXXXXX'}
                         />
@@ -540,6 +597,9 @@ const TenantApplicationForm: React.FC = () => {
                     </div>
                   )}
 
+                  </div>
+
+                  <div className={step === 2 ? 'space-y-4 animate-in fade-in slide-in-from-right-4 duration-300' : 'hidden'}>
                   {/* Profile Photo */}
                   <div className="p-3.5 rounded-xl border border-border bg-secondary/20 space-y-2">
                     <div className="flex items-center justify-between gap-2">
@@ -671,16 +731,39 @@ const TenantApplicationForm: React.FC = () => {
                     </div>
                   </div>
 
+                  </div>
+
                   {error && (
                     <Alert variant="destructive">
                       <AlertDescription className="text-xs">{error}</AlertDescription>
                     </Alert>
                   )}
 
-                  <Button type="submit" className="w-full h-10" disabled={submitting || compressingField !== null}>
-                    {submitting && <Loader2 className="size-4 animate-spin" />}
-                    Submit Application & Update Profile
-                  </Button>
+                  <div className="flex gap-2 pt-1">
+                    {step > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11 px-5"
+                        onClick={() => {
+                          setError('');
+                          goToStep(step - 1);
+                        }}
+                      >
+                        Back
+                      </Button>
+                    )}
+                    {step < STEPS.length - 1 ? (
+                      <Button type="button" className="flex-1 h-11" onClick={handleNext}>
+                        Next: {STEPS[step + 1]}
+                      </Button>
+                    ) : (
+                      <Button type="submit" className="flex-1 h-11" disabled={submitting || compressingField !== null}>
+                        {submitting && <Loader2 className="size-4 animate-spin" />}
+                        Submit application
+                      </Button>
+                    )}
+                  </div>
                 </form>
               </CardContent>
             </Card>

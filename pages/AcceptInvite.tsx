@@ -179,7 +179,7 @@ const AcceptInvite: React.FC = () => {
           ) : (
             <>
               <Shield className="w-4 h-4" />
-              Continue with WorkOS to Activate
+              Continue to activate
               <ArrowRight className="w-4 h-4" />
             </>
           )}
