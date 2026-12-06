@@ -214,22 +214,6 @@ async function findTenantByRoomAndPhone(room: string, phoneDigits: string) {
   );
 }
 
-function onFileFlags(t: any) {
-  const has = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== "";
-  return {
-    father_name: has(t.father_name),
-    home_address: has(t.home_address) || has(t.address),
-    email: has(t.email),
-    office_name: has(t.office_name),
-    office_address: has(t.office_address),
-    emergency_name: has(t.emergency_name),
-    emergency_phone: has(t.emergency_phone),
-    photo: has(t.photo),
-    id_file_1: has(t.id_file_1),
-    id_file_2: has(t.id_file_2),
-  };
-}
-
 async function adjustRoomOccupancy(roomNumber: string | null | undefined, delta: number) {
   const cleanRoom = roomNumber?.trim();
   if (!cleanRoom) return;
@@ -337,8 +321,8 @@ Deno.serve(async (req: Request) => {
 
     // Public: load prefilled application form.
     // - With the owner's per-tenant link (token): full details, so the tenant can review and edit them.
-    // - With room + 10-digit phone: only the name and which details are already on file. No address,
-    //   photo, ID scans or link token, because anyone who knows a room and a mobile could ask.
+    // - With room + 10-digit phone: only the name, so the tenant can confirm it is their record.
+    //   Nothing else is returned, because anyone who knows a room and a mobile could ask.
     if (method === "GET" && path === "/application-form") {
       const token = url.searchParams.get("token")?.trim();
       const room = url.searchParams.get("room")?.trim();
@@ -368,9 +352,6 @@ Deno.serve(async (req: Request) => {
             name: matched.name,
             roomNumber: matched.roomNumber,
             phone: phoneDigits,
-            id_type_1: matched.id_type_1 || null,
-            id_type_2: matched.id_type_2 || null,
-            on_file: onFileFlags(matched),
           },
         });
       }

@@ -44,10 +44,9 @@ interface PrefillTenant {
   id_file_2?: string | null;
   application_token?: string | null;
   application_submitted_at?: string | null;
-  on_file?: Record<string, boolean>;
 }
 
-const ON_FILE_TEXT = 'Already on file';
+const KEEP_TEXT = 'Leave blank to keep what we have';
 
 const TenantApplicationForm: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -59,10 +58,9 @@ const TenantApplicationForm: React.FC = () => {
   const [lookupPhone, setLookupPhone] = useState('');
   const [lookupBusy, setLookupBusy] = useState(false);
   const [prefillBanner, setPrefillBanner] = useState<string>('');
-  // Set when the record was found by room + mobile only. Details already on file stay hidden
-  // and can only be changed through the personal link the PG office shares.
-  const [onFile, setOnFile] = useState<Record<string, boolean> | null>(null);
-  const locked = (field: string) => Boolean(onFile?.[field]);
+  // Set when the record was found by room + mobile only. The lookup confirms the name and nothing
+  // else; anything typed only fills details that are still blank on the record.
+  const [matched, setMatched] = useState(false);
 
   const [name, setName] = useState('');
   const [fatherName, setFatherName] = useState('');
@@ -111,6 +109,7 @@ const TenantApplicationForm: React.FC = () => {
     if (t.id_file_1) setIdFile1(t.id_file_1);
     if (t.id_file_2) setIdFile2(t.id_file_2);
     if (t.application_token) setActiveToken(t.application_token);
+    setMatched(false);
 
     const roomText = t.roomNumber ? ` (Room ${t.roomNumber})` : '';
     setPrefillBanner(`Prefilled your registered details for ${t.name}${roomText}. Please complete any missing fields and upload compressed documents.`);
@@ -130,13 +129,11 @@ const TenantApplicationForm: React.FC = () => {
     setPhoto('');
     setIdFile1('');
     setIdFile2('');
-    if (t.id_type_1) setIdType1(t.id_type_1);
-    if (t.id_type_2) setIdType2(t.id_type_2);
     setActiveToken('');
-    setOnFile(t.on_file || {});
+    setMatched(true);
     const roomText = t.roomNumber ? ` (Room ${t.roomNumber})` : '';
     setPrefillBanner(
-      `Found your record, ${t.name}${roomText}. For your privacy, details already on file are not shown. Fill in only what's missing below. To change anything already on file, ask the PG office for your personal form link.`
+      `Found your record, ${t.name}${roomText}. For your privacy, your saved details are not shown. Fill in anything you haven't given us yet. Fields you leave blank keep what we have, and to change a saved detail, ask the PG office.`
     );
   };
 
@@ -185,8 +182,7 @@ const TenantApplicationForm: React.FC = () => {
         { skipAuth: true }
       );
       if (res?.found && res.tenant) {
-        if (res.tenant.on_file) applyLimitedPrefill(res.tenant);
-        else applyTenantPrefill(res.tenant);
+        applyLimitedPrefill(res.tenant);
       } else {
         setError('No matching resident found for that Room No. & Mobile. You can still submit the form directly below.');
       }
@@ -241,11 +237,11 @@ const TenantApplicationForm: React.FC = () => {
     }
     const cleanGuardianName = guardianName.trim();
     const cleanGuardianPhone = guardianPhone.replace(/\D/g, '').slice(-10);
-    if (!cleanGuardianName && !locked('emergency_name')) {
+    if (!cleanGuardianName && !matched) {
       setError("Please enter your parent's or guardian's name.");
       return;
     }
-    if (!locked('emergency_phone')) {
+    if (!matched || cleanGuardianPhone) {
       if (!/^\d{10}$/.test(cleanGuardianPhone)) {
         setError("Parent / guardian mobile number must be exactly 10 digits.");
         return;
@@ -255,11 +251,11 @@ const TenantApplicationForm: React.FC = () => {
         return;
       }
     }
-    if (!photo && !locked('photo')) {
+    if (!photo && !matched) {
       setError('Please upload your profile photo.');
       return;
     }
-    if (!idFile1 && !idFile2 && !locked('id_file_1') && !locked('id_file_2')) {
+    if (!idFile1 && !idFile2 && !matched) {
       setError('Please upload at least one ID document: POI (ID 1) or POR (ID 2).');
       return;
     }
@@ -406,7 +402,7 @@ const TenantApplicationForm: React.FC = () => {
                         required
                         className="uppercase"
                         value={name}
-                        readOnly={Boolean(onFile)}
+                        readOnly={matched}
                         onChange={(e) => setName(e.target.value.toUpperCase())}
                         placeholder="FULL NAME"
                       />
@@ -416,7 +412,7 @@ const TenantApplicationForm: React.FC = () => {
                       <Input
                         value={roomNumber}
                         onChange={(e) => setRoomNumber(e.target.value)}
-                        readOnly={Boolean((activeToken || onFile) && roomNumber)}
+                        readOnly={Boolean((activeToken || matched) && roomNumber)}
                         placeholder="e.g. 101"
                         className={activeToken && roomNumber ? 'bg-secondary/50 font-mono font-semibold' : 'font-mono'}
                       />
@@ -426,24 +422,22 @@ const TenantApplicationForm: React.FC = () => {
                   <div className="space-y-1.5">
                     <Label>2. Father's Name (Block Letters) *</Label>
                     <Input
-                      required={!locked('father_name')}
-                      disabled={locked('father_name')}
+                      required={!matched}
                       className="uppercase"
                       value={fatherName}
                       onChange={(e) => setFatherName(e.target.value.toUpperCase())}
-                      placeholder={locked('father_name') ? ON_FILE_TEXT : "FATHER'S FULL NAME"}
+                      placeholder={matched ? KEEP_TEXT : "FATHER'S FULL NAME"}
                     />
                   </div>
 
                   <div className="space-y-1.5">
                     <Label>3. Permanent Address *</Label>
                     <Textarea
-                      required={!locked('home_address')}
-                      disabled={locked('home_address')}
+                      required={!matched}
                       rows={3}
                       value={homeAddress}
                       onChange={(e) => setHomeAddress(e.target.value)}
-                      placeholder={locked('home_address') ? ON_FILE_TEXT : 'House No., Village / Street, City, State, PIN Code'}
+                      placeholder={matched ? KEEP_TEXT : 'House No., Village / Street, City, State, PIN Code'}
                     />
                   </div>
 
@@ -459,7 +453,7 @@ const TenantApplicationForm: React.FC = () => {
                         pattern="[0-9]{10}"
                         maxLength={10}
                         value={phone}
-                        readOnly={Boolean(onFile)}
+                        readOnly={matched}
                         onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                         placeholder="98XXXXXXXX"
                       />
@@ -471,10 +465,9 @@ const TenantApplicationForm: React.FC = () => {
                       </Label>
                       <Input
                         type="email"
-                        disabled={locked('email')}
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder={locked('email') ? ON_FILE_TEXT : 'you@example.com'}
+                        placeholder={matched ? KEEP_TEXT : 'you@example.com'}
                       />
                     </div>
                   </div>
@@ -485,7 +478,7 @@ const TenantApplicationForm: React.FC = () => {
                         <UserCheck className="size-3.5 text-primary" />
                         Parent / Guardian Details *
                       </p>
-                      {fatherName && guardianName !== fatherName && !locked('emergency_name') && (
+                      {fatherName && guardianName !== fatherName && (
                         <button
                           type="button"
                           onClick={() => setGuardianName(fatherName)}
@@ -499,12 +492,11 @@ const TenantApplicationForm: React.FC = () => {
                       <div className="space-y-1.5">
                         <Label>6. Parent / Guardian Name *</Label>
                         <Input
-                          required={!locked('emergency_name')}
-                          disabled={locked('emergency_name')}
+                          required={!matched}
                           className="uppercase"
                           value={guardianName}
                           onChange={(e) => setGuardianName(e.target.value.toUpperCase())}
-                          placeholder={locked('emergency_name') ? ON_FILE_TEXT : 'PARENT OR GUARDIAN NAME'}
+                          placeholder={matched ? KEEP_TEXT : 'PARENT OR GUARDIAN NAME'}
                         />
                       </div>
                       <div className="space-y-1.5">
@@ -513,14 +505,13 @@ const TenantApplicationForm: React.FC = () => {
                           7. Parent / Guardian Mobile *
                         </Label>
                         <Input
-                          required={!locked('emergency_phone')}
-                          disabled={locked('emergency_phone')}
+                          required={!matched}
                           inputMode="numeric"
-                          pattern={locked('emergency_phone') ? undefined : '[0-9]{10}'}
+                          pattern="[0-9]{10}"
                           maxLength={10}
                           value={guardianPhone}
                           onChange={(e) => setGuardianPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                          placeholder={locked('emergency_phone') ? ON_FILE_TEXT : '98XXXXXXXX'}
+                          placeholder={matched ? KEEP_TEXT : '98XXXXXXXX'}
                         />
                       </div>
                     </div>
@@ -532,10 +523,9 @@ const TenantApplicationForm: React.FC = () => {
                       Office / College Name
                     </Label>
                     <Input
-                      disabled={locked('office_name')}
                       value={officeName}
                       onChange={(e) => setOfficeName(e.target.value)}
-                      placeholder={locked('office_name') ? ON_FILE_TEXT : 'Company or University (optional)'}
+                      placeholder={matched ? KEEP_TEXT : 'Company or University (optional)'}
                     />
                   </div>
 
@@ -561,15 +551,14 @@ const TenantApplicationForm: React.FC = () => {
                         JPG / PNG / HEIC / WebP
                       </Badge>
                     </div>
-                    {locked('photo') ? (
-                      <p className="text-xs text-muted-foreground">{ON_FILE_TEXT}</p>
-                    ) : (
+                    <>
                       <Input
                         type="file"
                         accept="image/*,.heic,.heif,.avif,.webp"
                         onChange={(e) => handleFilePick(e.target.files?.[0], 'photo')}
                       />
-                    )}
+                      {matched && <p className="text-xs text-muted-foreground">{KEEP_TEXT}</p>}
+                    </>
                     {compressingField === 'photo' && (
                       <p className="text-xs text-primary flex items-center gap-1.5">
                         <Loader2 className="size-3.5 animate-spin" /> Compressing image...
@@ -603,22 +592,20 @@ const TenantApplicationForm: React.FC = () => {
                       <select
                         className="w-full min-h-9 rounded-md border border-input bg-background px-3 py-2 text-sm"
                         value={idType1}
-                        disabled={locked('id_file_1')}
                         onChange={(e) => setIdType1(e.target.value)}
                       >
                         {POI_OPTIONS.map((opt) => (
                           <option key={opt} value={opt}>{opt}</option>
                         ))}
                       </select>
-                      {locked('id_file_1') ? (
-                        <p className="text-xs text-muted-foreground">{ON_FILE_TEXT}</p>
-                      ) : (
+                      <>
                         <Input
                           type="file"
                           accept="image/*,.heic,.heif,.avif,.webp,application/pdf,.pdf"
                           onChange={(e) => handleFilePick(e.target.files?.[0], 'id1')}
                         />
-                      )}
+                        {matched && <p className="text-xs text-muted-foreground">{KEEP_TEXT}</p>}
+                      </>
                       {compressingField === 'id1' && (
                         <p className="text-xs text-primary flex items-center gap-1.5">
                           <Loader2 className="size-3.5 animate-spin" /> Compressing image...
@@ -648,22 +635,20 @@ const TenantApplicationForm: React.FC = () => {
                       <select
                         className="w-full min-h-9 rounded-md border border-input bg-background px-3 py-2 text-sm"
                         value={idType2}
-                        disabled={locked('id_file_2')}
                         onChange={(e) => setIdType2(e.target.value)}
                       >
                         {POR_OPTIONS.map((opt) => (
                           <option key={opt} value={opt}>{opt}</option>
                         ))}
                       </select>
-                      {locked('id_file_2') ? (
-                        <p className="text-xs text-muted-foreground">{ON_FILE_TEXT}</p>
-                      ) : (
+                      <>
                         <Input
                           type="file"
                           accept="image/*,.heic,.heif,.avif,.webp,application/pdf,.pdf"
                           onChange={(e) => handleFilePick(e.target.files?.[0], 'id2')}
                         />
-                      )}
+                        {matched && <p className="text-xs text-muted-foreground">{KEEP_TEXT}</p>}
+                      </>
                       {compressingField === 'id2' && (
                         <p className="text-xs text-primary flex items-center gap-1.5">
                           <Loader2 className="size-3.5 animate-spin" /> Compressing image...
