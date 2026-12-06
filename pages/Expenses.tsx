@@ -151,7 +151,7 @@ const Expenses: React.FC = () => {
               {loading ? 'Loading...' : 'No expenses recorded.'}
             </div>
           ) : (
-            expenses.sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((expense) => (
+            [...expenses].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((expense) => (
               <div key={expense.id} className="p-3 flex items-center justify-between gap-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-xs text-foreground truncate">{expense.title}</p>
@@ -204,7 +204,7 @@ const Expenses: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {expenses.sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((expense) => (
+              {[...expenses].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((expense) => (
                 <tr key={expense.id} className="hover:bg-muted/40 transition-colors">
                   <td className="px-3.5 py-2.5 text-muted-foreground font-mono text-xs">
                     {expense.date}

@@ -37,6 +37,7 @@ import DocumentPreviewModal from '../components/DocumentPreviewModal';
 import { getDemoTableData } from '../lib/demoData';
 import { Tenant } from '../types';
 import { apiRequest } from '../lib/api';
+import { resolveTenantFile } from '../lib/tenantFiles';
 import { DEFAULT_RENT_RATES, RentChoice, RentRates, finalRent, loadRentRates, rentPayload } from '../lib/rent';
 import RentFields from '../components/RentFields';
 
@@ -48,6 +49,8 @@ const hasSubmittedFormDetails = (t: CloudTenant) =>
       t.photo ||
       t.id_file_1 ||
       t.id_file_2 ||
+      t.has_id_file_1 ||
+      t.has_id_file_2 ||
       t.father_name ||
       t.home_address
   );
@@ -95,6 +98,22 @@ const Applications: React.FC = () => {
       title: `${tenantName} - ${label}`,
       filename: `${safeName}_${docSlug}.${ext}`,
     });
+  };
+
+  const [docLoading, setDocLoading] = useState<string | null>(null);
+
+  const openRowFile = async (row: CloudTenant, key: 'id_file_1' | 'id_file_2', label: string) => {
+    const tag = `${row.id}-${key.slice(-1)}`;
+    setDocLoading(tag);
+    try {
+      const url = await resolveTenantFile(row, key);
+      if (url) openQuickDoc(url, row.name || 'Tenant', label);
+      else setError('That document could not be found.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open that document.');
+    } finally {
+      setDocLoading(null);
+    }
   };
 
   const refresh = useCallback(async () => {
@@ -390,7 +409,7 @@ const Applications: React.FC = () => {
                       </div>
                     </div>
 
-                    {(row.photo || row.id_file_1 || row.id_file_2) && (
+                    {(row.photo || row.id_file_1 || row.id_file_2 || row.has_id_file_1 || row.has_id_file_2) && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         {row.photo && (
                           <Button
@@ -403,38 +422,42 @@ const Applications: React.FC = () => {
                             <ImageIcon className="size-3" /> Photo
                           </Button>
                         )}
-                        {row.id_file_1 && (
+                        {(row.id_file_1 || row.has_id_file_1) && (
                           <Button
                             type="button"
                             size="sm"
                             variant="secondary"
                             className="h-7 text-[11px] px-2 gap-1"
+                            disabled={docLoading === `${row.id}-1`}
                             onClick={() =>
-                              openQuickDoc(
-                                row.id_file_1!,
-                                row.name || 'Tenant',
-                                `ID 1 (${row.id_type_1 || 'POI'})`
-                              )
+                              openRowFile(row, 'id_file_1', `ID 1 (${row.id_type_1 || 'POI'})`)
                             }
                           >
-                            <FileText className="size-3" /> ID 1
+                            {docLoading === `${row.id}-1` ? (
+                              <Loader2 className="size-3 animate-spin" />
+                            ) : (
+                              <FileText className="size-3" />
+                            )}{' '}
+                            ID 1
                           </Button>
                         )}
-                        {row.id_file_2 && (
+                        {(row.id_file_2 || row.has_id_file_2) && (
                           <Button
                             type="button"
                             size="sm"
                             variant="secondary"
                             className="h-7 text-[11px] px-2 gap-1"
+                            disabled={docLoading === `${row.id}-2`}
                             onClick={() =>
-                              openQuickDoc(
-                                row.id_file_2!,
-                                row.name || 'Tenant',
-                                `ID 2 (${row.id_type_2 || 'POR'})`
-                              )
+                              openRowFile(row, 'id_file_2', `ID 2 (${row.id_type_2 || 'POR'})`)
                             }
                           >
-                            <FileText className="size-3" /> ID 2
+                            {docLoading === `${row.id}-2` ? (
+                              <Loader2 className="size-3 animate-spin" />
+                            ) : (
+                              <FileText className="size-3" />
+                            )}{' '}
+                            ID 2
                           </Button>
                         )}
                       </div>
