@@ -189,10 +189,13 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
-      <div className="bg-background w-full max-w-2xl rounded-xl shadow-2xl border border-border flex flex-col animate-in zoom-in-95 duration-200 max-h-[90dvh]">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] sm:p-4 animate-in fade-in duration-200" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-card w-full sm:max-w-2xl rounded-t-[28px] sm:rounded-2xl shadow-2xl border-t sm:border border-border flex flex-col max-h-[92dvh] sm:max-h-[90dvh] overflow-hidden animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-300 ease-out">
+        <div className="pt-2.5 pb-0.5 flex justify-center sm:hidden shrink-0" aria-hidden="true">
+          <div className="w-10 h-1 rounded-full bg-border" />
+        </div>
         {/* Header */}
-        <div className="flex justify-between items-center p-4 sm:p-6 border-b border-border gap-3">
+        <div className="flex justify-between items-center px-5 pt-2 pb-4 sm:p-6 border-b border-border/70 gap-3 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
             {profile.photo ? (
               <button
@@ -235,13 +238,13 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
             </div>
           </div>
 
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground shrink-0">
-            <X className="w-6 h-6" />
+          <button onClick={onClose} className="size-9 rounded-full bg-secondary text-foreground hover:bg-secondary/80 flex items-center justify-center shrink-0 transition-colors" aria-label="Close">
+            <X className="size-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto divide-y divide-border">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-border pb-[env(safe-area-inset-bottom)]">
           {/* Core Details Grid */}
           <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2.5">
