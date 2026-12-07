@@ -208,7 +208,7 @@ const Rooms: React.FC = () => {
       {/* Header Row */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-[30px] sm:text-4xl font-bold tracking-tight text-foreground leading-tight">
+          <h1 className="text-[30px] sm:text-4xl font-semibold tracking-tight text-foreground leading-tight">
             Rooms
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
@@ -229,13 +229,13 @@ const Rooms: React.FC = () => {
 
       {/* Live Occupancy Lavender Hero Card */}
       <div className="rounded-[28px] bg-[var(--lavender)] p-5 sm:p-6 shadow-xs space-y-3">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--lavender-foreground)]/80">
+        <p className="text-xs font-semibold text-[var(--lavender-foreground)]/80">
           LIVE OCCUPANCY
         </p>
 
         <div className="grid grid-cols-2 gap-4 items-center">
           <div>
-            <p className="text-[clamp(2.35rem,11.3vw,3.25rem)] font-bold tracking-tight leading-none tabular-nums text-foreground">
+            <p className="text-[clamp(2.35rem,11.3vw,3.25rem)] font-semibold tracking-tight leading-none tabular-nums text-foreground">
               {summary.totalRooms.toLocaleString('en-IN')}
             </p>
             <p className="text-xs sm:text-sm font-medium text-muted-foreground mt-2">
@@ -244,7 +244,7 @@ const Rooms: React.FC = () => {
           </div>
 
           <div className="pl-4 sm:pl-6 border-l border-[var(--lavender-foreground)]/15">
-            <p className="text-[clamp(2.35rem,11.3vw,3.25rem)] font-bold tracking-tight leading-none tabular-nums text-foreground">
+            <p className="text-[clamp(2.35rem,11.3vw,3.25rem)] font-semibold tracking-tight leading-none tabular-nums text-foreground">
               {summary.totalVacantBeds.toLocaleString('en-IN')}
             </p>
             <p className="text-xs sm:text-sm font-medium text-muted-foreground mt-2">
@@ -289,7 +289,7 @@ const Rooms: React.FC = () => {
 
       {/* Directory Header + Filter Popover */}
       <div className="flex items-center justify-between gap-2 pt-1 relative">
-        <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground">
+        <h2 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
           Room directory
         </h2>
 
@@ -412,7 +412,7 @@ const Rooms: React.FC = () => {
                 {/* Right-Aligned Rate + Occupancy */}
                 <div className="flex items-center gap-2 shrink-0 text-right">
                   <div>
-                    <p className="text-base sm:text-[17px] font-bold tabular-nums text-foreground leading-tight whitespace-nowrap">
+                    <p className="text-base sm:text-[17px] font-semibold tabular-nums text-foreground leading-tight whitespace-nowrap">
                       ₹{Number(room.price || 0).toLocaleString('en-IN')}
                     </p>
                     <p
@@ -451,7 +451,7 @@ const Rooms: React.FC = () => {
               <span>
                 Room #{deleteConfirm.room.number} ({deleteConfirm.room.type})
               </span>
-              <span className="font-bold text-foreground font-mono">
+              <span className="font-semibold text-foreground font-mono">
                 ₹{Number(deleteConfirm.room.price || 0).toLocaleString('en-IN')}/mo
               </span>
             </div>

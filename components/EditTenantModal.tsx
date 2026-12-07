@@ -128,7 +128,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
         
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4">
           <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground uppercase">Full Name</label>
+            <label className="text-xs font-medium text-muted-foreground">Full Name</label>
             <input 
               required
               type="text"
@@ -140,7 +140,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground uppercase">Room</label>
+              <label className="text-xs font-medium text-muted-foreground">Room</label>
               <select 
                 value={formData.roomNumber}
                 onChange={e => {
@@ -169,7 +169,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
               </select>
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground uppercase">Current Rent</label>
+              <label className="text-xs font-medium text-muted-foreground">Current Rent</label>
               <p className="px-3 py-2 text-sm font-mono">₹{Number(tenant.rentAmount || 0).toLocaleString('en-IN')}</p>
             </div>
           </div>
@@ -192,7 +192,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
           )}
 
           <div className="space-y-2">
-          <label className="text-xs font-medium text-muted-foreground uppercase">
+          <label className="text-xs font-medium text-muted-foreground">
             Phone Number
           </label>
           <input 
@@ -206,7 +206,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
         </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground uppercase">Email</label>
+            <label className="text-xs font-medium text-muted-foreground">Email</label>
             <input 
               type="email"
               value={formData.email}

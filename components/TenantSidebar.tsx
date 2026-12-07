@@ -46,7 +46,7 @@ const TenantSidebar: React.FC = () => {
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-3">
                 <BrandMark className="size-[3.75rem]" />
-                <h2 className="text-lg font-bold">Tenant Portal</h2>
+                <h2 className="text-lg font-semibold">Tenant Portal</h2>
               </div>
               <ThemeToggle className="hidden lg:inline-flex" />
             </div>

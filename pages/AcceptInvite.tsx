@@ -107,7 +107,7 @@ const AcceptInvite: React.FC = () => {
           <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mx-auto mb-4">
             <AlertTriangle className="w-8 h-8 text-destructive" />
           </div>
-          <h2 className="text-xl font-bold mb-2 text-foreground">Invalid Invitation</h2>
+          <h2 className="text-xl font-semibold mb-2 text-foreground">Invalid Invitation</h2>
           <p className="text-muted-foreground mb-6">{error}</p>
           <div className="flex gap-3">
             <button
@@ -135,7 +135,7 @@ const AcceptInvite: React.FC = () => {
           <div className="flex justify-center mb-3">
             <BrandMark />
           </div>
-          <h1 className="text-2xl font-bold text-foreground">Welcome to AshirwadPG</h1>
+          <h1 className="text-2xl font-semibold text-foreground">Welcome to AshirwadPG</h1>
           <p className="text-sm text-muted-foreground">
             Accept your tenant invitation to activate your resident portal.
           </p>

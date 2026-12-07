@@ -111,7 +111,7 @@ const AddRoomModal: React.FC<AddRoomModalProps> = ({ isOpen, onClose }) => {
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground uppercase">
+              <label className="text-xs font-medium text-muted-foreground">
                 Room Number *
               </label>
               <input 
@@ -125,7 +125,7 @@ const AddRoomModal: React.FC<AddRoomModalProps> = ({ isOpen, onClose }) => {
             </div>
             
             <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground uppercase">
+              <label className="text-xs font-medium text-muted-foreground">
                 Floor *
               </label>
               <input 
@@ -141,7 +141,7 @@ const AddRoomModal: React.FC<AddRoomModalProps> = ({ isOpen, onClose }) => {
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground uppercase">
+            <label className="text-xs font-medium text-muted-foreground">
               Room Type *
             </label>
             <select 
@@ -153,13 +153,13 @@ const AddRoomModal: React.FC<AddRoomModalProps> = ({ isOpen, onClose }) => {
               <option value={RoomType.DOUBLE}>Double (2 People)</option>
               <option value={RoomType.TRIPLE}>Triple (3 People)</option>
             </select>
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Capacity is automatically set: Single=1, Double=2, Triple=3
             </p>
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground uppercase">
+            <label className="text-xs font-medium text-muted-foreground">
               Price (₹/month) *
             </label>
             <input 
@@ -175,7 +175,7 @@ const AddRoomModal: React.FC<AddRoomModalProps> = ({ isOpen, onClose }) => {
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground uppercase">
+            <label className="text-xs font-medium text-muted-foreground">
               Initial Status *
             </label>
             <select 

@@ -64,7 +64,7 @@ const TenantTabBar: React.FC = () => (
           to={tab.path}
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-0.5 py-2 px-1 rounded-[22px] text-[11px] font-medium transition-colors duration-150 active:scale-95',
+              'flex flex-col items-center justify-center gap-0.5 py-2 px-1 rounded-[22px] text-[12px] font-medium transition-colors duration-150 active:scale-95',
               isActive
                 ? 'bg-[var(--lavender)] text-[var(--lavender-foreground)] font-semibold'
                 : 'text-muted-foreground hover:text-foreground'

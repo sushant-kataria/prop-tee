@@ -126,14 +126,14 @@ const Expenses: React.FC = () => {
     <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-28 md:pb-12">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">Expenses</h1>
+           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">Expenses</h1>
            <p className="text-xs sm:text-sm text-muted-foreground">Track property maintenance and operational costs.</p>
         </div>
         <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
             <div className="bg-secondary/60 border border-border text-foreground px-3 py-1.5 rounded-lg flex items-center gap-2">
                 <Receipt className="size-4 text-muted-foreground" />
-                <span className="font-bold text-base sm:text-lg font-mono">₹{totalExpenses.toLocaleString()}</span>
-                <span className="text-[11px] text-muted-foreground font-medium">Spent</span>
+                <span className="font-semibold text-base sm:text-lg font-mono">₹{totalExpenses.toLocaleString()}</span>
+                <span className="text-xs text-muted-foreground font-medium">Spent</span>
             </div>
             <button 
                 onClick={() => setIsModalOpen(true)}
@@ -156,7 +156,7 @@ const Expenses: React.FC = () => {
               <div key={expense.id} className="p-3 flex items-center justify-between gap-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-xs text-foreground truncate">{expense.title}</p>
-                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground mt-0.5">
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
                     <span>{expense.date}</span>
                     <span>•</span>
                     <span className="text-foreground">{expense.category}</span>
@@ -170,7 +170,7 @@ const Expenses: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  <p className="font-mono font-bold text-xs text-destructive">
+                  <p className="font-mono font-semibold text-xs text-destructive">
                     -₹{expense.amount.toLocaleString()}
                   </p>
                   <button 
@@ -214,14 +214,14 @@ const Expenses: React.FC = () => {
                     {expense.title}
                   </td>
                   <td className="px-3.5 py-2.5">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-secondary text-foreground border border-border">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-secondary text-foreground border border-border">
                         {expense.category}
                     </span>
                   </td>
                   <td className="px-3.5 py-2.5 text-muted-foreground max-w-xs truncate text-xs">
                     {expense.description || '-'}
                   </td>
-                  <td className="px-3.5 py-2.5 text-right font-mono font-bold text-xs text-foreground">
+                  <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-xs text-foreground">
                     - ₹{expense.amount.toLocaleString()}
                   </td>
                    <td className="px-3.5 py-2.5 text-right">
@@ -259,7 +259,7 @@ const Expenses: React.FC = () => {
                 <h3 className="text-lg font-semibold mb-4">Add New Expense</h3>
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div className="space-y-2">
-                        <label className="text-xs font-medium uppercase text-muted-foreground">Title</label>
+                        <label className="text-xs font-medium text-muted-foreground">Title</label>
                         <input 
                             required 
                             className="w-full p-2 border border-border rounded-md bg-background" 
@@ -270,7 +270,7 @@ const Expenses: React.FC = () => {
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                             <label className="text-xs font-medium uppercase text-muted-foreground">Amount</label>
+                             <label className="text-xs font-medium text-muted-foreground">Amount</label>
                              <input 
                                 required type="number" 
                                 className="w-full p-2 border border-border rounded-md bg-background" 
@@ -280,7 +280,7 @@ const Expenses: React.FC = () => {
                              />
                         </div>
                         <div className="space-y-2">
-                             <label className="text-xs font-medium uppercase text-muted-foreground">Date</label>
+                             <label className="text-xs font-medium text-muted-foreground">Date</label>
                              <input 
                                 required type="date" 
                                 className="w-full p-2 border border-border rounded-md bg-background"
@@ -290,7 +290,7 @@ const Expenses: React.FC = () => {
                         </div>
                     </div>
                     <div className="space-y-2">
-                        <label className="text-xs font-medium uppercase text-muted-foreground">Category</label>
+                        <label className="text-xs font-medium text-muted-foreground">Category</label>
                         <select 
                             className="w-full p-2 border border-border rounded-md bg-background"
                             value={formData.category}
@@ -304,7 +304,7 @@ const Expenses: React.FC = () => {
                         </select>
                     </div>
                     <div className="space-y-2">
-                        <label className="text-xs font-medium uppercase text-muted-foreground">Description</label>
+                        <label className="text-xs font-medium text-muted-foreground">Description</label>
                         <textarea 
                             className="w-full p-2 border border-border rounded-md bg-background" 
                             rows={2}
@@ -333,7 +333,7 @@ const Expenses: React.FC = () => {
           deleteConfirm.id ? (
             <div className="flex items-center justify-between">
               <span>{expenses.find(e => e.id === deleteConfirm.id)?.title || 'Expense'}</span>
-              <span className="font-bold text-destructive font-mono">
+              <span className="font-semibold text-destructive font-mono">
                 ₹{expenses.find(e => e.id === deleteConfirm.id)?.amount?.toLocaleString()}
               </span>
             </div>

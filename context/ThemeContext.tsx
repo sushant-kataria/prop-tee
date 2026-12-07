@@ -44,7 +44,7 @@ export function ThemeProvider({
     root.classList.add(theme);
     localStorage.setItem('vite-ui-theme', theme);
     const meta = document.getElementById('theme-color-meta');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#000000' : '#F2F3F7');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#1F1F1E' : '#FAF9F5');
   }, [theme]);
 
   const value = {

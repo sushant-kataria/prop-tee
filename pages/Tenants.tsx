@@ -307,7 +307,7 @@ const Tenants: React.FC = () => {
       {/* Page Title & Add Action */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-[30px] sm:text-4xl font-bold tracking-tight text-foreground leading-tight">
+          <h1 className="text-[30px] sm:text-4xl font-semibold tracking-tight text-foreground leading-tight">
             Tenants
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
@@ -349,7 +349,7 @@ const Tenants: React.FC = () => {
           </label>
         </div>
 
-        <p className="text-[clamp(2.25rem,11.3vw,3.125rem)] font-bold tracking-tight leading-none tabular-nums text-foreground">
+        <p className="text-[clamp(2.25rem,11.3vw,3.125rem)] font-semibold tracking-tight leading-none tabular-nums text-foreground">
           ₹{heroSummary.totalRupees.toLocaleString('en-IN')}
         </p>
 
@@ -399,7 +399,7 @@ const Tenants: React.FC = () => {
 
       {/* Directory Header + Tenant Status Control */}
       <div className="flex items-center justify-between gap-2 pt-1">
-        <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground">
+        <h2 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
           Tenant directory
         </h2>
 
@@ -531,7 +531,7 @@ const Tenants: React.FC = () => {
                 {/* Right-Aligned Balance & Status */}
                 <div className="flex items-center gap-2 shrink-0 text-right">
                   <div>
-                    <p className="text-base sm:text-[17px] font-bold tabular-nums text-foreground leading-tight whitespace-nowrap">
+                    <p className="text-base sm:text-[17px] font-semibold tabular-nums text-foreground leading-tight whitespace-nowrap">
                       {isNotInMonth ? '—' : `₹${displayRupees.toLocaleString('en-IN')}`}
                     </p>
                     <p
@@ -570,12 +570,12 @@ const Tenants: React.FC = () => {
           deleteConfirm.tenant ? (
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-foreground">{deleteConfirm.tenant.name}</span>
+                <span className="font-semibold text-foreground">{deleteConfirm.tenant.name}</span>
                 <span className="font-mono text-muted-foreground">
                   Room #{deleteConfirm.tenant.roomNumber || 'N/A'}
                 </span>
               </div>
-              <p className="text-[11px] text-destructive">
+              <p className="text-xs text-destructive">
                 Room #{deleteConfirm.tenant.roomNumber} occupancy will automatically decrease by 1.
               </p>
             </div>

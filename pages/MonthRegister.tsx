@@ -455,7 +455,7 @@ const MonthRegister: React.FC = () => {
       {/* Header & Month Switcher */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
             <BookOpen className="size-5 text-primary" />
             Month Register — {formatMonthLabel(activeMonth)}
           </h1>
@@ -508,49 +508,49 @@ const MonthRegister: React.FC = () => {
       {/* Summary Bar */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-3.5 rounded-xl bg-card border border-border shadow-sm">
-          <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+          <p className="text-xs font-semibold tracking-wider text-muted-foreground">
             Collected ({formatMonthLabel(activeMonth)})
           </p>
-          <p className="text-lg sm:text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+          <p className="text-lg sm:text-xl font-semibold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
             ₹{monthStats.totalPaid.toLocaleString()}
           </p>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
+          <p className="text-xs text-muted-foreground mt-0.5">
             {monthPayments.length} payment entries
           </p>
         </div>
 
         <div className="p-3.5 rounded-xl bg-card border border-border shadow-sm">
-          <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+          <p className="text-xs font-semibold tracking-wider text-muted-foreground">
             Pending Balance
           </p>
-          <p className="text-lg sm:text-xl font-bold font-mono text-amber-600 dark:text-amber-400 mt-1">
+          <p className="text-lg sm:text-xl font-semibold font-mono text-amber-600 dark:text-amber-400 mt-1">
             ₹{monthStats.totalPending.toLocaleString()}
           </p>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
+          <p className="text-xs text-muted-foreground mt-0.5">
             {monthStats.pendingCount} resident{monthStats.pendingCount === 1 ? '' : 's'} with balance
           </p>
         </div>
 
         <div className="p-3.5 rounded-xl bg-card border border-border shadow-sm">
-          <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+          <p className="text-xs font-semibold tracking-wider text-muted-foreground">
             UPI Transfers (YB / SBI)
           </p>
-          <p className="text-lg sm:text-xl font-bold font-mono text-foreground mt-1">
+          <p className="text-lg sm:text-xl font-semibold font-mono text-foreground mt-1">
             ₹{(monthStats.yb + monthStats.sbi + monthStats.otherUpi).toLocaleString()}
           </p>
-          <p className="text-[11px] text-muted-foreground font-mono mt-0.5">
+          <p className="text-xs text-muted-foreground font-mono mt-0.5">
             YB: ₹{monthStats.yb.toLocaleString()} • SBI: ₹{monthStats.sbi.toLocaleString()}
           </p>
         </div>
 
         <div className="p-3.5 rounded-xl bg-card border border-border shadow-sm">
-          <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+          <p className="text-xs font-semibold tracking-wider text-muted-foreground">
             Cash Collected
           </p>
-          <p className="text-lg sm:text-xl font-bold font-mono text-foreground mt-1">
+          <p className="text-lg sm:text-xl font-semibold font-mono text-foreground mt-1">
             ₹{monthStats.cash.toLocaleString()}
           </p>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
+          <p className="text-xs text-muted-foreground mt-0.5">
             {rooms.length} Rooms Registered
           </p>
         </div>
@@ -576,7 +576,7 @@ const MonthRegister: React.FC = () => {
                 key={f}
                 type="button"
                 onClick={() => setStatusFilter(f)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors border ${
+                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors border ${
                   statusFilter === f
                     ? 'bg-primary text-primary-foreground border-primary'
                     : 'bg-background text-muted-foreground border-border hover:text-foreground'
@@ -591,7 +591,7 @@ const MonthRegister: React.FC = () => {
         {/* Register Table (mirrors physical notebook columns) */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-secondary/50 text-muted-foreground font-semibold border-b border-border uppercase tracking-wider text-[10px]">
+            <thead className="bg-secondary/50 text-muted-foreground font-semibold border-b border-border text-xs">
               <tr>
                 <th className="px-3 py-2.5">Room No.</th>
                 <th className="px-3 py-2.5">Date</th>
@@ -629,7 +629,7 @@ const MonthRegister: React.FC = () => {
                       }`}
                     >
                       {/* Room No */}
-                      <td className="px-3 py-2.5 font-mono font-bold whitespace-nowrap">
+                      <td className="px-3 py-2.5 font-mono font-semibold whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => setViewingRoom(row.room)}
@@ -637,7 +637,7 @@ const MonthRegister: React.FC = () => {
                           title={`Open Room ${row.roomNum} History`}
                         >
                           <span>{row.roomNum}</span>
-                          <span className="text-[9px] font-sans font-normal text-muted-foreground px-1 rounded bg-secondary">
+                          <span className="text-xs font-sans font-normal text-muted-foreground px-1 rounded bg-secondary">
                             {row.room.type?.[0] || 'S'}
                           </span>
                         </button>
@@ -678,20 +678,20 @@ const MonthRegister: React.FC = () => {
                           </span>
                         )}
                         {row.isLeftTenant && (
-                          <Badge variant="outline" className="ml-1.5 text-[9px] h-4 px-1">
+                          <Badge variant="outline" className="ml-1.5 text-xs h-4 px-1">
                             Left
                           </Badge>
                         )}
                         {row.balance > 0 && row.tenant?.followup_label && (
                           <Badge
                             variant="secondary"
-                            className="ml-1.5 text-[9px] h-4 px-1.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                            className="ml-1.5 text-xs h-4 px-1.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
                           >
                             Call: {row.tenant.followup_label}
                           </Badge>
                         )}
                         {row.notes.length > 0 && !isSpacer && (
-                          <p className="text-[10px] text-muted-foreground italic mt-0.5 max-w-xs truncate">
+                          <p className="text-xs text-muted-foreground italic mt-0.5 max-w-xs truncate">
                             {row.notes.join(' • ')}
                           </p>
                         )}
@@ -718,11 +718,11 @@ const MonthRegister: React.FC = () => {
                           <span className="text-muted-foreground">—</span>
                         ) : row.paidAmount > 0 ? (
                           <div>
-                            <span className="font-bold text-foreground">
+                            <span className="font-semibold text-foreground">
                               ₹{row.paidAmount.toLocaleString()}
                             </span>
                             {row.installments.length > 1 && (
-                              <div className="text-[10px] text-muted-foreground">
+                              <div className="text-xs text-muted-foreground">
                                 ({row.installments.map((n) => n.toLocaleString()).join(' + ')})
                               </div>
                             )}
@@ -742,7 +742,7 @@ const MonthRegister: React.FC = () => {
                               <Badge
                                 key={m}
                                 variant={m === 'Cash' ? 'outline' : 'secondary'}
-                                className="text-[10px] font-mono h-5 px-1.5"
+                                className="text-xs font-mono h-5 px-1.5"
                               >
                                 {m}
                               </Badge>
@@ -754,15 +754,15 @@ const MonthRegister: React.FC = () => {
                       {/* Balance / Sign */}
                       <td className="px-3 py-2.5 text-right whitespace-nowrap">
                         {isSpacer ? (
-                          <span className="text-[10px] text-muted-foreground italic">
+                          <span className="text-xs text-muted-foreground italic">
                             Full Room (Single Occupant)
                           </span>
                         ) : isVacant ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                             <BedDouble className="size-3" /> Available
                           </span>
                         ) : isTransferInfo ? (
-                          <span className="text-[10px] text-muted-foreground italic">
+                          <span className="text-xs text-muted-foreground italic">
                             {row.transferLabel}
                           </span>
                         ) : row.balance > 0 ? (
@@ -773,11 +773,11 @@ const MonthRegister: React.FC = () => {
                               className="inline-flex flex-col items-end group text-right"
                               title="Click to inspect monthly balance breakdown"
                             >
-                              <span className="inline-flex items-center gap-1 font-mono font-bold text-amber-600 dark:text-amber-400 underline decoration-dotted underline-offset-2 group-hover:text-amber-500">
+                              <span className="inline-flex items-center gap-1 font-mono font-semibold text-amber-600 dark:text-amber-400 underline decoration-dotted underline-offset-2 group-hover:text-amber-500">
                                 <AlertCircle className="size-3" />
                                 ₹{row.balance.toLocaleString()} Bal. ▾
                               </span>
-                              <span className="text-[10px] text-muted-foreground font-mono">
+                              <span className="text-xs text-muted-foreground font-mono">
                                 {row.previousPendingTotal > 0 && row.currentMonthBalance > 0
                                   ? `₹${row.currentMonthBalance.toLocaleString()} mo + ₹${row.previousPendingTotal.toLocaleString()} prev`
                                   : row.previousPendingTotal > 0
@@ -787,21 +787,21 @@ const MonthRegister: React.FC = () => {
                             </button>
                           ) : (
                             <div className="inline-flex flex-col items-end">
-                              <span className="inline-flex items-center gap-1 font-mono font-bold text-amber-600 dark:text-amber-400">
+                              <span className="inline-flex items-center gap-1 font-mono font-semibold text-amber-600 dark:text-amber-400">
                                 <AlertCircle className="size-3" />
                                 ₹{row.balance.toLocaleString()} Bal.
                               </span>
-                              <span className="text-[10px] text-muted-foreground font-mono">
+                              <span className="text-xs text-muted-foreground font-mono">
                                 of ₹{row.expectedRent.toLocaleString()}
                               </span>
                             </div>
                           )
                         ) : row.expectedRent === 0 && row.paidAmount === 0 && unpaidSharedRooms.has(row.roomNum) ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400">
                             <AlertCircle className="size-3" /> Pending (Shared)
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                             <CheckCircle2 className="size-3" />{' '}
                             {row.expectedRent === 0 && row.paidAmount === 0 ? 'Paid (Shared)' : 'Paid'}
                           </span>

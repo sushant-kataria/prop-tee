@@ -293,7 +293,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
     <div className="space-y-6 animate-in fade-in duration-300 pb-28 md:pb-12">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">{greeting}</h1>
+          <h1 className="text-[30px] leading-tight font-semibold tracking-tight text-foreground">{greeting}</h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
             Here's how <span className="font-medium text-foreground">{formattedMonthName}</span> looks
           </p>
@@ -362,7 +362,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
               <span>
                 Search results for "<strong className="text-foreground">{globalSearch}</strong>"
               </span>
-              <span className="text-[10px] font-mono">
+              <span className="text-xs font-mono">
                 {searchedTenants.length} Tenants • {searchedRooms.length} Rooms
               </span>
             </div>
@@ -371,7 +371,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
               {/* Tenants Category */}
               {searchedTenants.length > 0 && (
                 <div className="space-y-1 pt-1 first:pt-0">
-                  <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <p className="px-2 text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
                     <Users className="size-3" />
                     Tenants ({searchedTenants.length})
                   </p>
@@ -386,14 +386,14 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                         className="p-2.5 rounded-lg hover:bg-accent cursor-pointer flex items-center justify-between gap-2 transition-colors group"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="size-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform">
+                          <div className="size-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-semibold text-xs shrink-0 group-hover:scale-105 transition-transform">
                             {(t.name || 'U').charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">
                             <p className="font-semibold text-xs sm:text-sm text-foreground truncate group-hover:text-primary">
                               {t.name}
                             </p>
-                            <p className="text-[11px] text-muted-foreground font-mono">
+                            <p className="text-xs text-muted-foreground font-mono">
                               Room <span className="text-foreground font-semibold">#{t.roomNumber || 'N/A'}</span> • ₹{Number(t.rentAmount || 0).toLocaleString()} • {t.phone}
                             </p>
                           </div>
@@ -403,12 +403,12 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                             const sum = computeTenantBalanceSummary(t, selectedMonth, payments, roomHistory);
                             const isCleared = sum.totalPending === 0;
                             return (
-                              <Badge variant={isCleared ? 'default' : 'outline'} className="text-[10px]">
+                              <Badge variant={isCleared ? 'default' : 'outline'} className="text-xs">
                                 {isCleared ? 'Paid' : `₹${sum.totalPending.toLocaleString()} Pending`}
                               </Badge>
                             );
                           })()}
-                          <span className="text-[10px] text-primary font-medium group-hover:underline flex items-center">
+                          <span className="text-xs text-primary font-medium group-hover:underline flex items-center">
                             Profile <ChevronRight className="size-3" />
                           </span>
                         </div>
@@ -421,7 +421,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
               {/* Rooms Category */}
               {searchedRooms.length > 0 && (
                 <div className="space-y-1 pt-2">
-                  <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <p className="px-2 text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
                     <BedDouble className="size-3" />
                     Rooms ({searchedRooms.length})
                   </p>
@@ -448,23 +448,23 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                           className="p-2.5 rounded-lg hover:bg-accent cursor-pointer flex items-center justify-between gap-2 transition-colors group"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="size-8 rounded-lg bg-secondary flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform">
+                            <div className="size-8 rounded-lg bg-secondary flex items-center justify-center font-semibold text-xs shrink-0 group-hover:scale-105 transition-transform">
                               <BedDouble className="size-4" />
                             </div>
                             <div className="min-w-0">
                               <p className="font-semibold text-xs sm:text-sm text-foreground truncate group-hover:text-primary">
                                 Room #{roomNum}
                               </p>
-                              <p className="text-[11px] text-muted-foreground">
+                              <p className="text-xs text-muted-foreground">
                                 {r.type || 'Standard'} • ₹{Number(r.price || 0).toLocaleString()}/mo • {roomTenants.length}/{cap} Beds Occupied
                               </p>
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <Badge variant={isFullyOccupied ? 'default' : vacantCount === cap ? 'outline' : 'secondary'} className="text-[10px]">
+                            <Badge variant={isFullyOccupied ? 'default' : vacantCount === cap ? 'outline' : 'secondary'} className="text-xs">
                               {isFullyOccupied ? 'Fully Occupied' : `${vacantCount} Bed${vacantCount > 1 ? 's' : ''} Free`}
                             </Badge>
-                            <span className="text-[10px] text-primary font-medium group-hover:underline flex items-center">
+                            <span className="text-xs text-primary font-medium group-hover:underline flex items-center">
                               Details <ChevronRight className="size-3" />
                             </span>
                           </div>
@@ -628,7 +628,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                 <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                   <Users className="size-4" />
                 </div>
-                <DialogTitle className="text-base sm:text-lg font-bold text-foreground">
+                <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
                   All Tenants ({tenants.length})
                 </DialogTitle>
               </div>
@@ -653,9 +653,9 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
               />
             </div>
             <div className="flex items-center gap-1.5 shrink-0 text-xs">
-              <Badge variant="secondary" className="text-[10px]">{activeTenantsList.length} Active</Badge>
-              <Badge variant="outline" className="text-[10px]">{tenants.filter(t => t.status === 'Notice Period').length} Notice</Badge>
-              <Badge variant="outline" className="text-[10px]">{tenants.filter(t => t.status === 'Left').length} Left</Badge>
+              <Badge variant="secondary" className="text-xs">{activeTenantsList.length} Active</Badge>
+              <Badge variant="outline" className="text-xs">{tenants.filter(t => t.status === 'Notice Period').length} Notice</Badge>
+              <Badge variant="outline" className="text-xs">{tenants.filter(t => t.status === 'Left').length} Left</Badge>
             </div>
           </div>
 
@@ -669,26 +669,26 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
               filteredTenants.map(t => (
                 <div key={t.id} className="p-3 rounded-xl border border-border bg-card hover:bg-accent/40 transition-colors flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="size-8 rounded-full bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
+                    <div className="size-8 rounded-full bg-secondary flex items-center justify-center font-semibold text-xs shrink-0">
                       {(t.name || 'U').charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0">
                       <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground mt-0.5">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground mt-0.5">
                         <span className="font-medium text-foreground">Room {t.roomNumber || 'N/A'}</span>
                         <span>•</span>
                         <span>₹{Number(t.rentAmount || 0).toLocaleString()}/mo</span>
                         {t.phone && (
                           <>
                             <span>•</span>
-                            <span className="font-mono text-[10px]">{t.phone}</span>
+                            <span className="font-mono text-xs">{t.phone}</span>
                           </>
                         )}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <Badge variant={t.status === 'Active' ? 'default' : t.status === 'Notice Period' ? 'secondary' : 'outline'} className="text-[10px]">
+                    <Badge variant={t.status === 'Active' ? 'default' : t.status === 'Notice Period' ? 'secondary' : 'outline'} className="text-xs">
                       {t.status || 'Active'}
                     </Badge>
                   </div>
@@ -710,7 +710,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                 <div className="size-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <IndianRupee className="size-4" />
                 </div>
-                <DialogTitle className="text-base sm:text-lg font-bold text-foreground">
+                <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
                   Collection for {formattedMonthName}
                 </DialogTitle>
               </div>
@@ -726,8 +726,8 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
           {/* Collection Header Banner */}
           <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between">
             <div>
-              <p className="text-[11px] text-muted-foreground font-medium">Total Collected This Month</p>
-              <p className="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+              <p className="text-xs text-muted-foreground font-medium">Total Collected This Month</p>
+              <p className="text-xl sm:text-2xl font-semibold text-emerald-600 dark:text-emerald-400 font-mono">
                 ₹{monthlyRevenue.toLocaleString()}
               </p>
             </div>
@@ -751,14 +751,14 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                 return (
                   <div key={p.id} className="p-3 rounded-xl border border-border bg-card flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="size-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">
+                      <div className="size-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-semibold text-xs shrink-0">
                         <IndianRupee className="size-4" />
                       </div>
                       <div className="min-w-0">
                         <p className="font-semibold text-xs sm:text-sm text-foreground truncate">
                           {tenant?.name || 'Tenant #' + p.tenantId}
                         </p>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground mt-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground mt-0.5">
                           <span className="font-medium text-foreground">Room {tenant?.roomNumber || (tenant as any)?.room_number || 'N/A'}</span>
                           <span>•</span>
                           <span>{p.date ? new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'No date'}</span>
@@ -768,10 +768,10 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="font-mono font-bold text-sm sm:text-base text-emerald-600 dark:text-emerald-400">
+                      <p className="font-mono font-semibold text-sm sm:text-base text-emerald-600 dark:text-emerald-400">
                         +₹{Number(p.amount || 0).toLocaleString()}
                       </p>
-                      <Badge variant="outline" className="text-[9px] h-4 py-0 px-1 mt-0.5">
+                      <Badge variant="outline" className="text-xs h-4 py-0 px-1 mt-0.5">
                         {p.type || 'Rent'}
                       </Badge>
                     </div>
@@ -794,7 +794,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                 <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                   <PieChart className="size-4" />
                 </div>
-                <DialogTitle className="text-base sm:text-lg font-bold text-foreground">
+                <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
                   Room & Bed Occupancy
                 </DialogTitle>
               </div>
@@ -810,17 +810,17 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
           {/* Occupancy Summary Box - Fixed Compact Single-Line */}
           <div className="grid grid-cols-3 gap-1.5 sm:gap-3 p-2.5 sm:p-3 bg-secondary/50 rounded-xl border border-border text-center">
             <div className="space-y-0.5">
-              <p className="text-[10px] sm:text-xs text-muted-foreground font-medium">Occupancy</p>
-              <p className="text-sm sm:text-lg font-bold font-mono text-foreground">{occupancyRate}%</p>
+              <p className="text-xs sm:text-xs text-muted-foreground font-medium">Occupancy</p>
+              <p className="text-sm sm:text-lg font-semibold font-mono text-foreground">{occupancyRate}%</p>
             </div>
             <div className="space-y-0.5 border-x border-border/60">
-              <p className="text-[10px] sm:text-xs text-muted-foreground font-medium">Occupied Beds</p>
-              <p className="text-sm sm:text-lg font-bold font-mono text-primary">{bedStats.occupiedBeds} / {bedStats.totalBeds}</p>
+              <p className="text-xs sm:text-xs text-muted-foreground font-medium">Occupied Beds</p>
+              <p className="text-sm sm:text-lg font-semibold font-mono text-primary">{bedStats.occupiedBeds} / {bedStats.totalBeds}</p>
             </div>
             <div className="space-y-0.5">
-              <p className="text-[10px] sm:text-xs text-muted-foreground font-medium">Vacant Beds</p>
-              <p className="text-sm sm:text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                {bedStats.vacantBeds} <span className="text-[10px] font-sans font-medium text-emerald-600 dark:text-emerald-400">Free</span>
+              <p className="text-xs sm:text-xs text-muted-foreground font-medium">Vacant Beds</p>
+              <p className="text-sm sm:text-lg font-semibold font-mono text-emerald-600 dark:text-emerald-400">
+                {bedStats.vacantBeds} <span className="text-xs font-sans font-medium text-emerald-600 dark:text-emerald-400">Free</span>
               </p>
             </div>
           </div>
@@ -837,7 +837,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                 {vacantRoomsList.length > 0 && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between px-1">
-                      <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 uppercase tracking-wider">
+                      <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                         <CheckCircle2 className="size-3.5" />
                         Available Rooms ({vacantRoomsList.length} Rooms • {bedStats.vacantBeds} Free Beds)
                       </p>
@@ -851,19 +851,19 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
-                              <div className="size-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">
+                              <div className="size-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-semibold text-xs shrink-0">
                                 <BedDouble className="size-3.5" />
                               </div>
                               <div className="min-w-0">
-                                <p className="font-bold text-xs sm:text-sm text-foreground truncate group-hover:text-emerald-600">
+                                <p className="font-semibold text-xs sm:text-sm text-foreground truncate group-hover:text-emerald-600">
                                   Room {roomNum}
                                 </p>
-                                <p className="text-[10px] text-muted-foreground capitalize truncate">
+                                <p className="text-xs text-muted-foreground capitalize truncate">
                                   {room.type || 'Standard'} • ₹{Number(room.price || 0).toLocaleString()}/mo • {cap} beds total
                                 </p>
                               </div>
                             </div>
-                            <Badge variant="outline" className="text-[10px] shrink-0 border-emerald-500/50 text-emerald-600 dark:text-emerald-400 bg-background font-bold">
+                            <Badge variant="outline" className="text-xs shrink-0 border-emerald-500/50 text-emerald-600 dark:text-emerald-400 bg-background font-semibold">
                               {vacantCount === cap ? 'All Beds Vacant' : `${vacantCount} Bed${vacantCount > 1 ? 's' : ''} Free`}
                             </Badge>
                           </div>
@@ -872,15 +872,15 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                           <div className="pl-9 space-y-1 text-xs">
                             {roomTenants.length > 0 && (
                               <div className="flex flex-wrap items-center gap-1 text-muted-foreground">
-                                <span className="text-[10px] font-medium text-foreground">Current Occupants:</span>
+                                <span className="text-xs font-medium text-foreground">Current Occupants:</span>
                                 {roomTenants.map((t) => (
-                                  <span key={t.id} className="bg-secondary px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground">
+                                  <span key={t.id} className="bg-secondary px-1.5 py-0.5 rounded text-xs font-medium text-foreground">
                                     {t.name}
                                   </span>
                                 ))}
                               </div>
                             )}
-                            <p className="text-emerald-600 dark:text-emerald-400 font-medium text-[10px] flex items-center gap-1">
+                            <p className="text-emerald-600 dark:text-emerald-400 font-medium text-xs flex items-center gap-1">
                               <CheckCircle2 className="size-3 shrink-0" />
                               {vacantCount} bed{vacantCount > 1 ? 's' : ''} ready for immediate booking
                             </p>
@@ -895,7 +895,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                 {occupiedRoomsList.length > 0 && (
                   <div className="space-y-2 pt-2">
                     <div className="flex items-center justify-between px-1">
-                      <p className="text-xs font-bold text-muted-foreground flex items-center gap-1.5 uppercase tracking-wider">
+                      <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
                         <Users className="size-3.5" />
                         Fully Occupied Rooms ({occupiedRoomsList.length})
                       </p>
@@ -909,19 +909,19 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
-                              <div className="size-7 rounded-lg bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
+                              <div className="size-7 rounded-lg bg-secondary flex items-center justify-center font-semibold text-xs shrink-0">
                                 <BedDouble className="size-3.5" />
                               </div>
                               <div className="min-w-0">
-                                <p className="font-bold text-xs sm:text-sm text-foreground truncate group-hover:text-primary">
+                                <p className="font-semibold text-xs sm:text-sm text-foreground truncate group-hover:text-primary">
                                   Room {roomNum}
                                 </p>
-                                <p className="text-[10px] text-muted-foreground capitalize truncate">
+                                <p className="text-xs text-muted-foreground capitalize truncate">
                                   {room.type || 'Standard'} • {cap} beds total
                                 </p>
                               </div>
                             </div>
-                            <Badge variant="default" className="text-[10px] shrink-0">
+                            <Badge variant="default" className="text-xs shrink-0">
                               Fully Occupied
                             </Badge>
                           </div>
@@ -929,9 +929,9 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                           {/* Occupants */}
                           <div className="pl-9 space-y-1 text-xs">
                             <div className="flex flex-wrap items-center gap-1 text-muted-foreground">
-                              <span className="text-[10px] font-medium text-foreground">Tenants:</span>
+                              <span className="text-xs font-medium text-foreground">Tenants:</span>
                               {roomTenants.map((t) => (
-                                <span key={t.id} className="bg-secondary px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground">
+                                <span key={t.id} className="bg-secondary px-1.5 py-0.5 rounded text-xs font-medium text-foreground">
                                   {t.name}
                                 </span>
                               ))}
@@ -959,7 +959,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                 <div className="size-7 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
                   <AlertCircle className="size-4" />
                 </div>
-                <DialogTitle className="text-base sm:text-lg font-bold text-foreground">
+                <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
                   Pending Dues ({formattedMonthName})
                 </DialogTitle>
               </div>
@@ -975,7 +975,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
           {/* QR Code / Payment Info Notice Banner */}
           <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs flex items-center gap-2.5">
             <QrCode className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <p className="text-amber-800 dark:text-amber-300 text-[11px] leading-tight">
+            <p className="text-amber-800 dark:text-amber-300 text-xs leading-tight">
               WhatsApp reminders include a link to the tenant's payments page.
             </p>
           </div>
@@ -995,19 +995,19 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                 <div key={t.id} className="p-3 sm:p-3.5 rounded-xl border border-border bg-card space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="size-8 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center font-bold text-xs shrink-0">
+                      <div className="size-8 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center font-semibold text-xs shrink-0">
                         {(t.name || 'U').charAt(0).toUpperCase()}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
                           {t.followup_label && (
-                            <Badge variant="secondary" className="text-[9px] h-4 px-1.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                            <Badge variant="secondary" className="text-xs h-4 px-1.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                               Call: {t.followup_label}
                             </Badge>
                           )}
                         </div>
-                        <p className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
+                        <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
                           <span className="font-medium text-foreground">Room {t.roomNumber || 'N/A'}</span>
                           <span>•</span>
                           <span>Rent: ₹{Number(t.rentAmount || 0).toLocaleString()}</span>
@@ -1015,12 +1015,12 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                           <span>Paid: <strong className="text-emerald-600">₹{t.paidThisMonth.toLocaleString()}</strong></span>
                         </p>
                         {t.notes && (
-                          <p className="text-[10px] text-muted-foreground italic mt-0.5 line-clamp-2">{t.notes}</p>
+                          <p className="text-xs text-muted-foreground italic mt-0.5 line-clamp-2">{t.notes}</p>
                         )}
                       </div>
                     </div>
                     {t.phone && (
-                      <span className="text-[10px] font-mono text-muted-foreground bg-secondary px-1.5 py-0.5 rounded shrink-0">
+                      <span className="text-xs font-mono text-muted-foreground bg-secondary px-1.5 py-0.5 rounded shrink-0">
                         {t.phone}
                       </span>
                     )}
@@ -1033,14 +1033,14 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                       className="text-left group"
                       title="Click to see month-by-month breakdown"
                     >
-                      <p className="text-[9px] uppercase font-bold tracking-wider text-muted-foreground">
+                      <p className="text-xs font-semibold tracking-wider text-muted-foreground">
                         Due Amount {t.summary.previousPendingTotal > 0 ? '(Incl. Prev Months)' : ''}
                       </p>
-                      <p className="font-mono font-bold text-sm sm:text-base text-destructive underline decoration-dotted underline-offset-2 group-hover:opacity-80">
+                      <p className="font-mono font-semibold text-sm sm:text-base text-destructive underline decoration-dotted underline-offset-2 group-hover:opacity-80">
                         ₹{t.dueAmount.toLocaleString()} ▾
                       </p>
                       {t.summary.previousPendingTotal > 0 && (
-                        <p className="text-[10px] text-muted-foreground font-mono">
+                        <p className="text-xs text-muted-foreground font-mono">
                           ₹{t.summary.currentMonthBalance.toLocaleString()} cur + ₹{t.summary.previousPendingTotal.toLocaleString()} prev
                         </p>
                       )}

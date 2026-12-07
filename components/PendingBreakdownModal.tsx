@@ -64,10 +64,10 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
         <BottomSheetBody>
           {/* Prominent Total Pending Hero Card */}
           <div className="rounded-3xl bg-[var(--lavender)] p-4 sm:p-5 space-y-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--lavender-foreground)]/80">
+            <p className="text-xs font-semibold text-[var(--lavender-foreground)]/80">
               TOTAL PENDING
             </p>
-            <p className="text-[clamp(2.25rem,11.3vw,2.875rem)] font-bold tracking-tight leading-none tabular-nums text-foreground">
+            <p className="text-[clamp(2.25rem,11.3vw,2.875rem)] font-semibold tracking-tight leading-none tabular-nums text-foreground">
               ₹{summary.totalPending.toLocaleString('en-IN')}
             </p>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
@@ -88,7 +88,7 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
 
           {/* Monthly History List */}
           <div className="space-y-2.5">
-            <h3 className="text-base font-bold text-foreground px-0.5">
+            <h3 className="text-base font-semibold text-foreground px-0.5">
               Monthly history
             </h3>
 

@@ -91,7 +91,7 @@ const PromisedPaymentsCard: React.FC<Props> = ({ tenants, payments, roomHistory,
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {lateCount > 0 && (
-            <Badge variant="destructive" className="text-[10px]">
+            <Badge variant="destructive" className="text-xs">
               {lateCount} late
             </Badge>
           )}
@@ -120,20 +120,20 @@ const PromisedPaymentsCard: React.FC<Props> = ({ tenants, payments, roomHistory,
               >
                 <div className="min-w-0">
                   <p className="text-xs sm:text-sm font-semibold text-foreground truncate">{tenant.name}</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     Room {tenant.roomNumber || 'N/A'} · ₹{due.toLocaleString('en-IN')} due
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <div className="text-right">
                     <p
-                      className={`text-[11px] font-semibold ${
+                      className={`text-xs font-semibold ${
                         late ? 'text-destructive' : soon ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'
                       }`}
                     >
                       {whenText(days)}
                     </p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                     </p>
                   </div>

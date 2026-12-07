@@ -339,7 +339,7 @@ const TenantApplicationForm: React.FC = () => {
       <div className="max-w-xl mx-auto pt-6 space-y-5">
         <div className="flex flex-col items-center text-center">
           <BrandWordmark />
-          <h1 className="mt-3 text-xl font-bold tracking-tight">
+          <h1 className="mt-3 text-xl font-semibold tracking-tight">
             Resident Verification & Application Form
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
@@ -361,7 +361,7 @@ const TenantApplicationForm: React.FC = () => {
                 <CheckCircle2 className="size-7" />
               </div>
               <div className="space-y-1">
-                <h2 className="text-lg font-bold">Form Submitted Successfully!</h2>
+                <h2 className="text-lg font-semibold">Form Submitted Successfully!</h2>
                 <p className="text-sm text-muted-foreground">
                   Thank you, <strong className="text-foreground">{submittedResult.name}</strong>
                   {submittedResult.roomNumber ? ` (Room ${submittedResult.roomNumber})` : ''}.{' '}
@@ -538,7 +538,7 @@ const TenantApplicationForm: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setGuardianName(fatherName)}
-                          className="text-[11px] text-primary underline underline-offset-2"
+                          className="text-xs text-primary underline underline-offset-2"
                         >
                           Same as father's name
                         </button>
@@ -607,7 +607,7 @@ const TenantApplicationForm: React.FC = () => {
                         <Upload className="size-3.5 text-primary" />
                         8. Passport / Profile Photo *
                       </Label>
-                      <Badge variant="outline" className="text-[10px]">
+                      <Badge variant="outline" className="text-xs">
                         JPG / PNG / HEIC / WebP
                       </Badge>
                     </div>
@@ -625,7 +625,7 @@ const TenantApplicationForm: React.FC = () => {
                       </p>
                     )}
                     {photoInfo && (
-                      <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                      <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                         <FileCheck2 className="size-3.5" /> {photoInfo}
                       </p>
                     )}
@@ -672,7 +672,7 @@ const TenantApplicationForm: React.FC = () => {
                         </p>
                       )}
                       {id1Info && (
-                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                        <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                           <FileCheck2 className="size-3.5" /> {id1Info}
                         </p>
                       )}
@@ -715,7 +715,7 @@ const TenantApplicationForm: React.FC = () => {
                         </p>
                       )}
                       {id2Info && (
-                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                        <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                           <FileCheck2 className="size-3.5" /> {id2Info}
                         </p>
                       )}

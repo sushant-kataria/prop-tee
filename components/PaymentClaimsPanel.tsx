@@ -95,7 +95,7 @@ const PaymentClaimsPanel: React.FC<PaymentClaimsPanelProps> = ({
 
   return (
     <div className="space-y-2.5">
-      <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+      <h4 className="text-xs font-semibold text-muted-foreground">
         {title} {pending.length > 0 && `(${pending.length})`}
       </h4>
 
@@ -115,7 +115,7 @@ const PaymentClaimsPanel: React.FC<PaymentClaimsPanelProps> = ({
               ₹{Number(claim.amount).toLocaleString('en-IN')}{' '}
               <span className="font-normal text-muted-foreground">for {monthLabel(claim.billing_month)}</span>
             </p>
-            <p className="text-[11px] text-muted-foreground truncate">
+            <p className="text-xs text-muted-foreground truncate">
               {showTenant && (
                 <button
                   type="button"
@@ -171,7 +171,7 @@ const PaymentClaimsPanel: React.FC<PaymentClaimsPanelProps> = ({
       {!showTenant && decided.length > 0 && (
         <div className="space-y-1 pt-1">
           {decided.map((claim) => (
-            <p key={claim.id} className="text-[11px] text-muted-foreground">
+            <p key={claim.id} className="text-xs text-muted-foreground">
               ₹{Number(claim.amount).toLocaleString('en-IN')} for {monthLabel(claim.billing_month)}:{' '}
               <span className={claim.status === 'approved' ? 'text-emerald-600' : 'text-destructive'}>
                 {claim.status === 'approved' ? 'approved' : `rejected${claim.reject_reason ? ` (${claim.reject_reason})` : ''}`}

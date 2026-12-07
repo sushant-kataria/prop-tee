@@ -97,7 +97,7 @@ const Complaints: React.FC = () => {
     <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-28 md:pb-12">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">Complaints</h1>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">Complaints</h1>
           <p className="text-xs sm:text-sm text-muted-foreground">Track and resolve issues reported by tenants.</p>
         </div>
       </div>
@@ -111,7 +111,7 @@ const Complaints: React.FC = () => {
               <p className="text-xs sm:text-sm font-semibold text-foreground">
                 Marked as Resolved! Notify {resolvedToast.tenantName}?
               </p>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Send an instant WhatsApp message informing them their complaint is fixed.
               </p>
             </div>
@@ -162,22 +162,22 @@ const Complaints: React.FC = () => {
                 >
                   <div>
                     <div className="flex justify-between items-start mb-2 gap-2">
-                      <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wide ${
-                        c.priority === 'High' ? 'bg-destructive/15 text-destructive font-bold' : 
+                      <span className={`px-2 py-0.5 rounded text-xs font-semibold tracking-wide ${
+                        c.priority === 'High' ? 'bg-destructive/15 text-destructive font-semibold' : 
                         c.priority === 'Medium' ? 'bg-secondary text-foreground' : 
                         'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
                       }`}>
                         {c.priority}
                       </span>
-                      <Badge variant={c.status === 'Resolved' ? 'default' : c.status === 'In Progress' ? 'secondary' : 'outline'} className="text-[10px]">
+                      <Badge variant={c.status === 'Resolved' ? 'default' : c.status === 'In Progress' ? 'secondary' : 'outline'} className="text-xs">
                         {c.status}
                       </Badge>
                     </div>
 
-                    <h3 className="font-bold text-sm text-foreground">{c.title}</h3>
+                    <h3 className="font-semibold text-sm text-foreground">{c.title}</h3>
                     <p className="text-xs text-muted-foreground mt-1 mb-3 line-clamp-2">{c.description}</p>
                     
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground pt-2 border-t border-border/50">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground pt-2 border-t border-border/50">
                       <span className="font-semibold text-foreground">
                         {tenant?.name || c.tenantName || 'Unknown Tenant'}
                       </span>
@@ -260,7 +260,7 @@ const Complaints: React.FC = () => {
           deleteConfirm.id ? (
             <div className="flex items-center justify-between">
               <span>{complaints.find(c => c.id === deleteConfirm.id)?.title || 'Complaint'}</span>
-              <span className="font-bold text-destructive font-mono">
+              <span className="font-semibold text-destructive font-mono">
                 #{deleteConfirm.id}
               </span>
             </div>

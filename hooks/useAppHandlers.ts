@@ -18,7 +18,7 @@ export const useAppHandlers = (isDark: boolean) => {
 
     // --- Status bar ---
     StatusBar.setStyle({ style: isDark ? Style.Light : Style.Dark });
-    StatusBar.setBackgroundColor({ color: isDark ? '#0a0a0f' : '#ffffff' });
+    StatusBar.setBackgroundColor({ color: isDark ? '#1F1F1E' : '#FAF9F5' });
   }, [isDark]);
 
   useEffect(() => {
