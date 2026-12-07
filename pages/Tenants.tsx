@@ -143,8 +143,8 @@ const Tenants: React.FC = () => {
     }
   };
 
-  const handleInvite = async (tenant: Tenant, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleInvite = async (tenant: Tenant, e?: React.MouseEvent) => {
+    e?.stopPropagation();
 
     if (isDemo) {
       toast('Action Restricted: You are in Demo Mode.');
@@ -159,6 +159,13 @@ const Tenants: React.FC = () => {
     let cleanPhone = tenant.phone ? tenant.phone.replace(/\D/g, '') : '';
     if (cleanPhone.length === 10) {
       cleanPhone = '91' + cleanPhone;
+    }
+
+    if (!tenant.email || !tenant.email.includes('@')) {
+      toast('Add their email first', {
+        description: 'They sign in with their email, so tap Edit Profile and add it, then invite them.',
+      });
+      return;
     }
 
     if (!cleanPhone || cleanPhone.length < 10) {
@@ -602,6 +609,7 @@ const Tenants: React.FC = () => {
           setViewingTenant(null);
           setEditingTenant(t);
         }}
+        onInvite={(t) => handleInvite(t)}
       />
 
       <PendingBreakdownModal

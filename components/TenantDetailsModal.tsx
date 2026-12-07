@@ -37,9 +37,10 @@ interface TenantDetailsModalProps {
   onClose: () => void;
   tenant: Tenant | null;
   onEdit?: (tenant: Tenant) => void;
+  onInvite?: (tenant: Tenant) => void;
 }
 
-const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant, onEdit }) => {
+const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant, onEdit, onInvite }) => {
   const { isDemo } = useAuth();
   const [profile, setProfile] = useState<Tenant | null>(tenant);
   const [history, setHistory] = useState<Payment[]>([]);
@@ -334,6 +335,16 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                 onClick={() => onEdit(profile)}
               >
                 Edit Profile
+              </Button>
+            )}
+            {onInvite && profile.status !== 'Left' && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs gap-1.5"
+                onClick={() => onInvite(profile)}
+              >
+                <MessageCircle className="size-3.5" /> Invite to app
               </Button>
             )}
             <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5" onClick={handleCopyFormLink}>
