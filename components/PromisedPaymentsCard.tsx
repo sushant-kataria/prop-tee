@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarClock, MessageCircle, Phone, X } from 'lucide-react';
+import { CalendarClock, Phone, X } from 'lucide-react';
+import { WhatsAppIcon } from './ui/whatsapp-icon';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -124,58 +125,62 @@ const PromisedPaymentsCard: React.FC<Props> = ({ tenants, payments, roomHistory,
             return (
               <div
                 key={tenant.id}
-                className={`flex items-center justify-between gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-accent/60 ${
+                className={`flex items-center gap-3 py-2.5 pl-3 pr-1.5 rounded-xl border cursor-pointer transition-colors hover:bg-accent/60 ${
                   late ? 'border-destructive/40 bg-destructive/5' : 'border-border/40'
                 }`}
                 onClick={() => onOpenTenant(tenant)}
               >
-                <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-semibold text-foreground truncate">{tenant.name}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Room {tenant.roomNumber || 'N/A'} · ₹{due.toLocaleString('en-IN')} due
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <div className="text-right">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-sm font-semibold text-foreground truncate">{tenant.name}</p>
                     <p
-                      className={`text-xs font-semibold ${
-                        late ? 'text-destructive' : soon ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'
+                      className={`text-xs font-semibold whitespace-nowrap shrink-0 ${
+                        late ? 'text-destructive' : soon ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'
                       }`}
                     >
                       {whenText(days)}
                     </p>
-                    <p className="text-xs text-muted-foreground">
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2 mt-0.5">
+                    <p className="text-xs text-muted-foreground truncate">
+                      Room {tenant.roomNumber || 'N/A'} ·{' '}
+                      <span className="font-mono text-foreground">₹{due.toLocaleString('en-IN')}</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground whitespace-nowrap shrink-0">
                       {date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                     </p>
                   </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
                   {waLink && (
                     <a
                       href={waLink}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="h-7 px-2 rounded-md border border-emerald-600/40 text-emerald-700 dark:text-emerald-400 flex items-center justify-center gap-1 hover:bg-emerald-500/10"
+                      className="size-9 rounded-full bg-[#25D366] text-white flex items-center justify-center shadow-sm hover:brightness-95 active:scale-95 transition"
                       aria-label={`Send ${tenant.name} a WhatsApp reminder`}
+                      title="Send WhatsApp reminder"
                     >
-                      <MessageCircle className="size-3.5" />
-                      <span className="text-xs font-medium">Send WhatsApp</span>
+                      <WhatsAppIcon className="size-[18px]" />
                     </a>
                   )}
                   {tenant.phone && (
                     <a
                       href={`tel:${String(tenant.phone).replace(/\D/g, '').slice(-10)}`}
                       onClick={(e) => e.stopPropagation()}
-                      className="size-7 rounded-md border border-border flex items-center justify-center hover:bg-accent"
+                      className="size-9 rounded-full border border-border flex items-center justify-center hover:bg-accent active:scale-95 transition"
                       aria-label={`Call ${tenant.name}`}
+                      title="Call"
                     >
-                      <Phone className="size-3.5" />
+                      <Phone className="size-4" />
                     </a>
                   )}
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-7"
+                    className="size-8 rounded-full text-muted-foreground"
                     disabled={clearingId === tenant.id}
                     aria-label={`Remove ${tenant.name}'s pay-by date`}
                     onClick={(e) => {
