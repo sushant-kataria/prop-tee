@@ -17,19 +17,28 @@ export function whatsappNumber(phone: string | null | undefined): string {
   return ten.length === 10 ? `91${ten}` : '';
 }
 
-/**
- * The reminder sent on the day a tenant promised to pay. Keep this in step with the
- * WhatsApp template used by the rent-reminders function (see supabase/WHATSAPP_REMINDERS.md).
- */
-export function promisedPayReminderText(opts: {
+function promiseLine(promisedDate?: string | null): string {
+  const iso = String(promisedDate || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return 'Your rent is due.';
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (iso === today) return 'You had said you would pay your rent today.';
+  const [y, m, d] = iso.split('-').map(Number);
+  const label = new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  return `You had said you would pay your rent by ${label}.`;
+}
+
+/** The rent reminder the owner sends from his own WhatsApp. */
+export function rentReminderText(opts: {
   name: string;
   room: string;
   amount: number;
   months: string;
+  promisedDate?: string | null;
 }): string {
   const first = (opts.name || '').trim().split(/\s+/)[0] || 'there';
   return [
-    `Hi ${first}, a quick reminder from Ashirwad PG. You had said you would pay your rent today.`,
+    `Hi ${first}, a quick reminder from Ashirwad PG. ${promiseLine(opts.promisedDate)}`,
     '',
     `Room: ${opts.room || 'N/A'}`,
     `Rent due: ₹${Math.round(opts.amount).toLocaleString('en-IN')} (${opts.months})`,
@@ -39,4 +48,10 @@ export function promisedPayReminderText(opts: {
     'Thanks,',
     'Sushant',
   ].join('\n');
+}
+
+/** wa.me link that opens WhatsApp to this tenant with the reminder written, or '' with no usable number. */
+export function rentReminderLink(phone: string | null | undefined, text: string): string {
+  const to = whatsappNumber(phone);
+  return to ? `https://wa.me/${to}?text=${encodeURIComponent(text)}` : '';
 }

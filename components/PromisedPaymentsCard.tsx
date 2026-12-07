@@ -7,7 +7,7 @@ import { Payment, RoomHistoryEntry, Tenant } from '../types';
 import { computeTenantBalanceSummary } from '../lib/balances';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { toast, confirmDialog } from '../lib/toast';
-import { dueMonthsText, promisedPayReminderText, whatsappNumber } from '../lib/rentReminder';
+import { dueMonthsText, rentReminderLink, rentReminderText } from '../lib/rentReminder';
 
 interface Props {
   tenants: Tenant[];
@@ -111,12 +111,16 @@ const PromisedPaymentsCard: React.FC<Props> = ({ tenants, payments, roomHistory,
           promises.map(({ tenant, due, months, date, days }) => {
             const late = days < 0;
             const soon = days >= 0 && days <= 1;
-            const waNumber = whatsappNumber(tenant.phone);
-            const waLink = waNumber
-              ? `https://wa.me/${waNumber}?text=${encodeURIComponent(
-                  promisedPayReminderText({ name: tenant.name, room: String(tenant.roomNumber || ''), amount: due, months })
-                )}`
-              : '';
+            const waLink = rentReminderLink(
+              tenant.phone,
+              rentReminderText({
+                name: tenant.name,
+                room: String(tenant.roomNumber || ''),
+                amount: due,
+                months,
+                promisedDate: String(tenant.followup_date || ''),
+              })
+            );
             return (
               <div
                 key={tenant.id}
@@ -150,13 +154,11 @@ const PromisedPaymentsCard: React.FC<Props> = ({ tenants, payments, roomHistory,
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className={`h-7 rounded-md border flex items-center justify-center gap-1 hover:bg-accent ${
-                        days <= 0 ? 'px-2 border-emerald-600/40 text-emerald-700 dark:text-emerald-400' : 'w-7 border-border'
-                      }`}
+                      className="h-7 px-2 rounded-md border border-emerald-600/40 text-emerald-700 dark:text-emerald-400 flex items-center justify-center gap-1 hover:bg-emerald-500/10"
                       aria-label={`Send ${tenant.name} a WhatsApp reminder`}
                     >
                       <MessageCircle className="size-3.5" />
-                      {days <= 0 && <span className="text-xs font-medium">Remind</span>}
+                      <span className="text-xs font-medium">Send WhatsApp</span>
                     </a>
                   )}
                   {tenant.phone && (

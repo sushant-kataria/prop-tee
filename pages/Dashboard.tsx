@@ -18,6 +18,7 @@ import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
 import { Tenant, Room, Payment, Expense, RoomHistoryEntry, PaymentClaim, Complaint } from '../types';
 import { computeTenantBalanceSummary, TenantBalanceSummary } from '../lib/balances';
+import { dueMonthsText, rentReminderLink, rentReminderText } from '../lib/rentReminder';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import { Button } from '@/components/ui/button';
@@ -211,25 +212,23 @@ const Dashboard: React.FC = () => {
   }, [roomOccupancyData]);
 
 
-  // Send WhatsApp Reminder function
+  // Opens WhatsApp to the tenant with the rent reminder written; the owner presses Send.
   const handleSendWhatsAppReminder = (tenant: typeof unpaidTenantsList[0]) => {
-    const rawPhone = (tenant.phone || '').replace(/[^0-9]/g, '');
-    const cleanPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
-    
-    const message = `Hello ${tenant.name || 'Tenant'},
-
-This is a gentle reminder from *Ashirwad PG Management* regarding your rent for *${formattedMonthName}*.
-
-*Room Number:* ${tenant.roomNumber || 'N/A'}
-*Pending Due:* ₹${tenant.dueAmount.toLocaleString()}
-
-Kindly complete your payment at the earliest.
-
-If you have already paid, please let us know on https://ashirwadpg.com/#/my-payments or share the transaction screenshot. Thank you!`;
-
-    const encoded = encodeURIComponent(message);
-    const url = `https://wa.me/${cleanPhone}?text=${encoded}`;
-    window.open(url, '_blank');
+    const link = rentReminderLink(
+      tenant.phone,
+      rentReminderText({
+        name: tenant.name || 'Tenant',
+        room: String(tenant.roomNumber || ''),
+        amount: tenant.dueAmount,
+        months: dueMonthsText(tenant.summary, selectedMonth),
+        promisedDate: tenant.followup_date ? String(tenant.followup_date) : null,
+      })
+    );
+    if (!link) {
+      toast.error(`No valid mobile number for ${tenant.name || 'this tenant'}`);
+      return;
+    }
+    window.open(link, '_blank');
   };
 
   const generatePDF = () => {
@@ -1052,7 +1051,7 @@ If you have already paid, please let us know on https://ashirwadpg.com/#/my-paym
                       className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3 gap-1.5 shadow-sm shrink-0"
                     >
                       <MessageCircle className="size-3.5 fill-white text-emerald-600" />
-                      Remind
+                      Send WhatsApp
                     </Button>
                   </div>
                 </div>
