@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarClock, Phone, X } from 'lucide-react';
+import { CalendarClock, MessageCircle, Phone, X } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -7,6 +7,7 @@ import { Payment, RoomHistoryEntry, Tenant } from '../types';
 import { computeTenantBalanceSummary } from '../lib/balances';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { toast, confirmDialog } from '../lib/toast';
+import { dueMonthsText, rentReminderLink, rentReminderText } from '../lib/rentReminder';
 
 interface Props {
   tenants: Tenant[];
@@ -48,7 +49,7 @@ const PromisedPaymentsCard: React.FC<Props> = ({ tenants, payments, roomHistory,
         const [y, m, d] = String(t.followup_date).slice(0, 10).split('-').map(Number);
         const date = new Date(y, (m || 1) - 1, d || 1);
         const days = Math.round((date.getTime() - today.getTime()) / DAY_MS);
-        return { tenant: t, due: summary.totalPending, date, days };
+        return { tenant: t, due: summary.totalPending, months: dueMonthsText(summary, month), date, days };
       })
       // A date from an earlier month that was followed by a payment was a kept promise; the
       // rent owed now is new, so it shouldn't show as late.
@@ -107,9 +108,19 @@ const PromisedPaymentsCard: React.FC<Props> = ({ tenants, payments, roomHistory,
             No open promises. Add a "pay by" date from a tenant's profile when they promise to pay later.
           </p>
         ) : (
-          promises.map(({ tenant, due, date, days }) => {
+          promises.map(({ tenant, due, months, date, days }) => {
             const late = days < 0;
             const soon = days >= 0 && days <= 1;
+            const waLink = rentReminderLink(
+              tenant.phone,
+              rentReminderText({
+                name: tenant.name,
+                room: String(tenant.roomNumber || ''),
+                amount: due,
+                months,
+                promisedDate: String(tenant.followup_date || ''),
+              })
+            );
             return (
               <div
                 key={tenant.id}
@@ -137,6 +148,19 @@ const PromisedPaymentsCard: React.FC<Props> = ({ tenants, payments, roomHistory,
                       {date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                     </p>
                   </div>
+                  {waLink && (
+                    <a
+                      href={waLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="h-7 px-2 rounded-md border border-emerald-600/40 text-emerald-700 dark:text-emerald-400 flex items-center justify-center gap-1 hover:bg-emerald-500/10"
+                      aria-label={`Send ${tenant.name} a WhatsApp reminder`}
+                    >
+                      <MessageCircle className="size-3.5" />
+                      <span className="text-xs font-medium">Send WhatsApp</span>
+                    </a>
+                  )}
                   {tenant.phone && (
                     <a
                       href={`tel:${String(tenant.phone).replace(/\D/g, '').slice(-10)}`}
