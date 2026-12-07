@@ -96,7 +96,7 @@ const AboutUs: React.FC = () => {
   const roomTypes = [
     {
       type: 'Single Room',
-      price: '₹6,500',
+      price: '₹6,800',
       period: 'per month',
       icon: BedSingle,
       popular: true,
@@ -112,7 +112,7 @@ const AboutUs: React.FC = () => {
     },
     {
       type: 'Double Sharing Room',
-      price: '₹4,500',
+      price: '₹4,800',
       period: 'per bed / month',
       icon: BedDouble,
       popular: false,
@@ -131,7 +131,7 @@ const AboutUs: React.FC = () => {
   const stats = [
     { value: '2008', label: 'Since' },
     { value: '1000+', label: 'Happy Residents' },
-    { value: '₹4,500', label: 'Starting From' },
+    { value: '₹4,800', label: 'Starting From' },
     { value: '4.8', label: 'Average Rating' },
     { value: '24/7', label: 'Support' },
   ];
@@ -435,7 +435,7 @@ const AboutUs: React.FC = () => {
               {[
                 'Prime location in Sector 13, Rajiv Nagar, Gurugram',
                 'Close to metro and major IT hubs',
-                'From ₹4,500 / month',
+                'From ₹4,800 / month',
                 'Single and sharing rooms',
                 'Optional meal plans',
                 'Attached bathrooms in every room',
