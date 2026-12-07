@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Home, Wifi, Utensils, MapPin, Navigation, Phone, Mail, CheckCircle2,
+  Home, Wifi, Utensils, MapPin, Navigation, Phone, CheckCircle2,
   Users, Tv, Droplet, Wind, Camera, BedDouble, BedSingle, Coffee,
   Menu, Shield, Clock, ChevronLeft, ChevronRight,
   Smartphone, MessageSquare, Receipt, IndianRupee
@@ -61,7 +61,7 @@ const AboutUs: React.FC = () => {
   } | null>(null);
 
   const handleBookRoom = (roomType?: string) => {
-    const phoneNumber = '919818302465';
+    const phoneNumber = '919999034550';
     const message = roomType
       ? `Hi! I'm interested in booking a ${roomType} at AshirwadPG. Can you please provide more details?`
       : `Hi! I'm interested in booking a room at AshirwadPG. Can you please provide more details?`;
@@ -493,11 +493,8 @@ const AboutUs: React.FC = () => {
                     <button type="button" onClick={() => handleBookRoom()} className="flex items-center gap-2 hover:underline font-medium">
                       <Phone className="size-5" /> Chat on WhatsApp
                     </button>
-                    <a className="flex items-center gap-2 hover:underline" href="tel:+919818302465">
-                      <Phone className="size-5" /> +91 98183 02465
-                    </a>
-                    <a className="flex items-center gap-2 hover:underline" href="mailto:sudhirkataria8765@gmail.com">
-                      <Mail className="size-5" /> sudhirkataria8765@gmail.com
+                    <a className="flex items-center gap-2 hover:underline" href="tel:+919999034550">
+                      <Phone className="size-5" /> +91 99990 34550
                     </a>
                   </div>
                 </CardContent>
