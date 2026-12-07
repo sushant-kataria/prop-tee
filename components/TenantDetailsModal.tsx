@@ -18,8 +18,11 @@ import {
   Plus,
   ArrowRightLeft,
   ZoomIn,
+  DoorOpen,
+  Repeat2,
+  LogIn,
 } from 'lucide-react';
-import { Tenant, Payment, PaymentClaim } from '../types';
+import { Tenant, Payment, PaymentClaim, RoomHistoryEntry } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { buildApplicationFormLink, ensureTenantApplicationLink, type CloudTenant } from '../lib/cloudTenants';
@@ -40,11 +43,74 @@ interface TenantDetailsModalProps {
   onInvite?: (tenant: Tenant) => void;
 }
 
+type TimelineItem = {
+  key: string;
+  kind: 'joined' | 'moved' | 'swapped' | 'left';
+  title: string;
+  rooms: string;
+  date: string;
+  note?: string | null;
+};
+
+const shortDate = (iso?: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+
+/** Joining, every room move or swap, and moving out, newest first. */
+function buildRoomTimeline(profile: Tenant, events: RoomHistoryEntry[], firstRoom: string | null): TimelineItem[] {
+  const items: TimelineItem[] = [];
+  const firstMove = events.find((e) => e.event_type === 'Transferred');
+  const startRoom = firstRoom || firstMove?.from_room || profile.roomNumber || '';
+  items.push({
+    key: 'joined',
+    kind: 'joined',
+    title: 'Joined',
+    rooms: startRoom ? `Room ${startRoom}` : 'No room yet',
+    date: shortDate(profile.joinDate || profile.moveInDate || null),
+  });
+  events.forEach((e, i) => {
+    const isLast = i === events.length - 1;
+    if (e.event_type === 'Moved Out') {
+      items.push({
+        key: `ev-${e.id ?? i}`,
+        kind: 'left',
+        title: 'Moved out',
+        rooms: `Room ${e.from_room || e.room_number || '?'}`,
+        date: shortDate(isLast && profile.left_date ? profile.left_date : e.created_at),
+        note: e.notes,
+      });
+    } else {
+      const swapped = (e.notes || '').startsWith('Swapped rooms with');
+      items.push({
+        key: `ev-${e.id ?? i}`,
+        kind: swapped ? 'swapped' : 'moved',
+        title: swapped ? 'Swapped rooms' : 'Moved room',
+        rooms: `Room ${e.from_room || '?'} → Room ${e.to_room || e.room_number || '?'}`,
+        date: shortDate(e.created_at),
+        note: e.notes,
+      });
+    }
+  });
+  return items.reverse();
+}
+
+const TIMELINE_ICON: Record<TimelineItem['kind'], React.ElementType> = {
+  joined: LogIn,
+  moved: ArrowRightLeft,
+  swapped: Repeat2,
+  left: DoorOpen,
+};
+
 const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant, onEdit, onInvite }) => {
   const { isDemo } = useAuth();
   const [profile, setProfile] = useState<Tenant | null>(tenant);
   const [history, setHistory] = useState<Payment[]>([]);
   const [claims, setClaims] = useState<PaymentClaim[]>([]);
+  const [roomEvents, setRoomEvents] = useState<RoomHistoryEntry[]>([]);
+  const [firstRoom, setFirstRoom] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [pvrLoading, setPvrLoading] = useState(false);
@@ -65,6 +131,8 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
     setEditingFollowup(false);
     setPreviewDoc(null);
     setClaims([]);
+    setRoomEvents([]);
+    setFirstRoom(null);
     if (isOpen && tenant?.id && !isDemo) {
       fetchDetails(tenant.id);
     }
@@ -73,10 +141,16 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   const fetchDetails = async (tenantId: string | number) => {
     setLoading(true);
     try {
-      const res = await apiRequest<{ tenant?: Tenant | null; payments: Payment[]; claims?: PaymentClaim[] }>(
-        `/admin/tenants/${tenantId}`
-      );
+      const res = await apiRequest<{
+        tenant?: Tenant | null;
+        payments: Payment[];
+        claims?: PaymentClaim[];
+        roomEvents?: RoomHistoryEntry[];
+        firstRoom?: string | null;
+      }>(`/admin/tenants/${tenantId}`);
       setClaims(res?.claims || []);
+      setRoomEvents(res?.roomEvents || []);
+      setFirstRoom(res?.firstRoom || null);
       if (res?.tenant) {
         setProfile(res.tenant);
         setFollowupDate(res.tenant.followup_date || '');
@@ -324,7 +398,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                 className="h-8 text-xs gap-1.5"
                 onClick={() => setIsMoveRoomOpen(true)}
               >
-                <ArrowRightLeft className="size-3.5" /> Move Room
+                <ArrowRightLeft className="size-3.5" /> Move / swap / move out
               </Button>
             )}
             {onEdit && (
@@ -533,6 +607,43 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               onChanged={() => profile.id && fetchDetails(profile.id)}
             />
 
+            {!isDemo && !loading && (
+              <div>
+                <h4 className="font-semibold mb-3 text-sm text-muted-foreground">Room Timeline</h4>
+                <ol className="relative space-y-3 pl-1">
+                  {buildRoomTimeline(profile, roomEvents, firstRoom).map((item, idx, all) => {
+                    const Icon = TIMELINE_ICON[item.kind];
+                    return (
+                      <li key={item.key} className="relative flex gap-3">
+                        {idx < all.length - 1 && (
+                          <span className="absolute left-[15px] top-8 bottom-[-12px] w-px bg-border" aria-hidden="true" />
+                        )}
+                        <span
+                          className={`relative z-10 size-8 rounded-full flex items-center justify-center shrink-0 ${
+                            item.kind === 'left'
+                              ? 'bg-destructive/10 text-destructive'
+                              : item.kind === 'joined'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-primary/10 text-primary'
+                          }`}
+                        >
+                          <Icon className="size-4" />
+                        </span>
+                        <div className="flex-1 min-w-0 p-3 rounded-lg bg-secondary/30 border border-border">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <p className="font-medium text-sm text-foreground">{item.title}</p>
+                            {item.date && <span className="text-xs text-muted-foreground">{item.date}</span>}
+                          </div>
+                          <p className="text-xs font-mono text-foreground mt-0.5">{item.rooms}</p>
+                          {item.note && <p className="text-xs text-muted-foreground italic mt-0.5">{item.note}</p>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
+
             <div>
               <h4 className="font-semibold mb-4 text-sm text-muted-foreground">
                 Payment History ({history.length})
@@ -605,8 +716,9 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
         onClose={() => setIsMoveRoomOpen(false)}
         tenant={profile}
         onMoved={(updated) => {
-          setProfile(updated);
-          if (updated?.id) fetchDetails(updated.id);
+          if (updated) setProfile(updated);
+          const id = updated?.id ?? profile?.id;
+          if (id) fetchDetails(id);
         }}
       />
 
