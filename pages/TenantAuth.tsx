@@ -17,6 +17,7 @@ import {
   savePendingApplication,
 } from '../lib/cloudTenants';
 import { useAuth, ADMIN_EMAILS } from '../context/AuthContext';
+import { OWNER_FIRST_NAME } from '../components/TenantPaySheet';
 
 const TenantAuth: React.FC = () => {
   const navigate = useNavigate();
@@ -125,9 +126,14 @@ const TenantAuth: React.FC = () => {
       <div className="max-w-xl mx-auto pt-10 space-y-6">
         <div className="flex flex-col items-center text-center">
           <BrandWordmark />
-          <p className="mt-3 text-sm text-muted-foreground">
-            Apply for a room. Admin reviews your details, then assigns a room.
-          </p>
+          <h1 className="mt-4 text-[30px] leading-tight font-semibold tracking-tight">
+            {mode === 'login' ? 'See your rent and payments' : 'Apply for a room'}
+          </h1>
+          {mode === 'signup' && (
+            <p className="mt-2 text-base text-muted-foreground">
+              {OWNER_FIRST_NAME} reviews your details, then assigns a room.
+            </p>
+          )}
         </div>
 
         {submittedName ? (
@@ -155,10 +161,21 @@ const TenantAuth: React.FC = () => {
             {mode === 'login' ? (
               <form onSubmit={handleLogin} className="space-y-4">
                 <div className="space-y-2">
-                  <Label>Email</Label>
-                  <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                  <Label htmlFor="login-email" className="text-base">Your email</Label>
+                  <Input
+                    id="login-email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                  <p className="text-sm text-muted-foreground">
+                    Use the same email you gave {OWNER_FIRST_NAME}.
+                  </p>
                 </div>
-                <Button type="submit" className="w-full" disabled={busy}>
+                <Button type="submit" className="w-full h-14 text-base" disabled={busy}>
                   {busy && <Loader2 className="size-4 animate-spin" />}
                   Continue
                 </Button>
@@ -287,6 +304,14 @@ const TenantAuth: React.FC = () => {
             )}
           </CardContent>
         </Card>
+        )}
+        {mode === 'login' && !submittedName && (
+          <p className="text-center text-base text-muted-foreground">
+            New to Ashirwad PG?{' '}
+            <a href="#/apply" className="font-medium text-foreground underline underline-offset-4">
+              Fill the form
+            </a>
+          </p>
         )}
       </div>
     </div>

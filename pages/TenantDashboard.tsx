@@ -1,20 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Home, 
-  IndianRupee, 
-  AlertCircle, 
-  Calendar,
-  User,
-  Phone,
-  Mail,
-  MapPin,
-  CreditCard,
-  MessageSquare,
-  Loader2,
-  Info
-} from 'lucide-react';
-import { Tenant, Payment, Complaint } from '../types';
-import StatCard from '../components/StatCard';
+import { AlertCircle, ChevronRight } from 'lucide-react';
+import { Tenant, Payment, Complaint, PaymentClaim } from '../types';
+import TenantPaySheet, { OWNER_FIRST_NAME } from '../components/TenantPaySheet';
+import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { insertPendingTenant } from '../lib/cloudTenants';
@@ -27,6 +15,8 @@ const TenantDashboard: React.FC = () => {
   const [tenantData, setTenantData] = useState<Tenant | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [complaints, setComplaints] = useState<Complaint[]>([]);
+  const [claims, setClaims] = useState<PaymentClaim[]>([]);
+  const [payOpen, setPayOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -49,6 +39,7 @@ const TenantDashboard: React.FC = () => {
         tenant: Tenant | null;
         payments: Payment[];
         complaints: Complaint[];
+        claims?: PaymentClaim[];
       }>('/my/dashboard');
 
       if (!res?.tenant && authUser.email) {
@@ -58,6 +49,7 @@ const TenantDashboard: React.FC = () => {
             tenant: Tenant | null;
             payments: Payment[];
             complaints: Complaint[];
+            claims?: PaymentClaim[];
           }>('/my/dashboard');
         } catch (saveErr) {
           console.error('Could not save application:', saveErr);
@@ -87,6 +79,7 @@ const TenantDashboard: React.FC = () => {
       setTenantData(tenant);
       setPayments(res?.payments || []);
       setComplaints(res?.complaints || []);
+      setClaims(res?.claims || []);
     } catch (err: any) {
       console.error('❌ Error loading tenant data:', err);
       setError(err.message || 'Failed to load tenant data');
@@ -125,19 +118,11 @@ const TenantDashboard: React.FC = () => {
           <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="w-8 h-8 text-destructive" />
           </div>
-          <h2 className="text-lg sm:text-xl font-semibold mb-2 text-foreground">Application not saved</h2>
-          <p className="text-sm text-muted-foreground mb-4">
-            We could not find a tenant record for <strong className="break-all">{userEmail || 'this login'}</strong>.
-            Sign out and sign up again from the application form so your details are stored.
+          <h2 className="text-xl font-semibold mb-2 text-foreground">We couldn't find your account</h2>
+          <p className="text-base text-muted-foreground mb-6">
+            No room is linked to <strong className="break-all text-foreground">{userEmail || 'this email'}</strong> yet.
+            Ask {OWNER_FIRST_NAME} to add this email to your record, then try again.
           </p>
-          <div className="bg-secondary/30 p-4 rounded-lg text-left text-xs sm:text-sm text-muted-foreground mb-6">
-            <p className="font-medium text-foreground mb-2">Possible reasons:</p>
-            <ul className="space-y-1 ml-4 list-disc">
-              <li>Your account hasn't been set up yet</li>
-              <li>You haven't accepted your invitation</li>
-              <li>Your email doesn't match our records</li>
-            </ul>
-          </div>
           <div className="flex flex-col gap-3">
             <button
               onClick={() => {
@@ -145,7 +130,7 @@ const TenantDashboard: React.FC = () => {
               }}
               className="bg-primary text-primary-foreground px-6 py-2.5 rounded-lg hover:bg-primary/90 font-medium transition-colors text-sm"
             >
-              Back to Login
+              Sign out
             </button>
             <button
               onClick={fetchTenantData}
@@ -159,271 +144,180 @@ const TenantDashboard: React.FC = () => {
     );
   }
 
-  const totalPaid = payments
-    .filter(p => p.type === 'Rent')
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const monthName = new Date().toLocaleDateString('en-IN', { month: 'long' });
+  const rent = Number(tenantData.rentAmount) || 0;
+  const paidThisMonth = payments
+    .filter((p) => p.type === 'Rent' && (p.billing_month || p.date?.substring(0, 7)) === thisMonth)
     .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  
-  const pendingComplaints = complaints.filter(c => c.status !== 'Resolved').length;
+  const stillDue = Math.max(0, rent - paidThisMonth);
+  const paidPct = rent > 0 ? Math.min(100, Math.round((paidThisMonth / rent) * 100)) : 0;
+  const waiting = claims.filter((c) => c.status === 'pending');
+  const waitingTotal = waiting.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+  const openComplaints = complaints.filter((c) => c.status !== 'Resolved').length;
+  const firstName = (tenantData.name || '').trim().split(/\s+/)[0] || 'there';
+  const displayFirst = firstName.charAt(0).toUpperCase() + firstName.slice(1).toLowerCase();
+
+  const formatDay = (d?: string | null) =>
+    d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
 
   return (
-    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6 lg:p-8 animate-in fade-in duration-500">
-      {/* Header */}
-      <div className="space-y-2">
-        <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold tracking-tight text-foreground break-words">
-          Welcome, {tenantData.name}! 👋
-        </h1>
-        <p className="text-xs sm:text-sm text-muted-foreground">Here's your rental overview</p>
+    <div className="px-5 pt-6 pb-28 md:pb-12 md:px-8 max-w-xl mx-auto space-y-5 animate-in fade-in duration-300">
+      <div>
+        <p className="text-sm text-muted-foreground">
+          {tenantData.roomNumber ? `Room ${tenantData.roomNumber}` : 'Ashirwad PG'}
+        </p>
+        <h1 className="text-[30px] leading-tight font-semibold tracking-tight mt-0.5">Hi {displayFirst}</h1>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard 
-          title="Room Number" 
-          value={`#${tenantData.roomNumber || 'N/A'}`} 
-          trend="Your Room" 
-          trendUp={true} 
-          icon={Home} 
-        />
-        <StatCard 
-          title="Monthly Rent" 
-          value={`₹${tenantData.rentAmount?.toLocaleString() || '0'}`} 
-          trend={tenantData.rentStatus || 'Pending'} 
-          trendUp={tenantData.rentStatus === 'Paid'} 
-          icon={IndianRupee} 
-          onClick={() => navigate('/my-payments')}
-        />
-        <StatCard 
-          title="Total Paid" 
-          value={`₹${totalPaid.toLocaleString()}`} 
-          trend="Receipts" 
-          trendUp={true} 
-          icon={CreditCard} 
-          onClick={() => navigate('/my-payments')}
-        />
-        <StatCard 
-          title="Pending Issues" 
-          value={pendingComplaints} 
-          trend={pendingComplaints === 0 ? "All Clear" : "Needs Attention"} 
-          trendUp={pendingComplaints === 0} 
-          icon={AlertCircle} 
-          onClick={() => navigate('/my-complaints')}
-        />
-      </div>
-
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-        {/* Tenant Details Card */}
-        <div className="lg:col-span-1 bg-card p-4 sm:p-6 rounded-xl border border-border shadow-sm">
-          <h3 className="text-base sm:text-lg font-semibold mb-4 text-foreground flex items-center gap-2">
-            <User className="w-4 h-4 sm:w-5 sm:h-5 text-primary flex-shrink-0" />
-            Your Details
-          </h3>
-          <div className="space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center flex-shrink-0">
-                <User className="w-5 h-5 text-secondary-foreground" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-muted-foreground">Full Name</p>
-                <p className="text-sm font-medium text-foreground break-words">{tenantData.name}</p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center flex-shrink-0">
-                <Phone className="w-5 h-5 text-secondary-foreground" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-muted-foreground">Phone Number</p>
-                <p className="text-sm font-medium text-foreground">{tenantData.phone || 'N/A'}</p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center flex-shrink-0">
-                <Mail className="w-5 h-5 text-secondary-foreground" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-muted-foreground">Email Address</p>
-                <p className="text-sm font-medium text-foreground break-all">{tenantData.email}</p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center flex-shrink-0">
-                <MapPin className="w-5 h-5 text-secondary-foreground" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-muted-foreground">Address</p>
-                <p className="text-sm font-medium text-foreground break-words">{tenantData.address || 'Not provided'}</p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center flex-shrink-0">
-                <Calendar className="w-5 h-5 text-secondary-foreground" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-muted-foreground">Move-in Date</p>
-                <p className="text-sm font-medium text-foreground">
-                  {(tenantData.moveInDate || tenantData.joinDate)
-                    ? new Date(tenantData.moveInDate || tenantData.joinDate!).toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric'
-                      })
-                    : 'Not recorded'}
-                </p>
-              </div>
-            </div>
-
-            <div className="pt-4 border-t border-border">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">Status</span>
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                  tenantData.status === 'Active' 
-                    ? 'bg-secondary text-foreground' 
-                    : tenantData.status === 'Notice Period'
-                    ? 'bg-muted text-muted-foreground'
-                    : 'bg-gray-500/10 text-gray-600'
-                }`}>
-                  {tenantData.status || 'Active'}
-                </span>
-              </div>
-            </div>
-          </div>
+      <section className="rounded-3xl border border-border bg-card p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-base font-medium">{monthName} rent</p>
+          {stillDue === 0 && rent > 0 ? (
+            <span className="text-xs font-medium rounded-full px-2.5 py-1 bg-lavender text-lavender-foreground">Paid</span>
+          ) : waitingTotal > 0 ? (
+            <span className="text-xs font-medium rounded-full px-2.5 py-1 bg-secondary text-muted-foreground">
+              ₹{waitingTotal.toLocaleString('en-IN')} being checked
+            </span>
+          ) : null}
         </div>
-
-        {/* Payment History & Complaints */}
-        <div className="lg:col-span-2 space-y-4 sm:space-y-6">
-          {/* Recent Payments */}
-          <div className="bg-card p-4 sm:p-6 rounded-xl border border-border shadow-sm">
-            <h3 className="text-base sm:text-lg font-semibold mb-4 text-foreground flex items-center gap-2">
-              <CreditCard className="w-4 h-4 sm:w-5 sm:h-5 text-primary flex-shrink-0" />
-              Recent Payments
-            </h3>
-            {payments.length > 0 ? (
-              <div className="space-y-3 max-h-[300px] overflow-y-auto">
-                {payments.slice(0, 5).map((payment) => (
-                  <div 
-                    key={payment.id} 
-                    className="flex items-center justify-between p-3 rounded-lg bg-secondary/30 hover:bg-secondary/50 transition-colors gap-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center flex-shrink-0">
-                        <IndianRupee className="w-5 h-5 text-foreground" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-foreground truncate">{payment.type || 'Payment'}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {payment.date 
-                            ? new Date(payment.date).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric'
-                              })
-                            : 'No date'}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                      <p className="text-sm font-semibold text-foreground whitespace-nowrap">
-                        ₹{Number(payment.amount || 0).toLocaleString()}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {payment.method || 'Cash'}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-8 text-muted-foreground">
-                <CreditCard className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                <p className="text-sm">No payment history yet</p>
-              </div>
-            )}
-          </div>
-
-          {/* Recent Complaints */}
-          <div className="bg-card p-4 sm:p-6 rounded-xl border border-border shadow-sm">
-            <h3 className="text-base sm:text-lg font-semibold mb-4 text-foreground flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5 text-primary flex-shrink-0" />
-              Your Complaints
-            </h3>
-            {complaints.length > 0 ? (
-              <div className="space-y-3 max-h-[300px] overflow-y-auto">
-                {complaints.slice(0, 5).map((complaint) => (
-                  <div 
-                    key={complaint.id} 
-                    className="flex items-start justify-between p-3 rounded-lg bg-secondary/30 hover:bg-secondary/50 transition-colors gap-3"
-                  >
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                        complaint.status === 'Resolved' 
-                          ? 'bg-secondary' 
-                          : complaint.status === 'In Progress'
-                          ? 'bg-blue-500/10'
-                          : 'bg-muted'
-                      }`}>
-                        <AlertCircle className={`w-5 h-5 ${
-                          complaint.status === 'Resolved' 
-                            ? 'text-foreground' 
-                            : complaint.status === 'In Progress'
-                            ? 'text-blue-600'
-                            : 'text-muted-foreground'
-                        }`} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-foreground break-words">{complaint.title}</p>
-                        <p className="text-xs text-muted-foreground line-clamp-2 break-words">
-                          {complaint.description || 'No description'}
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {complaint.created_at 
-                            ? new Date(complaint.created_at).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: 'numeric'
-                              })
-                            : 'No date'}
-                        </p>
-                      </div>
-                    </div>
-                    <span className={`px-2 py-1 rounded text-xs font-medium whitespace-nowrap flex-shrink-0 ${
-                      complaint.status === 'Resolved' 
-                        ? 'bg-secondary text-foreground' 
-                        : complaint.status === 'In Progress'
-                        ? 'bg-blue-500/10 text-blue-600'
-                        : 'bg-muted text-muted-foreground'
-                    }`}>
-                      {complaint.status || 'Pending'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-8 text-muted-foreground">
-                <MessageSquare className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                <p className="text-sm">No complaints filed</p>
-                <p className="text-xs mt-1">Contact your manager for assistance</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Info Banner */}
-      <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 sm:p-4 flex items-start gap-2 sm:gap-3">
-        <Info className="w-4 h-4 sm:w-5 sm:h-5 text-primary flex-shrink-0 mt-0.5" />
-        <div className="min-w-0 flex-1">
-          <p className="text-xs sm:text-sm font-medium text-foreground">Need Help?</p>
-          <p className="text-xs text-muted-foreground mt-1">
-            Contact your property manager for any queries regarding rent, maintenance, or other concerns.
+        <div>
+          <p className="text-sm text-muted-foreground">{stillDue > 0 ? 'Still to pay' : 'Nothing to pay'}</p>
+          <p className={`text-[34px] leading-10 font-semibold ${stillDue > 0 ? 'text-amber-700 dark:text-amber-400' : ''}`}>
+            ₹{stillDue.toLocaleString('en-IN')}
           </p>
         </div>
-      </div>
+        {rent > 0 && (
+          <>
+            <div className="h-2 rounded-full bg-secondary overflow-hidden" aria-hidden="true">
+              <div className="h-full bg-[var(--ring)] rounded-full" style={{ width: `${paidPct}%` }} />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              ₹{paidThisMonth.toLocaleString('en-IN')} of ₹{rent.toLocaleString('en-IN')} paid
+            </p>
+          </>
+        )}
+        <Button className="w-full h-13 text-base" onClick={() => setPayOpen(true)}>
+          I've paid, tell {OWNER_FIRST_NAME}
+        </Button>
+      </section>
+
+      {claims.filter((c) => c.status !== 'approved').length > 0 && (
+        <section className="space-y-2">
+          <p className="text-sm font-medium text-muted-foreground">Waiting for {OWNER_FIRST_NAME}</p>
+          <div className="rounded-2xl border border-border bg-card px-4">
+            {claims
+              .filter((c) => c.status !== 'approved')
+              .slice(0, 4)
+              .map((c, i, arr) => (
+                <div
+                  key={c.id}
+                  className={`flex items-center justify-between gap-3 py-3.5 ${i < arr.length - 1 ? 'border-b border-border' : ''}`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-base">
+                      {formatDay(c.created_at)} · {c.method === 'Bank Transfer' ? 'Bank' : c.method}
+                    </p>
+                    <p className={`text-xs ${c.status === 'rejected' ? 'text-destructive' : 'text-muted-foreground'}`}>
+                      {c.status === 'rejected'
+                        ? `Not accepted${c.reject_reason ? `: ${c.reject_reason}` : ''}`
+                        : 'Being checked'}
+                    </p>
+                  </div>
+                  <span className="text-base font-medium shrink-0">₹{Number(c.amount).toLocaleString('en-IN')}</span>
+                </div>
+              ))}
+          </div>
+        </section>
+      )}
+
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-medium text-muted-foreground">Recent payments</p>
+          {payments.length > 3 && (
+            <button type="button" onClick={() => navigate('/my-payments')} className="text-sm font-medium">
+              See all
+            </button>
+          )}
+        </div>
+        {payments.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-base text-muted-foreground">
+            No payments yet
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-border bg-card px-4">
+            {payments.slice(0, 3).map((p, i, arr) => (
+              <div
+                key={p.id ?? i}
+                className={`flex items-center justify-between gap-3 py-3.5 ${i < arr.length - 1 ? 'border-b border-border' : ''}`}
+              >
+                <div className="min-w-0">
+                  <p className="text-base">
+                    {formatDay(p.date)} · {p.method || 'UPI'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {p.type === 'Rent' ? `Rent${p.billing_month ? ` for ${formatMonth(p.billing_month)}` : ''}` : p.type}
+                  </p>
+                </div>
+                <span className="text-base font-medium shrink-0">₹{Number(p.amount || 0).toLocaleString('en-IN')}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <button
+        type="button"
+        onClick={() => navigate('/my-complaints')}
+        className="w-full rounded-2xl bg-lavender-soft px-4 py-4 flex items-center justify-between gap-3 text-left"
+      >
+        <span className="text-base font-medium">
+          {openComplaints > 0
+            ? `${openComplaints} complaint${openComplaints > 1 ? 's' : ''} open`
+            : 'Something broken in the room?'}
+        </span>
+        <span className="text-sm font-medium text-lavender-foreground flex items-center gap-1">
+          {openComplaints > 0 ? 'View' : 'Report'} <ChevronRight className="size-4" />
+        </span>
+      </button>
+
+      <details className="rounded-2xl border border-border bg-card px-4 group">
+        <summary className="py-3.5 text-base font-medium cursor-pointer list-none flex items-center justify-between">
+          Your details
+          <ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90" />
+        </summary>
+        <div className="pb-4 space-y-3 text-base">
+          {[
+            ['Name', tenantData.name],
+            ['Mobile', tenantData.phone],
+            ['Email', tenantData.email],
+            ['Moved in', tenantData.joinDate ? new Date(tenantData.joinDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''],
+            ['Monthly rent', rent ? `₹${rent.toLocaleString('en-IN')}` : ''],
+          ]
+            .filter(([, v]) => v)
+            .map(([label, value]) => (
+              <div key={label as string} className="flex justify-between gap-4">
+                <span className="text-muted-foreground">{label}</span>
+                <span className="text-right break-all">{value}</span>
+              </div>
+            ))}
+        </div>
+      </details>
+
+      <TenantPaySheet
+        open={payOpen}
+        onOpenChange={setPayOpen}
+        defaultAmount={stillDue > 0 ? stillDue : rent}
+        onSent={(claim) => setClaims((prev) => [claim, ...prev])}
+      />
     </div>
   );
 };
+
+function formatMonth(ym: string) {
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return ym;
+  return new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long' });
+}
 
 export default TenantDashboard;

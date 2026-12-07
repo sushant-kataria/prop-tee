@@ -127,7 +127,7 @@ const PaymentClaimsPanel: React.FC<PaymentClaimsPanelProps> = ({
                 </button>
               )}
               {claim.method}
-              {claim.utr ? ` · UTR ${claim.utr}` : ''} · sent{' '}
+              {claim.utr ? (claim.utr.startsWith('Given to') ? ` · ${claim.utr}` : ` · UTR ${claim.utr}`) : ''} · sent{' '}
               {new Date(claim.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
             </p>
           </div>
