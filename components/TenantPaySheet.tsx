@@ -12,6 +12,7 @@ import {
   BottomSheetHeader,
 } from '@/components/ui/bottom-sheet';
 import { cn } from '@/lib/utils';
+import { currentCycleMonth, cycleLabel } from '../lib/billing';
 
 export const OWNER_FIRST_NAME = 'Sushant';
 
@@ -22,6 +23,8 @@ interface TenantPaySheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultAmount: number;
+  /** The tenant's joining date: their rent months start on that day. */
+  joinDate?: string | null;
   onSent?: (claim: PaymentClaim) => void;
 }
 
@@ -43,9 +46,8 @@ const Chip: React.FC<{ active: boolean; onClick: () => void; children: React.Rea
   </button>
 );
 
-const currentMonth = () => new Date().toISOString().slice(0, 7);
-
-const TenantPaySheet: React.FC<TenantPaySheetProps> = ({ open, onOpenChange, defaultAmount, onSent }) => {
+const TenantPaySheet: React.FC<TenantPaySheetProps> = ({ open, onOpenChange, defaultAmount, joinDate, onSent }) => {
+  const currentMonth = () => currentCycleMonth({ joinDate });
   const [amount, setAmount] = useState<string>('');
   const [mode, setMode] = useState<Mode>('Cash');
   const [givenTo, setGivenTo] = useState<GivenTo>('owner');
@@ -70,7 +72,7 @@ const TenantPaySheet: React.FC<TenantPaySheetProps> = ({ open, onOpenChange, def
       setSent(false);
       setError('');
     }
-  }, [open, defaultAmount]);
+  }, [open, defaultAmount, joinDate]);
 
   const pickScreenshot = async (file: File | undefined) => {
     if (!file) return;
@@ -202,6 +204,9 @@ const TenantPaySheet: React.FC<TenantPaySheetProps> = ({ open, onOpenChange, def
                     value={billingMonth}
                     onChange={(e) => setBillingMonth(e.target.value)}
                   />
+                  {/^\d{4}-\d{2}$/.test(billingMonth) && (
+                    <p className="text-sm text-muted-foreground">{cycleLabel({ joinDate }, billingMonth)}</p>
+                  )}
                 </div>
 
                 <label className="flex items-center justify-center gap-2 h-14 rounded-xl border-[1.5px] border-dashed border-input text-base text-muted-foreground cursor-pointer">

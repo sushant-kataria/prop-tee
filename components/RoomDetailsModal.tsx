@@ -14,6 +14,7 @@ import { apiRequest, invalidateTables } from '../lib/api';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
 import { computeTenantBalanceSummary } from '../lib/balances';
+import { dueDayOf, ordinal, shortDate } from '../lib/billing';
 import RecordPaymentModal from './RecordPaymentModal';
 import MoveRoomModal from './MoveRoomModal';
 import { toast } from '../lib/toast';
@@ -244,6 +245,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                   );
                   const pendingAmt = summary.totalPending;
                   const isCleared = pendingAmt === 0;
+                  const isUpcoming = isCleared && summary.currentNotDueYet && summary.currentUpcoming > 0;
 
                   return (
                     <div
@@ -264,7 +266,8 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                               {tenant.name}
                             </p>
                             <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
-                              Rent ₹{Number(tenant.rentAmount || 0).toLocaleString('en-IN')}
+                              Rent ₹{Number(tenant.rentAmount || 0).toLocaleString('en-IN')} · due on the{' '}
+                              {ordinal(dueDayOf(tenant))}
                             </p>
                           </div>
                         </div>
@@ -272,21 +275,31 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                         <div className="text-right shrink-0">
                           <p
                             className={`text-sm font-semibold tabular-nums ${
-                              isCleared
+                              isUpcoming
+                                ? 'text-foreground'
+                                : isCleared
                                 ? 'text-emerald-700 dark:text-emerald-400'
                                 : 'text-amber-700 dark:text-amber-400'
                             }`}
                           >
-                            {isCleared ? '₹0' : `₹${pendingAmt.toLocaleString('en-IN')}`}
+                            {isUpcoming
+                              ? `₹${summary.currentUpcoming.toLocaleString('en-IN')}`
+                              : isCleared
+                              ? '₹0'
+                              : `₹${pendingAmt.toLocaleString('en-IN')}`}
                           </p>
                           <p
                             className={`text-xs font-medium ${
-                              isCleared
+                              isUpcoming
+                                ? 'text-muted-foreground'
+                                : isCleared
                                 ? 'text-emerald-700 dark:text-emerald-400'
                                 : 'text-amber-700 dark:text-amber-400'
                             }`}
                           >
-                            {isCleared
+                            {isUpcoming
+                              ? `Due ${shortDate(summary.currentDueDate)}`
+                              : isCleared
                               ? Number(tenant.rentAmount || 0) === 0
                                 ? 'Shared'
                                 : 'Paid'

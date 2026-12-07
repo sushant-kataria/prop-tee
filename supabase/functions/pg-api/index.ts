@@ -461,6 +461,120 @@ function parseEffectiveMonth(raw: unknown): string {
   return typeof raw === "string" && /^\d{4}-\d{2}$/.test(raw) ? raw : new Date().toISOString().slice(0, 7);
 }
 
+// ---- Rent months from each tenant's joining day -------------------------------------------------
+// A billing month "YYYY-MM" is the rent month that STARTS in that calendar month on the tenant's due
+// day (the day of the month they joined). Joined 15 Sept: "2026-09" = 15 Sept to 14 Oct. In a short
+// month the due day is the month's last day. Mirrors lib/billing.ts in the app.
+
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function todayIST(): string {
+  return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+function isRealDate(iso: string): boolean {
+  if (!ISO_DAY_RE.test(iso)) return false;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+}
+
+function addMonthsYm(ym: string, delta: number): string {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + delta, 1)).toISOString().slice(0, 7);
+}
+
+function dueDateInMonth(joinDate: string | null | undefined, ym: string): string {
+  const jd = String(joinDate || "").slice(0, 10);
+  const day = ISO_DAY_RE.test(jd) ? Number(jd.slice(8, 10)) : 1;
+  const [y, m] = ym.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${ym}-${String(Math.min(day, last)).padStart(2, "0")}`;
+}
+
+/** The billing month (YYYY-MM) running on `day` for a tenant with this joining date. */
+function cycleMonthOn(joinDate: string | null | undefined, day: string): string {
+  const ym = day.slice(0, 7);
+  return day >= dueDateInMonth(joinDate, ym) ? ym : addMonthsYm(ym, -1);
+}
+
+const BEFORE_JOIN_TAG = /\[before-join:(\d+(?:\.\d+)?)\]/;
+
+/**
+ * Saves a new joining date and keeps the rent record honest without rewriting what was paid:
+ * - Joining month moved later: rent rows for months before the new joining month stop being
+ *   charged (set to 0, the old amount kept in the note so it can be put back), but only for months
+ *   with no rent payment. Months that already have a payment are left exactly as they are.
+ * - Joining month moved earlier: months an earlier change took off are charged again. No new
+ *   months are added before what the app already has on record.
+ */
+async function applyJoinDateChange(existing: any, newJoin: string) {
+  const newMonth = newJoin.slice(0, 7);
+  const result = { notCharged: [] as string[], keptPaid: [] as string[], chargedAgain: [] as string[] };
+
+  const [stayRes, payRes] = await Promise.all([
+    supabaseAdmin
+      .from("room_history")
+      .select("id, billing_month, monthly_rent, notes")
+      .eq("tenant_id", existing.id)
+      .eq("event_type", "Stay"),
+    supabaseAdmin.from("payments").select("billing_month, date, type").eq("tenantId", existing.id),
+  ]);
+  if (stayRes.error) throw new HttpError(stayRes.error.message, 500);
+  if (payRes.error) throw new HttpError(payRes.error.message, 500);
+  const paidMonths = new Set(
+    (payRes.data || [])
+      .filter((p: any) => (p.type || "Rent") === "Rent")
+      .map((p: any) => p.billing_month || String(p.date || "").slice(0, 7))
+  );
+
+  for (const row of stayRes.data || []) {
+    const bm = String(row.billing_month || "");
+    const tag = String(row.notes || "").match(BEFORE_JOIN_TAG);
+    if (bm < newMonth) {
+      if (tag || !(Number(row.monthly_rent) > 0)) continue;
+      if (paidMonths.has(bm)) {
+        result.keptPaid.push(bm);
+        continue;
+      }
+      const { error } = await supabaseAdmin
+        .from("room_history")
+        .update({
+          monthly_rent: 0,
+          notes: `Not charged: before joining date ${newJoin} [before-join:${Number(row.monthly_rent)}]`,
+        })
+        .eq("id", row.id);
+      if (error) throw new HttpError(error.message, 500);
+      result.notCharged.push(bm);
+    } else if (tag) {
+      const { error } = await supabaseAdmin
+        .from("room_history")
+        .update({ monthly_rent: Number(tag[1]), notes: "Monthly rent snapshot" })
+        .eq("id", row.id);
+      if (error) throw new HttpError(error.message, 500);
+      result.chargedAgain.push(bm);
+    }
+  }
+  [result.notCharged, result.keptPaid, result.chargedAgain].forEach((a) => a.sort());
+  return result;
+}
+
+/** Checks a joining date sent by the owner. Returns it as YYYY-MM-DD. */
+function parseJoinDate(raw: unknown, existing: any): string {
+  const jd = String(raw ?? "").trim().slice(0, 10);
+  if (!isRealDate(jd)) throw new HttpError("Pick a real joining date.", 400);
+  const today = todayIST();
+  const latest = new Date(`${today}T00:00:00Z`);
+  latest.setUTCDate(latest.getUTCDate() + 60);
+  if (jd > latest.toISOString().slice(0, 10)) {
+    throw new HttpError("The joining date can't be more than 60 days ahead.", 400);
+  }
+  const left = String(existing?.left_date || "").slice(0, 10);
+  if (left && ISO_DAY_RE.test(left) && jd > left) {
+    throw new HttpError(`The joining date can't be after the day they left (${left}).`, 400);
+  }
+  return jd;
+}
+
 let lastSnapshotCheck = { month: "", at: 0 };
 
 /**
@@ -476,7 +590,7 @@ async function ensureMonthlySnapshots() {
   const [tenRes, histRes] = await Promise.all([
     supabaseAdmin
       .from("tenants")
-      .select("id, name, phone, roomNumber, rentAmount, status, application_status")
+      .select("id, name, phone, roomNumber, rentAmount, status, application_status, joinDate")
       .neq("status", "Left")
       .not("roomNumber", "is", null),
     supabaseAdmin
@@ -492,6 +606,8 @@ async function ensureMonthlySnapshots() {
       t.roomNumber &&
       t.application_status !== "pending" &&
       t.application_status !== "rejected" &&
+      // Someone joining in a later month has no rent for this one yet.
+      !(ISO_DAY_RE.test(String(t.joinDate || "").slice(0, 10)) && String(t.joinDate).slice(0, 7) > month) &&
       !have.has(String(t.id))
   );
   if (missing.length === 0) return;
@@ -866,7 +982,7 @@ Deno.serve(async (req: Request) => {
           status: "Notice Period",
           application_status: "pending",
           application_token: newToken,
-          joinDate: nowIso.slice(0, 10),
+          joinDate: todayIST(),
           owner_id: null,
         })
         .select("id, name, roomNumber, application_status, application_submitted_at")
@@ -1080,7 +1196,7 @@ Deno.serve(async (req: Request) => {
         roomNumber: null,
         rentAmount: 0,
         workos_user_id: caller.workosUserId,
-        joinDate: new Date().toISOString().split("T")[0],
+        joinDate: todayIST(),
         owner_id: null,
       };
 
@@ -1452,8 +1568,7 @@ Deno.serve(async (req: Request) => {
             (Number(body.rentAmount) || 0)
           : Number(body.rentAmount) || 0;
         const joinDate =
-          String(body.joinDate || "").trim() ||
-          new Date().toISOString().split("T")[0];
+          String(body.joinDate || "").trim().slice(0, 10) || todayIST();
 
         if (!name || !email || !phone) {
           throw new HttpError("Name, email, and phone are required.", 400);
@@ -1657,7 +1772,9 @@ Deno.serve(async (req: Request) => {
 
         // Months after the one they left in are not charged. The month they left in is charged unless
         // the owner says not to. The snapshot rows stay, with rent 0 and a note, so the record is kept.
-        const leftMonth = leftDate.slice(0, 7);
+        // "The month they left in" is their own rent month (from their joining day) running on the day
+        // they left: joined on the 15th and left on 10 Dec means the 15 Nov to 14 Dec month.
+        const leftMonth = cycleMonthOn(existing.joinDate, leftDate);
         const chargeLeftMonth = body.chargeLeftMonth !== false;
         let clearQ = supabaseAdmin
           .from("room_history")
@@ -1758,7 +1875,14 @@ Deno.serve(async (req: Request) => {
           if (body.rentAmount !== undefined) {
             updates.rentAmount = Number(body.rentAmount) || 0;
           }
-          if (body.joinDate !== undefined) updates.joinDate = String(body.joinDate);
+          let joinDateChanged = false;
+          if (body.joinDate !== undefined && body.joinDate !== null && String(body.joinDate).trim() !== "") {
+            const jd = parseJoinDate(body.joinDate, existing);
+            if (jd !== String(existing.joinDate || "").slice(0, 10)) {
+              updates.joinDate = jd;
+              joinDateChanged = true;
+            }
+          }
           if (body.status !== undefined) updates.status = String(body.status);
           if (body.rentStatus !== undefined) {
             updates.rentStatus = String(body.rentStatus);
@@ -1892,7 +2016,10 @@ Deno.serve(async (req: Request) => {
           ) {
             await setCurrentMonthRentSnapshot(updated, Number(updates.rentAmount));
           }
-          return json({ tenant: updated });
+          const joinDateChange = joinDateChanged
+            ? await applyJoinDateChange(existing, String(updates.joinDate))
+            : null;
+          return json({ tenant: updated, joinDateChange });
         }
         if (method === "DELETE") {
           const { data: existing, error: exErr } = await supabaseAdmin

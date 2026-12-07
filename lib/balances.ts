@@ -1,4 +1,5 @@
 import { Payment, RoomHistoryEntry, Tenant } from '../types';
+import { dueDateFor, todayIST } from './billing';
 
 export interface MonthlyBalanceItem {
   month: string;
@@ -7,6 +8,12 @@ export interface MonthlyBalanceItem {
   paid: number;
   rawBalance: number;
   remainingDue: number;
+  /** The day this month's rent falls due for this tenant (their joining day). */
+  dueDate: string;
+  /** True while the due day is still ahead: whatever is unpaid is not owed yet. */
+  notDueYet: boolean;
+  /** What is still unpaid for a month that is not due yet. */
+  upcoming: number;
 }
 
 export interface TenantBalanceSummary {
@@ -17,6 +24,12 @@ export interface TenantBalanceSummary {
   totalPending: number;
   previousDueItems: MonthlyBalanceItem[];
   allMonthItems: MonthlyBalanceItem[];
+  /** Due date of the target month's rent for this tenant. */
+  currentDueDate: string;
+  /** Target month's rent is not due yet (their due day is still ahead). */
+  currentNotDueYet: boolean;
+  /** What will fall due on currentDueDate if nothing more is paid. */
+  currentUpcoming: number;
 }
 
 export function getPaymentBillingMonth(p: Payment): string {
@@ -36,7 +49,8 @@ export function computeTenantBalanceSummary(
   tenant: Tenant,
   targetMonth: string,
   payments: Payment[],
-  roomHistory: RoomHistoryEntry[]
+  roomHistory: RoomHistoryEntry[],
+  today: string = todayIST()
 ): TenantBalanceSummary {
   const tid = String(tenant.id);
   const tenantPayments = payments.filter(
@@ -92,6 +106,7 @@ export function computeTenantBalanceSummary(
       .reduce((s, p) => s + (Number(p.amount) || 0), 0);
 
     const rawBalance = expected - paid;
+    const dueDate = dueDateFor(tenant, ym);
     return {
       month: ym,
       monthLabel: formatBillingMonthShort(ym),
@@ -99,6 +114,9 @@ export function computeTenantBalanceSummary(
       paid,
       rawBalance,
       remainingDue: Math.max(0, rawBalance),
+      dueDate,
+      notDueYet: Boolean(dueDate) && dueDate > today,
+      upcoming: 0,
     };
   });
 
@@ -119,6 +137,15 @@ export function computeTenantBalanceSummary(
     }
   }
 
+  // A month whose due day (the tenant's joining day) is still ahead is not owed yet. What is left
+  // unpaid for it shows as upcoming, not as a due.
+  for (const item of items) {
+    if (item.notDueYet) {
+      item.upcoming = item.remainingDue;
+      item.remainingDue = 0;
+    }
+  }
+
   const currentItem = items.find((i) => i.month === targetMonth);
   const currentMonthExpected =
     currentItem?.expected ?? (tenant.status !== 'Left' ? Number(tenant.rentAmount || 0) : 0);
@@ -136,5 +163,8 @@ export function computeTenantBalanceSummary(
     totalPending: currentMonthBalance + previousPendingTotal,
     previousDueItems,
     allMonthItems: [...items].reverse(),
+    currentDueDate: currentItem?.dueDate ?? dueDateFor(tenant, targetMonth),
+    currentNotDueYet: currentItem ? currentItem.notDueYet : dueDateFor(tenant, targetMonth) > today,
+    currentUpcoming: currentItem?.upcoming ?? 0,
   };
 }
