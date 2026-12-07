@@ -19,8 +19,9 @@ import {
   TenantBalanceSummary,
 } from '../lib/balances';
 import { PageSkeleton } from '@/components/ui/skeleton';
+import RegisterPhoneView from '../components/RegisterPhoneView';
 
-interface RegisterRow {
+export interface RegisterRow {
   key: string;
   room: Room;
   roomNum: string;
@@ -43,6 +44,18 @@ interface RegisterRow {
 }
 
 const formatMonthLabel = formatBillingMonthShort;
+
+const shiftMonth = (ym: string, delta: number) => {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const formatMonthLong = (ym: string) => {
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return ym;
+  return new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+};
 
 const formatShortDate = (isoDate: string) => {
   if (!isoDate || !/^\d{4}-\d{2}-\d{2}/.test(isoDate)) return isoDate;
@@ -94,6 +107,7 @@ const MonthRegister: React.FC = () => {
   const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
   const [viewingRoom, setViewingRoom] = useState<Room | null>(null);
   const [isRecordPaymentOpen, setIsRecordPaymentOpen] = useState(false);
+  const [recordFor, setRecordFor] = useState<Tenant | null>(null);
 
   useEffect(() => {
     if (!selectedMonth && latestPaidMonth) {
@@ -451,7 +465,33 @@ const MonthRegister: React.FC = () => {
   }
 
   return (
-    <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-28 md:pb-12">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 pb-28 md:pb-12">
+      {/* Phone layout: one row per room, tap for details */}
+      <div className="md:hidden">
+        <RegisterPhoneView
+          monthTitle={formatMonthLong(activeMonth)}
+          onPrevMonth={() => setSelectedMonth(shiftMonth(activeMonth, -1))}
+          onNextMonth={() => setSelectedMonth(shiftMonth(activeMonth, 1))}
+          canGoNext={activeMonth < new Date().toISOString().slice(0, 7)}
+          stats={monthStats}
+          rows={filteredRows}
+          unpaidSharedRooms={unpaidSharedRooms}
+          monthPayments={monthPayments}
+          searchTerm={searchTerm}
+          onSearch={setSearchTerm}
+          filter={statusFilter}
+          onFilter={setStatusFilter}
+          onRecordPayment={(t) => {
+            setRecordFor(t);
+            setIsRecordPaymentOpen(true);
+          }}
+          onOpenTenant={(t) => setViewingTenant(t)}
+          onOpenRoom={(r) => setViewingRoom(r)}
+        />
+      </div>
+
+      {/* Computer layout: the notebook-style table */}
+      <div className="hidden md:block space-y-5">
       {/* Header & Month Switcher */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
@@ -816,6 +856,8 @@ const MonthRegister: React.FC = () => {
         </div>
       </div>
 
+      </div>
+
       {/* Detail Modals */}
       <TenantDetailsModal
         isOpen={!!viewingTenant}
@@ -845,7 +887,11 @@ const MonthRegister: React.FC = () => {
 
       <RecordPaymentModal
         isOpen={isRecordPaymentOpen}
-        onClose={() => setIsRecordPaymentOpen(false)}
+        onClose={() => {
+          setIsRecordPaymentOpen(false);
+          setRecordFor(null);
+        }}
+        preselectedTenant={recordFor}
         tenantsList={tenants}
         defaultMonth={activeMonth}
       />
