@@ -1655,7 +1655,20 @@ Deno.serve(async (req: Request) => {
           .single();
         if (updErr) throw new HttpError(updErr.message, 500);
 
-        // No rent on this record: moving out never adds a charge, and months already billed stay as they are.
+        // Months after the one they left in are not charged. The month they left in is charged unless
+        // the owner says not to. The snapshot rows stay, with rent 0 and a note, so the record is kept.
+        const leftMonth = leftDate.slice(0, 7);
+        const chargeLeftMonth = body.chargeLeftMonth !== false;
+        let clearQ = supabaseAdmin
+          .from("room_history")
+          .update({ monthly_rent: 0, notes: `Not charged: left on ${leftDate}` })
+          .eq("tenant_id", id)
+          .eq("event_type", "Stay");
+        clearQ = chargeLeftMonth ? clearQ.gt("billing_month", leftMonth) : clearQ.gte("billing_month", leftMonth);
+        const { error: clearErr } = await clearQ;
+        if (clearErr) throw new HttpError(clearErr.message, 500);
+
+        // No rent on this record: moving out never adds a charge.
         await supabaseAdmin.from("room_history").insert({
           room_number: existing.roomNumber || "",
           tenant_id: id,

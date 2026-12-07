@@ -37,6 +37,11 @@ const MODES: { id: RoomEditMode; label: string; icon: React.ElementType }[] = [
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const thisMonth = () => new Date().toISOString().slice(0, 7);
+const monthLabel = (isoDate: string) => {
+  if (!/^\d{4}-\d{2}/.test(isoDate)) return 'that month';
+  const [y, m] = isoDate.split('-');
+  return new Date(Number(y), Number(m) - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+};
 
 const inputClass = 'w-full h-11 rounded-xl border border-input bg-background px-3 text-sm';
 
@@ -56,6 +61,7 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({ isOpen, onClose, tenant, 
   const [effectiveMonth, setEffectiveMonth] = useState(thisMonth);
   const [moveCurrentMonthPayments, setMoveCurrentMonthPayments] = useState(true);
   const [leftDate, setLeftDate] = useState(todayIso);
+  const [chargeLeftMonth, setChargeLeftMonth] = useState(true);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -72,6 +78,7 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({ isOpen, onClose, tenant, 
     setEffectiveMonth(thisMonth());
     setMoveCurrentMonthPayments(true);
     setLeftDate(todayIso());
+    setChargeLeftMonth(true);
     setNotes('');
     setLoadingRooms(true);
     apiRequest<{ data: any[] }>('/admin/table?name=rooms')
@@ -165,7 +172,7 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({ isOpen, onClose, tenant, 
         if (!/^\d{4}-\d{2}-\d{2}$/.test(leftDate)) throw new Error('Pick the date they left.');
         const res = await apiRequest<{ tenant: Tenant }>(`/admin/tenants/${tenant.id}/move-out`, {
           method: 'POST',
-          body: JSON.stringify({ leftDate, notes: notes.trim() || undefined }),
+          body: JSON.stringify({ leftDate, chargeLeftMonth, notes: notes.trim() || undefined }),
         });
         finish(res?.tenant || null, `${tenant.name} moved out of Room ${fromRoom || '?'}`);
       }
@@ -333,9 +340,18 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({ isOpen, onClose, tenant, 
                         className="h-11 rounded-xl"
                       />
                     </div>
+                    <label className="flex items-start gap-2.5 text-sm text-muted-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={chargeLeftMonth}
+                        onChange={(e) => setChargeLeftMonth(e.target.checked)}
+                        className="mt-1 size-4 rounded border-input"
+                      />
+                      <span>Charge rent for {monthLabel(leftDate)}</span>
+                    </label>
                     <p className="p-3.5 rounded-2xl bg-secondary/60 text-sm text-muted-foreground">
-                      {tenant.name} moves to Past tenants and Room {fromRoom || '?'} frees up. Months already billed
-                      and any dues stay on their profile. No rent is added for later months.
+                      {tenant.name} moves to Past tenants and Room {fromRoom || '?'} frees up. Earlier months and any
+                      dues stay on their profile. No rent is charged after {monthLabel(leftDate)}.
                     </p>
                   </>
                 )}
