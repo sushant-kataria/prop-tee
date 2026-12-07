@@ -4,6 +4,24 @@
 @custom-variant dark (&:is(.dark *));
 
 @font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter/Inter-latin-ext.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter/Inter-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
   font-family: "Bharvati";
   src: url("/fonts/bharvati/BharvatiRegular-DY1V0.ttf") format("truetype");
   font-weight: 400;
@@ -51,8 +69,48 @@
   font-display: swap;
 }
 
+/* One type scale for the app: nothing below 13px except tab labels.
+   The public website (.pg-site) keeps Tailwind's default sizes. */
 @theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  --text-xs: var(--pg-text-xs);
+  --text-xs--line-height: var(--pg-lh-xs);
+  --text-sm: var(--pg-text-sm);
+  --text-sm--line-height: var(--pg-lh-sm);
+  --text-base: var(--pg-text-base);
+  --text-base--line-height: var(--pg-lh-base);
+  --text-lg: var(--pg-text-lg);
+  --text-lg--line-height: var(--pg-lh-lg);
+  --text-xl: var(--pg-text-xl);
+  --text-xl--line-height: var(--pg-lh-xl);
+  --text-2xl: var(--pg-text-2xl);
+  --text-2xl--line-height: var(--pg-lh-2xl);
+  --text-3xl: var(--pg-text-3xl);
+  --text-3xl--line-height: var(--pg-lh-3xl);
+}
+
+:root {
+  --pg-text-xs: 0.8125rem;  --pg-lh-xs: 1.125rem;
+  --pg-text-sm: 0.9375rem;  --pg-lh-sm: 1.375rem;
+  --pg-text-base: 1.0625rem; --pg-lh-base: 1.5rem;
+  --pg-text-lg: 1.25rem;    --pg-lh-lg: 1.75rem;
+  --pg-text-xl: 1.375rem;   --pg-lh-xl: 1.875rem;
+  --pg-text-2xl: 1.625rem;  --pg-lh-2xl: 2.125rem;
+  --pg-text-3xl: 1.875rem;  --pg-lh-3xl: 2.375rem;
+}
+
+.pg-site {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  --pg-text-xs: 0.75rem;    --pg-lh-xs: 1rem;
+  --pg-text-sm: 0.875rem;   --pg-lh-sm: 1.25rem;
+  --pg-text-base: 1rem;     --pg-lh-base: 1.5rem;
+  --pg-text-lg: 1.125rem;   --pg-lh-lg: 1.75rem;
+  --pg-text-xl: 1.25rem;    --pg-lh-xl: 1.75rem;
+  --pg-text-2xl: 1.5rem;    --pg-lh-2xl: 2rem;
+  --pg-text-3xl: 1.875rem;  --pg-lh-3xl: 2.25rem;
+}
+
+@theme inline {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-brand: "Bharvati", "Times New Roman", serif;
   --color-background: var(--background);
@@ -83,24 +141,24 @@
 }
 
 :root {
-  --radius: 0.75rem;
-  --background: #F2F3F7;
-  --foreground: #111216;
-  --card: #ffffff;
-  --card-foreground: #111216;
-  --popover: #ffffff;
-  --popover-foreground: #111216;
-  --primary: #14151A;
-  --primary-foreground: #ffffff;
-  --secondary: #EBECEF;
-  --secondary-foreground: #111216;
-  --muted: #EBECEF;
-  --muted-foreground: #686D7D;
-  --accent: #EAF1EC;
-  --accent-foreground: #111216;
+  --radius: 1rem;
+  --background: #FAF9F5;
+  --foreground: #141413;
+  --card: #FFFFFF;
+  --card-foreground: #141413;
+  --popover: #FFFFFF;
+  --popover-foreground: #141413;
+  --primary: #141413;
+  --primary-foreground: #FAF9F5;
+  --secondary: #F0EEE6;
+  --secondary-foreground: #141413;
+  --muted: #F0EEE6;
+  --muted-foreground: #6B6A64;
+  --accent: #EDF2EA;
+  --accent-foreground: #141413;
   --destructive: #DC2626;
-  --border: #E6E7EE;
-  --input: #E2E4EC;
+  --border: #E8E6DC;
+  --input: #DEDCD1;
   --ring: #16A34A;
   --lavender: #DCF2E3;
   --lavender-soft: #EEF8F1;
@@ -108,27 +166,27 @@
 }
 
 .dark {
-  --background: #000000;
-  --foreground: #ffffff;
-  --card: #0a0a0a;
-  --card-foreground: #ffffff;
-  --popover: #0a0a0a;
-  --popover-foreground: #ffffff;
-  --primary: #ffffff;
-  --primary-foreground: #000000;
-  --secondary: #171717;
-  --secondary-foreground: #ffffff;
-  --muted: #171717;
-  --muted-foreground: #a3a3a3;
-  --accent: #171717;
-  --accent-foreground: #ffffff;
-  --destructive: #f87171;
-  --border: #262626;
-  --input: #262626;
-  --ring: #ffffff;
-  --lavender: #0F2618;
-  --lavender-soft: #0A1A10;
-  --lavender-foreground: #BBF7D0;
+  --background: #1F1F1E;
+  --foreground: #ECECEA;
+  --card: #2A2A28;
+  --card-foreground: #ECECEA;
+  --popover: #30302E;
+  --popover-foreground: #ECECEA;
+  --primary: #ECECEA;
+  --primary-foreground: #1F1F1E;
+  --secondary: #2E2E2C;
+  --secondary-foreground: #ECECEA;
+  --muted: #2E2E2C;
+  --muted-foreground: #A8A8A3;
+  --accent: #2E2E2C;
+  --accent-foreground: #ECECEA;
+  --destructive: #F87171;
+  --border: #363634;
+  --input: #3A3A37;
+  --ring: #7CC47F;
+  --lavender: #1F3322;
+  --lavender-soft: #1A2A1C;
+  --lavender-foreground: #A7DCAA;
 }
 
 @layer base {

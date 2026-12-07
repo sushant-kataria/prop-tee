@@ -49,15 +49,15 @@ const RentFields: React.FC<RentFieldsProps> = ({ roomType, value, onChange, rate
       <div className="flex items-center justify-between gap-2">
         <div>
           <p className="text-xs text-muted-foreground">Monthly rent</p>
-          <p className="text-lg font-bold font-mono">
+          <p className="text-lg font-semibold font-mono">
             {rent === null ? 'Pick a room' : `₹${rent.toLocaleString('en-IN')}`}
           </p>
           {!custom && rent !== null && (
-            <p className="text-[11px] text-muted-foreground">{describeRent(roomType, value, rates)}</p>
+            <p className="text-xs text-muted-foreground">{describeRent(roomType, value, rates)}</p>
           )}
         </div>
         <div className="w-32">
-          <label className="text-[10px] font-semibold uppercase text-muted-foreground block mb-1">Custom rent</label>
+          <label className="text-xs font-semibold text-muted-foreground block mb-1">Custom rent</label>
           <input
             type="number"
             min="0"

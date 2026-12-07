@@ -130,7 +130,7 @@ const ActivityFeed: React.FC<ActivityFeedProps> = ({ payments, complaints, appli
                     <span className="block text-xs text-muted-foreground truncate">{item.detail}</span>
                   )}
                 </span>
-                <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">{timeAgo(item.at, now)}</span>
+                <span className="text-xs text-muted-foreground tabular-nums shrink-0">{timeAgo(item.at, now)}</span>
                 <ChevronRight className="size-4 text-muted-foreground/60 shrink-0" />
               </>
             );

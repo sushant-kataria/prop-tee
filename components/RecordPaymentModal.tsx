@@ -141,11 +141,11 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
           <form id="pg-record-payment-form" onSubmit={handleSubmit} className="space-y-3">
             {/* Large Editable Amount Hero Box */}
             <label className="block rounded-2xl bg-[var(--lavender)] p-4 cursor-text">
-              <span className="block text-[11px] font-bold uppercase tracking-wider text-[var(--lavender-foreground)]/80">
+              <span className="block text-xs font-semibold text-[var(--lavender-foreground)]/80">
                 AMOUNT
               </span>
               <div className="flex items-baseline gap-1 mt-1.5">
-                <span className="text-[36px] sm:text-[42px] font-bold leading-none text-foreground">
+                <span className="text-[36px] sm:text-[42px] font-semibold leading-none text-foreground">
                   ₹
                 </span>
                 <input
@@ -159,7 +159,7 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
                   onFocus={ensureVisibleOnFocus}
                   placeholder="4500"
                   aria-label="Payment amount in rupees"
-                  className="w-full min-w-0 bg-transparent border-0 outline-none text-[36px] sm:text-[42px] font-bold tracking-tight leading-none tabular-nums text-foreground placeholder:text-muted-foreground/40"
+                  className="w-full min-w-0 bg-transparent border-0 outline-none text-[36px] sm:text-[42px] font-semibold tracking-tight leading-none tabular-nums text-foreground placeholder:text-muted-foreground/40"
                 />
               </div>
             </label>

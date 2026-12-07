@@ -295,7 +295,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
             <Button variant="outline" size="icon" className="relative rounded-full h-9 w-9 bg-card">
               <Bell className="size-4" />
               {notifications.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full flex items-center justify-center px-1 border-2 border-background">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-destructive text-destructive-foreground text-xs font-semibold rounded-full flex items-center justify-center px-1 border-2 border-background">
                   {notifications.length > 9 ? '9+' : notifications.length}
                 </span>
               )}
@@ -306,7 +306,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
               <div className="flex items-center gap-2">
                 <h4 className="font-semibold text-sm">Notifications</h4>
                 {notifications.length > 0 && (
-                  <Badge variant="secondary" className="text-[10px] h-5 px-1.5 font-mono">
+                  <Badge variant="secondary" className="text-xs h-5 px-1.5 font-mono">
                     {notifications.length}
                   </Badge>
                 )}
@@ -321,7 +321,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
                   Clear All
                 </Button>
               ) : (
-                <span className="text-[11px] text-muted-foreground font-medium">Real-time alerts</span>
+                <span className="text-xs text-muted-foreground font-medium">Real-time alerts</span>
               )}
             </div>
             
@@ -353,9 +353,9 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
                         <p className="text-xs font-semibold text-foreground truncate">{n.title}</p>
-                        {n.time && <span className="text-[10px] text-muted-foreground shrink-0">{n.time}</span>}
+                        {n.time && <span className="text-xs text-muted-foreground shrink-0">{n.time}</span>}
                       </div>
-                      <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2 leading-relaxed">
+                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 leading-relaxed">
                         {n.description}
                       </p>
                     </div>
@@ -371,7 +371,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
 
         <div className="flex items-center gap-3 pl-1">
           <Avatar className="size-8 border border-border">
-            <AvatarFallback className="text-xs bg-secondary font-bold">
+            <AvatarFallback className="text-xs bg-secondary font-semibold">
               {user?.email?.charAt(0).toUpperCase() || 'U'}
             </AvatarFallback>
           </Avatar>
@@ -379,7 +379,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
             <p className="text-sm font-medium leading-none">{role === 'owner' ? 'Owner' : 'Tenant'}</p>
             <button
               onClick={signOut}
-              className="text-[10px] text-muted-foreground mt-1 leading-none hover:text-foreground flex items-center gap-1"
+              className="text-xs text-muted-foreground mt-1 leading-none hover:text-foreground flex items-center gap-1"
             >
               <LogOut className="size-3" />
               Sign Out

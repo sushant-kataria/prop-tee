@@ -154,7 +154,7 @@ const TenantPayments: React.FC = () => {
       {/* Header & Quick Pay Action */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Payment History</h1>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">Payment History</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             View your rent receipts and pay pending dues via UPI.
           </p>
@@ -176,26 +176,26 @@ const TenantPayments: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           <div className="p-4 rounded-xl border border-border bg-card">
             <p className="text-xs text-muted-foreground font-medium">Monthly Rent</p>
-            <p className="text-xl sm:text-2xl font-bold font-mono text-foreground mt-1">
+            <p className="text-xl sm:text-2xl font-semibold font-mono text-foreground mt-1">
               ₹{Number(tenant.rentAmount || 0).toLocaleString()}
             </p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Room {tenant.roomNumber || 'N/A'}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Room {tenant.roomNumber || 'N/A'}</p>
           </div>
           <div className="p-4 rounded-xl border border-border bg-card">
             <p className="text-xs text-muted-foreground font-medium">Paid This Month</p>
-            <p className="text-xl sm:text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+            <p className="text-xl sm:text-2xl font-semibold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
               ₹{totalPaidThisMonth.toLocaleString()}
             </p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">
+            <p className="text-xs text-muted-foreground mt-0.5">
               {totalPaidThisMonth > 0 ? 'Payment verified' : 'No payments this month'}
             </p>
           </div>
           <div className={`p-4 rounded-xl border ${rentDueThisMonth > 0 ? 'bg-amber-500/10 border-amber-500/30' : 'bg-card border-border'}`}>
             <p className="text-xs text-muted-foreground font-medium">Current Balance Due</p>
-            <p className={`text-xl sm:text-2xl font-bold font-mono mt-1 ${rentDueThisMonth > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-600'}`}>
+            <p className={`text-xl sm:text-2xl font-semibold font-mono mt-1 ${rentDueThisMonth > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-600'}`}>
               ₹{rentDueThisMonth.toLocaleString()}
             </p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">
+            <p className="text-xs text-muted-foreground mt-0.5">
               {rentDueThisMonth === 0 ? 'All dues clear 🎉' : 'Pending for current month'}
             </p>
           </div>
@@ -218,7 +218,7 @@ const TenantPayments: React.FC = () => {
                   ₹{Number(claim.amount).toLocaleString('en-IN')}{' '}
                   <span className="font-normal text-muted-foreground">for {claim.billing_month}</span>
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {claim.status === 'rejected'
                     ? `Not accepted${claim.reject_reason ? `: ${claim.reject_reason}` : ''}. Please contact the PG office.`
                     : 'Waiting for the owner to check. It will show in your receipts once approved.'}
@@ -280,7 +280,7 @@ const TenantPayments: React.FC = () => {
                           : 'No date'}
                       </span>
                       <span>•</span>
-                      <Badge variant="secondary" className="text-[10px] font-normal py-0">
+                      <Badge variant="secondary" className="text-xs font-normal py-0">
                         {payment.method || 'UPI'}
                       </Badge>
                     </p>
@@ -289,10 +289,10 @@ const TenantPayments: React.FC = () => {
                 
                 <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border">
                   <div className="text-left sm:text-right">
-                    <p className="text-base sm:text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                    <p className="text-base sm:text-lg font-semibold font-mono text-emerald-600 dark:text-emerald-400">
                       ₹{Number(payment.amount || 0).toLocaleString()}
                     </p>
-                    <span className="text-[10px] text-muted-foreground uppercase font-semibold">Completed</span>
+                    <span className="text-xs text-muted-foreground font-semibold">Completed</span>
                   </div>
                 </div>
               </div>
@@ -307,7 +307,7 @@ const TenantPayments: React.FC = () => {
       <Dialog open={isPayModalOpen} onOpenChange={setIsPayModalOpen}>
         <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold flex items-center gap-2">
+            <DialogTitle className="text-lg font-semibold flex items-center gap-2">
               <Smartphone className="size-5 text-primary" />
               Report a rent payment
             </DialogTitle>
@@ -319,7 +319,7 @@ const TenantPayments: React.FC = () => {
           {paymentSuccess ? (
             <div className="py-8 text-center space-y-3 animate-in zoom-in-95">
               <CheckCircle2 className="size-14 text-emerald-500 mx-auto" />
-              <h3 className="text-lg font-bold text-foreground">Sent for checking</h3>
+              <h3 className="text-lg font-semibold text-foreground">Sent for checking</h3>
               <p className="text-xs text-muted-foreground max-w-xs mx-auto">
                 Thank you! The owner will check your payment, and it will show in your receipts once approved.
               </p>
@@ -395,7 +395,7 @@ const TenantPayments: React.FC = () => {
                   </p>
                 )}
                 {screenshotInfo && (
-                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{screenshotInfo}</p>
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400">{screenshotInfo}</p>
                 )}
                 {screenshot && (
                   <img src={screenshot} alt="Payment screenshot" className="mt-1 h-24 rounded border border-border object-cover" />

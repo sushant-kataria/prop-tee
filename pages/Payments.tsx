@@ -152,7 +152,7 @@ const Payments: React.FC = () => {
     <div className="space-y-5 animate-in fade-in duration-300">
       {/* Page Title */}
       <div>
-        <h1 className="text-[30px] sm:text-4xl font-bold tracking-tight text-foreground leading-tight">
+        <h1 className="text-[30px] sm:text-4xl font-semibold tracking-tight text-foreground leading-tight">
           Payments
         </h1>
         <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
@@ -168,11 +168,11 @@ const Payments: React.FC = () => {
             'radial-gradient(circle at 90% 8%, rgba(124, 96, 224, 0.42), transparent 54%), linear-gradient(145deg, #111118 0%, #1C1832 58%, #261D4A 100%)',
         }}
       >
-        <p className="text-[11px] font-bold uppercase tracking-widest text-white/70">
+        <p className="text-xs font-semibold text-white/70">
           TOTAL RECORDED
         </p>
 
-        <p className="text-[clamp(2.25rem,11.3vw,3.125rem)] font-bold tracking-tight leading-none tabular-nums text-white mt-2">
+        <p className="text-[clamp(2.25rem,11.3vw,3.125rem)] font-semibold tracking-tight leading-none tabular-nums text-white mt-2">
           ₹{totalCollected.toLocaleString('en-IN')}
         </p>
 
@@ -208,7 +208,7 @@ const Payments: React.FC = () => {
 
       {/* Section Header & Rent Month Filter Pill */}
       <div className="flex items-center justify-between gap-2 pt-1">
-        <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground">
+        <h2 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
           Transactions
         </h2>
 
@@ -248,7 +248,7 @@ const Payments: React.FC = () => {
               className="rounded-[28px] bg-card border border-border/70 shadow-xs overflow-hidden"
             >
               <div className="px-4 pt-4 pb-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                <p className="text-xs font-semibold text-muted-foreground">
                   {group.label}
                 </p>
               </div>
@@ -285,7 +285,7 @@ const Payments: React.FC = () => {
                             {rentScope} · {payment.method || 'UPI'}
                           </p>
                           {payment.notes && (
-                            <p className="text-[11px] text-muted-foreground/85 italic truncate mt-0.5">
+                            <p className="text-xs text-muted-foreground/85 italic truncate mt-0.5">
                               {payment.notes}
                             </p>
                           )}
@@ -293,7 +293,7 @@ const Payments: React.FC = () => {
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <p className="text-base sm:text-[17px] font-bold tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                        <p className="text-base sm:text-[17px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                           +₹{Number(payment.amount || 0).toLocaleString('en-IN')}
                         </p>
                         <button
@@ -325,7 +325,7 @@ const Payments: React.FC = () => {
           deleteConfirm.id ? (
             <div className="flex items-center justify-between">
               <span>Transaction ID #{deleteConfirm.id}</span>
-              <span className="font-bold text-destructive font-mono">
+              <span className="font-semibold text-destructive font-mono">
                 ₹{payments.find((p) => p.id === deleteConfirm.id)?.amount?.toLocaleString('en-IN')}
               </span>
             </div>

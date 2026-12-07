@@ -106,7 +106,7 @@ const TenantDashboard: React.FC = () => {
     return (
       <div className="flex items-center justify-center min-h-[60vh] p-4">
         <div className="bg-card p-6 sm:p-8 rounded-2xl shadow-xl border border-border text-center max-w-md w-full">
-          <h2 className="text-lg sm:text-xl font-bold mb-2">Application received</h2>
+          <h2 className="text-lg sm:text-xl font-semibold mb-2">Application received</h2>
           <p className="text-sm text-muted-foreground mb-4">
             Thank you, {tenantData.name}. The office is reviewing your details. You can use this dashboard after a room is assigned.
           </p>
@@ -125,7 +125,7 @@ const TenantDashboard: React.FC = () => {
           <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="w-8 h-8 text-destructive" />
           </div>
-          <h2 className="text-lg sm:text-xl font-bold mb-2 text-foreground">Application not saved</h2>
+          <h2 className="text-lg sm:text-xl font-semibold mb-2 text-foreground">Application not saved</h2>
           <p className="text-sm text-muted-foreground mb-4">
             We could not find a tenant record for <strong className="break-all">{userEmail || 'this login'}</strong>.
             Sign out and sign up again from the application form so your details are stored.
@@ -169,7 +169,7 @@ const TenantDashboard: React.FC = () => {
     <div className="space-y-4 sm:space-y-6 p-4 sm:p-6 lg:p-8 animate-in fade-in duration-500">
       {/* Header */}
       <div className="space-y-2">
-        <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-foreground break-words">
+        <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold tracking-tight text-foreground break-words">
           Welcome, {tenantData.name}! 👋
         </h1>
         <p className="text-xs sm:text-sm text-muted-foreground">Here's your rental overview</p>
@@ -327,7 +327,7 @@ const TenantDashboard: React.FC = () => {
                       </div>
                     </div>
                     <div className="text-right flex-shrink-0">
-                      <p className="text-sm font-bold text-foreground whitespace-nowrap">
+                      <p className="text-sm font-semibold text-foreground whitespace-nowrap">
                         ₹{Number(payment.amount || 0).toLocaleString()}
                       </p>
                       <p className="text-xs text-muted-foreground">

@@ -51,7 +51,7 @@ class ErrorBoundary extends Component<Props, State> {
             <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mx-auto mb-4">
               <AlertTriangle className="w-8 h-8 text-destructive" />
             </div>
-            <h1 className="text-xl font-bold text-foreground mb-2">Something went wrong</h1>
+            <h1 className="text-xl font-semibold text-foreground mb-2">Something went wrong</h1>
             <p className="text-sm text-muted-foreground mb-6">
               We encountered an unexpected error. Usually, refreshing the page fixes this.
             </p>

@@ -68,7 +68,7 @@ export const PasswordDeleteModal: React.FC<PasswordDeleteModalProps> = ({
           <div className="size-11 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mx-auto sm:mx-0">
             <ShieldAlert className="size-6" />
           </div>
-          <DialogTitle className="text-lg font-bold text-foreground">{title}</DialogTitle>
+          <DialogTitle className="text-lg font-semibold text-foreground">{title}</DialogTitle>
           <DialogDescription className="text-xs sm:text-sm text-muted-foreground">
             {description}
           </DialogDescription>
@@ -94,7 +94,7 @@ export const PasswordDeleteModal: React.FC<PasswordDeleteModalProps> = ({
                 setConfirmationText(e.target.value);
                 if (error) setError('');
               }}
-              className="h-10 text-sm font-mono uppercase tracking-wider"
+              className="h-10 text-sm font-mono"
             />
             {error && (
               <p className="text-xs text-destructive font-medium flex items-center gap-1 mt-1">

@@ -216,22 +216,22 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                 </span>
               </button>
             ) : (
-              <div className="w-12 h-12 bg-primary rounded-full flex items-center justify-center text-primary-foreground text-xl font-bold shrink-0">
+              <div className="w-12 h-12 bg-primary rounded-full flex items-center justify-center text-primary-foreground text-xl font-semibold shrink-0">
                 {profile.name.charAt(0)}
               </div>
             )}
             <div className="min-w-0">
-              <h3 className="text-lg sm:text-xl font-bold text-foreground truncate">{profile.name}</h3>
+              <h3 className="text-lg sm:text-xl font-semibold text-foreground truncate">{profile.name}</h3>
               <div className="flex flex-wrap items-center gap-1.5 mt-1">
                 <span
-                  className={`inline-block px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wide ${
+                  className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
                     profile.status === 'Active' ? 'bg-foreground text-background' : 'bg-secondary text-foreground'
                   }`}
                 >
                   {profile.status}
                 </span>
                 {profile.application_submitted_at && (
-                  <span className="inline-block px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                  <span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
                     KYC Verified
                   </span>
                 )}
@@ -352,13 +352,13 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
           {/* KYC Documents */}
           {(profile.id_file_1 || profile.id_file_2) && (
             <div className="p-5 sm:p-6 space-y-3">
-              <h4 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <h4 className="font-semibold text-xs text-muted-foreground flex items-center gap-1.5">
                 <FileText className="size-3.5" /> Uploaded KYC Documents
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {profile.id_file_1 && (
                   <div className="p-3 rounded-lg border border-border bg-secondary/20 space-y-2">
-                    <p className="text-[11px] font-semibold text-foreground truncate">
+                    <p className="text-xs font-semibold text-foreground truncate">
                       ID 1: {profile.id_type_1 || 'POI Document'}
                     </p>
                     {isPdfDataUrl(profile.id_file_1) ? (
@@ -382,7 +382,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                           alt="ID 1"
                           className="h-28 w-full object-cover group-hover:opacity-90"
                         />
-                        <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-medium inline-flex items-center gap-1">
+                        <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-xs font-medium inline-flex items-center gap-1">
                           <ZoomIn className="size-3" /> View
                         </span>
                       </button>
@@ -391,7 +391,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                 )}
                 {profile.id_file_2 && (
                   <div className="p-3 rounded-lg border border-border bg-secondary/20 space-y-2">
-                    <p className="text-[11px] font-semibold text-foreground truncate">
+                    <p className="text-xs font-semibold text-foreground truncate">
                       ID 2: {profile.id_type_2 || 'POR Document'}
                     </p>
                     {isPdfDataUrl(profile.id_file_2) ? (
@@ -415,7 +415,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                           alt="ID 2"
                           className="h-28 w-full object-cover group-hover:opacity-90"
                         />
-                        <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-medium inline-flex items-center gap-1">
+                        <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-xs font-medium inline-flex items-center gap-1">
                           <ZoomIn className="size-3" /> View
                         </span>
                       </button>
@@ -431,11 +431,11 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
             <div className="p-3.5 rounded-xl bg-secondary/35 border border-border space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-xs font-semibold text-muted-foreground">
                     Call Follow-Up & Notes
                   </span>
                   {profile.followup_label && (
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                    <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                       Call / Pay by: {profile.followup_label}
                     </span>
                   )}
@@ -455,7 +455,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                 <form onSubmit={handleSaveFollowup} className="space-y-2.5 pt-1">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] font-semibold uppercase text-muted-foreground block mb-1">
+                      <label className="text-xs font-semibold text-muted-foreground block mb-1">
                         Follow-up / Call Date
                       </label>
                       <input
@@ -466,7 +466,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-semibold uppercase text-muted-foreground block mb-1">
+                      <label className="text-xs font-semibold text-muted-foreground block mb-1">
                         Date / Window Label (e.g. 7–10th Dec)
                       </label>
                       <input
@@ -479,7 +479,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                     </div>
                   </div>
                   <div>
-                    <label className="text-[10px] font-semibold uppercase text-muted-foreground block mb-1">
+                    <label className="text-xs font-semibold text-muted-foreground block mb-1">
                       Notes (Call summary, reason, promised amount)
                     </label>
                     <textarea
@@ -523,7 +523,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
             />
 
             <div>
-              <h4 className="font-semibold mb-4 text-sm uppercase tracking-wide text-muted-foreground">
+              <h4 className="font-semibold mb-4 text-sm text-muted-foreground">
                 Payment History ({history.length})
               </h4>
             {loading ? (
@@ -550,12 +550,12 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-medium text-sm text-foreground">{pay.type}</p>
                           {bm && (
-                            <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-xs font-semibold">
                               {bm}
                             </span>
                           )}
                           {pay.room_number && (
-                            <span className="px-1.5 py-0.5 rounded bg-secondary text-foreground text-[10px] font-mono">
+                            <span className="px-1.5 py-0.5 rounded bg-secondary text-foreground text-xs font-mono">
                               Room {pay.room_number}
                             </span>
                           )}
@@ -564,7 +564,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                           {pay.date} • {pay.method}
                         </p>
                         {pay.notes && (
-                          <p className="text-[11px] text-muted-foreground italic mt-0.5">{pay.notes}</p>
+                          <p className="text-xs text-muted-foreground italic mt-0.5">{pay.notes}</p>
                         )}
                       </div>
                       <span className="font-mono font-medium shrink-0">

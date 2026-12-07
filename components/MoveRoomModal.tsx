@@ -112,7 +112,7 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md p-5 sm:p-6">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-bold">
+          <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-semibold">
             <ArrowRightLeft className="size-4 text-primary" />
             Move Room / Bed
           </DialogTitle>

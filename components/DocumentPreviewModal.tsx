@@ -152,7 +152,7 @@ const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 <Download className="size-3.5" /> Download PDF
               </a>
             </div>
-            <p className="text-[11px] text-white/60 text-center flex items-center gap-1">
+            <p className="text-xs text-white/60 text-center flex items-center gap-1">
               <FileText className="size-3" /> Use Open Full PDF if mobile browser shows only page 1 inline.
             </p>
           </div>

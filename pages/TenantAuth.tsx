@@ -206,7 +206,7 @@ const TenantAuth: React.FC = () => {
                 <div className="space-y-2">
                   <Label>Profile photo</Label>
                   <Input type="file" accept="image/*,.heic,.heif,.avif,.webp" required onChange={(e) => onPick(e.target.files?.[0], setPhoto, setPhotoStats, true)} />
-                  {photoStats && <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{photoStats}</p>}
+                  {photoStats && <p className="text-xs text-emerald-600 dark:text-emerald-400">{photoStats}</p>}
                   {photo && <img src={photo} alt="Profile preview" className="mt-2 size-20 rounded-full object-cover" />}
                 </div>
 
@@ -233,7 +233,7 @@ const TenantAuth: React.FC = () => {
                       accept="image/*,.heic,.heif,.avif,.webp,application/pdf,.pdf"
                       onChange={(e) => onPick(e.target.files?.[0], setIdFile1, setId1Stats)}
                     />
-                    {id1Stats && <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{id1Stats}</p>}
+                    {id1Stats && <p className="text-xs text-emerald-600 dark:text-emerald-400">{id1Stats}</p>}
                     {idFile1 && (
                       isPdfDataUrl(idFile1) ? (
                         <a href={idFile1} target="_blank" rel="noreferrer" className="text-xs underline">
@@ -260,7 +260,7 @@ const TenantAuth: React.FC = () => {
                       accept="image/*,.heic,.heif,.avif,.webp,application/pdf,.pdf"
                       onChange={(e) => onPick(e.target.files?.[0], setIdFile2, setId2Stats)}
                     />
-                    {id2Stats && <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{id2Stats}</p>}
+                    {id2Stats && <p className="text-xs text-emerald-600 dark:text-emerald-400">{id2Stats}</p>}
                     {idFile2 && (
                       isPdfDataUrl(idFile2) ? (
                         <a href={idFile2} target="_blank" rel="noreferrer" className="text-xs underline">

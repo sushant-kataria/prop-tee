@@ -44,7 +44,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       </div>
 
       <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-        <p className="px-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 mt-1">Menu</p>
+        <p className="px-3 text-xs font-semibold text-muted-foreground mb-2 mt-1">Menu</p>
         {menuItems.map((item) => {
           const isActive = location.pathname === item.path;
           return (
@@ -68,7 +68,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         {role === 'owner' && (
           <>
             <Separator className="my-4" />
-            <p className="px-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">System</p>
+            <p className="px-3 text-xs font-semibold text-muted-foreground mb-2">System</p>
             <Link
               to="/settings"
               onClick={onClose}

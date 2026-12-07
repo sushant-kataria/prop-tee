@@ -187,21 +187,21 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
           {/* Room Quick Info Banner */}
           <div className="grid grid-cols-2 gap-3 p-4 rounded-2xl bg-[var(--lavender-soft)] dark:bg-[#1E1C2E]">
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 Monthly rent
               </p>
-              <p className="mt-1 text-xl sm:text-2xl font-bold tracking-tight tabular-nums text-foreground truncate">
+              <p className="mt-1 text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-foreground truncate">
                 ₹{Number(room.price || 0).toLocaleString('en-IN')}
                 <span className="text-xs font-normal text-muted-foreground ml-0.5">/bed</span>
               </p>
             </div>
             <div className="min-w-0 flex flex-col justify-between items-start sm:items-end">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 Occupancy
               </p>
               <Badge
                 variant={isFullyOccupied ? 'default' : vacantBeds === capacity ? 'outline' : 'secondary'}
-                className="mt-1.5 text-[11px] rounded-full px-2.5"
+                className="mt-1.5 text-xs rounded-full px-2.5"
               >
                 {effectiveOccupied} / {capacity} Occupied
               </Badge>
@@ -224,7 +224,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
 
           {/* Current Occupants Section */}
           <div className="space-y-2.5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+            <h4 className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
               <Users className="size-3.5" />
               Current Tenants in Room {roomNum} ({roomTenants.length})
             </h4>
@@ -271,7 +271,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
 
                         <div className="text-right shrink-0">
                           <p
-                            className={`text-sm font-bold tabular-nums ${
+                            className={`text-sm font-semibold tabular-nums ${
                               isCleared
                                 ? 'text-emerald-700 dark:text-emerald-400'
                                 : 'text-amber-700 dark:text-amber-400'
@@ -280,7 +280,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                             {isCleared ? '₹0' : `₹${pendingAmt.toLocaleString('en-IN')}`}
                           </p>
                           <p
-                            className={`text-[11px] font-medium ${
+                            className={`text-xs font-medium ${
                               isCleared
                                 ? 'text-emerald-700 dark:text-emerald-400'
                                 : 'text-amber-700 dark:text-amber-400'
@@ -298,12 +298,12 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                       {(tenant.followup_label || tenant.notes) && (
                         <div className="space-y-1 pl-11">
                           {tenant.followup_label && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-semibold">
                               <CalendarClock className="size-2.5" /> Follow-up: {tenant.followup_label}
                             </span>
                           )}
                           {tenant.notes && (
-                            <p className="text-[11px] text-muted-foreground italic line-clamp-2">
+                            <p className="text-xs text-muted-foreground italic line-clamp-2">
                               {tenant.notes}
                             </p>
                           )}
@@ -384,7 +384,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setNoteTarget(null)}
-                  className="text-[11px] text-muted-foreground hover:text-foreground"
+                  className="text-xs text-muted-foreground hover:text-foreground"
                 >
                   Cancel
                 </button>
@@ -424,14 +424,14 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
           {/* Room History & Previous Tenants */}
           <Separator className="my-3" />
           <div className="space-y-2.5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+            <h4 className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
               <History className="size-3.5" />
               Room History & Previous Tenants
               {loadingHistory && <Loader2 className="size-3 animate-spin ml-1" />}
             </h4>
 
             {roomPastTenants.length === 0 && transferOrLeftHistory.length === 0 && !loadingHistory ? (
-              <p className="text-[11px] text-muted-foreground">No tenant move-outs or transfers recorded for Room {roomNum}.</p>
+              <p className="text-xs text-muted-foreground">No tenant move-outs or transfers recorded for Room {roomNum}.</p>
             ) : (
               <div className="space-y-1.5">
                 {roomPastTenants.map((pt) => (
@@ -445,21 +445,21 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                     >
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-semibold text-xs text-foreground hover:underline">{pt.name}</span>
-                        <Badge variant="outline" className="text-[9px] h-4 px-1.5">Left</Badge>
+                        <Badge variant="outline" className="text-xs h-4 px-1.5">Left</Badge>
                         {pt.left_date && (
-                          <span className="text-[10px] text-muted-foreground font-mono">Left {pt.left_date}</span>
+                          <span className="text-xs text-muted-foreground font-mono">Left {pt.left_date}</span>
                         )}
                       </div>
-                      <p className="text-[11px] text-muted-foreground font-mono mt-0.5">
+                      <p className="text-xs text-muted-foreground font-mono mt-0.5">
                         Rent: ₹{Number(pt.rentAmount || 0).toLocaleString()}
                         {pt.phone ? ` • ${pt.phone}` : ''}
                       </p>
                       {pt.notes && (
-                        <p className="text-[10px] text-muted-foreground italic mt-0.5">{pt.notes}</p>
+                        <p className="text-xs text-muted-foreground italic mt-0.5">{pt.notes}</p>
                       )}
                     </div>
                     {onSelectTenant && (
-                      <Button size="sm" variant="ghost" className="h-7 text-[11px] px-2 shrink-0" onClick={() => onSelectTenant(pt)}>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs px-2 shrink-0" onClick={() => onSelectTenant(pt)}>
                         History
                       </Button>
                     )}
@@ -469,14 +469,14 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                 {transferOrLeftHistory
                   .filter((h) => h.event_type === 'Transferred')
                   .map((tr) => (
-                    <div key={`hist-${tr.id}`} className="p-2.5 rounded-lg border border-border/60 bg-secondary/20 text-[11px]">
+                    <div key={`hist-${tr.id}`} className="p-2.5 rounded-lg border border-border/60 bg-secondary/20 text-xs">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="font-semibold text-foreground">{tr.tenant_name}</span>
-                        <Badge variant="secondary" className="text-[9px] h-4 px-1.5">
+                        <Badge variant="secondary" className="text-xs h-4 px-1.5">
                           {formatBillingMonth(tr.billing_month)} • Room {tr.from_room} → {tr.to_room}
                         </Badge>
                       </div>
-                      {tr.notes && <p className="text-[10px] text-muted-foreground mt-0.5">{tr.notes}</p>}
+                      {tr.notes && <p className="text-xs text-muted-foreground mt-0.5">{tr.notes}</p>}
                     </div>
                   ))}
               </div>
@@ -489,7 +489,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
               <Separator className="my-3" />
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <h4 className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
                     <IndianRupee className="size-3.5" />
                     Room Payment History ({roomPayments.length})
                   </h4>
@@ -497,7 +497,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-7 text-[11px] px-2 gap-1"
+                      className="h-7 text-xs px-2 gap-1"
                       onClick={() => {
                         setPaymentTarget(roomTenants.length === 1 ? roomTenants[0] : null);
                         setIsRoomPaymentOpen(true);
@@ -516,15 +516,15 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-medium text-foreground truncate">{pay.tenantName}</span>
-                          <Badge variant="secondary" className="text-[9px] h-4 px-1.5">
+                          <Badge variant="secondary" className="text-xs h-4 px-1.5">
                             {formatBillingMonth(pay.billing_month || pay.date?.substring(0, 7))}
                           </Badge>
                         </div>
-                        <p className="text-[10px] text-muted-foreground tabular-nums mt-0.5">
+                        <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
                           {pay.date} • {pay.method}
                         </p>
                       </div>
-                      <span className="tabular-nums font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                      <span className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                         +₹{Number(pay.amount || 0).toLocaleString('en-IN')}
                       </span>
                     </div>

@@ -62,11 +62,11 @@ export const BottomSheetHeader: React.FC<{
   <div className={cn('px-5 pt-2 sm:pt-5 pb-3 flex items-start justify-between gap-3 shrink-0', className)}>
     <div className="min-w-0">
       {eyebrow && (
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+        <p className="text-xs font-semibold text-muted-foreground truncate">
           {eyebrow}
         </p>
       )}
-      <DialogPrimitive.Title className="text-[22px] sm:text-2xl font-bold tracking-tight text-foreground leading-tight mt-0.5">
+      <DialogPrimitive.Title className="text-[22px] sm:text-2xl font-semibold tracking-tight text-foreground leading-tight mt-0.5">
         {title}
       </DialogPrimitive.Title>
       {description ? (

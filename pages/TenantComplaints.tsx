@@ -93,7 +93,7 @@ const TenantComplaints: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="space-y-1 min-w-0 flex-1">
-          <h1 className="text-xl sm:text-2xl font-bold break-words">My Complaints</h1>
+          <h1 className="text-xl sm:text-2xl font-semibold break-words">My Complaints</h1>
           <p className="text-xs sm:text-sm text-muted-foreground">Report and track issues</p>
         </div>
         {allowed && (
@@ -153,7 +153,7 @@ const TenantComplaints: React.FC = () => {
                   }`}>
                     {complaint.status || 'Pending'}
                   </span>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                  <span className={`px-2 py-0.5 rounded text-xs font-semibold ${
                     complaint.priority === 'High' 
                       ? 'bg-foreground text-background' : 
                     complaint.priority === 'Medium' 
@@ -183,7 +183,7 @@ const TenantComplaints: React.FC = () => {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-background w-full max-w-md rounded-xl p-4 sm:p-6 border border-border shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg sm:text-xl font-bold">Submit Complaint</h2>
+              <h2 className="text-lg sm:text-xl font-semibold">Submit Complaint</h2>
               <button 
                 onClick={() => setShowAddModal(false)}
                 className="text-muted-foreground hover:text-foreground"

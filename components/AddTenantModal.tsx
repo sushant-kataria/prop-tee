@@ -150,7 +150,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4">
           {/* Name */}
           <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground uppercase flex items-center gap-1">
+            <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
               <User className="w-3 h-3" />
               Full Name *
             </label>
@@ -166,7 +166,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
 
           {/* Email */}
           <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground uppercase flex items-center gap-1">
+            <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
               <Mail className="w-3 h-3" />
               Email Address *
             </label>
@@ -182,7 +182,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
 
           {/* Phone */}
           <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground uppercase flex items-center gap-1">
+            <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
               <Phone className="w-3 h-3" />
               Phone Number *
             </label>
@@ -200,7 +200,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
           {/* Room and Rent */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground uppercase flex items-center gap-1">
+              <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
                 <Home className="w-3 h-3" />
                 Room
               </label>
@@ -238,7 +238,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
 
           {/* Join Date */}
           <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground uppercase flex items-center gap-1">
+            <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
               <Calendar className="w-3 h-3" />
               Join Date
             </label>

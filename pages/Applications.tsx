@@ -286,7 +286,7 @@ const Applications: React.FC = () => {
     <div className="space-y-5 animate-in fade-in duration-300 pb-28 md:pb-12">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Applications & Resident KYC Links</h1>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">Applications & Resident KYC Links</h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
             Share prefilled application links with current tenants or review new signups & PVR forms.
           </p>
@@ -380,7 +380,7 @@ const Applications: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setViewingTenant(row as unknown as Tenant)}
-                            className="size-10 rounded-full bg-secondary flex items-center justify-center font-bold text-xs shrink-0"
+                            className="size-10 rounded-full bg-secondary flex items-center justify-center font-semibold text-xs shrink-0"
                             aria-label={`Open ${row.name} profile`}
                           >
                             {(row.name || 'U').charAt(0)}
@@ -391,19 +391,19 @@ const Applications: React.FC = () => {
                           onClick={() => setViewingTenant(row as unknown as Tenant)}
                           className="min-w-0 text-left"
                         >
-                          <p className="font-semibold text-xs text-foreground uppercase truncate">{row.name}</p>
-                          <p className="text-[10px] text-muted-foreground font-mono">{row.phone || 'No mobile'}</p>
+                          <p className="font-semibold text-xs text-foreground truncate">{row.name}</p>
+                          <p className="text-xs text-muted-foreground font-mono">{row.phone || 'No mobile'}</p>
                           {row.father_name && (
-                            <p className="text-[10px] text-muted-foreground truncate">S/O {row.father_name}</p>
+                            <p className="text-xs text-muted-foreground truncate">S/O {row.father_name}</p>
                           )}
                         </button>
                       </div>
                       <div className="text-right shrink-0">
-                        <Badge variant={formFilled ? 'default' : 'outline'} className="text-[10px]">
+                        <Badge variant={formFilled ? 'default' : 'outline'} className="text-xs">
                           {formFilled ? 'Form Filled' : row.application_status || 'pending'}
                         </Badge>
                         {room && (
-                          <p className="text-[10px] font-mono font-bold text-foreground mt-1">
+                          <p className="text-xs font-mono font-semibold text-foreground mt-1">
                             Room {room}
                           </p>
                         )}
@@ -417,7 +417,7 @@ const Applications: React.FC = () => {
                             type="button"
                             size="sm"
                             variant="secondary"
-                            className="h-7 text-[11px] px-2 gap-1"
+                            className="h-7 text-xs px-2 gap-1"
                             onClick={() => openQuickDoc(row.photo!, row.name || 'Tenant', 'Profile Photo')}
                           >
                             <ImageIcon className="size-3" /> Photo
@@ -428,7 +428,7 @@ const Applications: React.FC = () => {
                             type="button"
                             size="sm"
                             variant="secondary"
-                            className="h-7 text-[11px] px-2 gap-1"
+                            className="h-7 text-xs px-2 gap-1"
                             disabled={docLoading === `${row.id}-1`}
                             onClick={() =>
                               openRowFile(row, 'id_file_1', `ID 1 (${row.id_type_1 || 'POI'})`)
@@ -447,7 +447,7 @@ const Applications: React.FC = () => {
                             type="button"
                             size="sm"
                             variant="secondary"
-                            className="h-7 text-[11px] px-2 gap-1"
+                            className="h-7 text-xs px-2 gap-1"
                             disabled={docLoading === `${row.id}-2`}
                             onClick={() =>
                               openRowFile(row, 'id_file_2', `ID 2 (${row.id_type_2 || 'POR'})`)
@@ -468,7 +468,7 @@ const Applications: React.FC = () => {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-7 text-[11px] px-2 gap-1"
+                        className="h-7 text-xs px-2 gap-1"
                         onClick={() => handleCopyTenantLink(row)}
                       >
                         {copiedId === String(row.id) ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
@@ -477,7 +477,7 @@ const Applications: React.FC = () => {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-7 text-[11px] px-2 gap-1 text-emerald-600"
+                        className="h-7 text-xs px-2 gap-1 text-emerald-600"
                         onClick={() => handleWhatsAppTenantLink(row)}
                       >
                         <MessageCircle className="size-3" /> Send WA
@@ -485,7 +485,7 @@ const Applications: React.FC = () => {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 text-[11px] px-2 gap-1"
+                        className="h-7 text-xs px-2 gap-1"
                         onClick={() => setViewingTenant(row as unknown as Tenant)}
                       >
                         <UserCheck className="size-3" /> Profile
@@ -494,7 +494,7 @@ const Applications: React.FC = () => {
                         size="sm"
                         variant="secondary"
                         disabled={pvrBusyId === row.id}
-                        className="h-7 text-[11px] px-2 gap-1"
+                        className="h-7 text-xs px-2 gap-1"
                         onClick={() => handlePvr(row, 'open')}
                       >
                         <FileText className="size-3" /> PVR
@@ -503,7 +503,7 @@ const Applications: React.FC = () => {
                         <Button
                           size="sm"
                           disabled={busy}
-                          className="h-7 text-[11px] px-2.5 ml-auto"
+                          className="h-7 text-xs px-2.5 ml-auto"
                           onClick={() => {
                             setAllotFor(row);
                             setRoomNumber(room || '');
@@ -555,19 +555,19 @@ const Applications: React.FC = () => {
                             {row.photo ? (
                               <img src={row.photo} alt={row.name} className="size-8 rounded-full object-cover border border-border shrink-0" />
                             ) : (
-                              <div className="size-8 rounded-full bg-secondary flex items-center justify-center font-bold text-xs shrink-0">
+                              <div className="size-8 rounded-full bg-secondary flex items-center justify-center font-semibold text-xs shrink-0">
                                 {(row.name || 'U').charAt(0)}
                               </div>
                             )}
                             <div>
-                              <p className="font-medium uppercase text-xs text-foreground group-hover:underline">{row.name}</p>
-                              <p className="text-[10px] text-muted-foreground">{row.email || 'No email'}</p>
+                              <p className="font-medium text-xs text-foreground group-hover:underline">{row.name}</p>
+                              <p className="text-xs text-muted-foreground">{row.email || 'No email'}</p>
                               <div className="flex items-center gap-1 mt-1">
-                                <Badge variant={row.application_status === 'approved' ? 'secondary' : 'outline'} className="text-[9px] h-4 py-0">
+                                <Badge variant={row.application_status === 'approved' ? 'secondary' : 'outline'} className="text-xs h-4 py-0">
                                   {row.application_status || 'pending'}
                                 </Badge>
                                 {formFilled && (
-                                  <Badge variant="default" className="text-[9px] h-4 py-0">
+                                  <Badge variant="default" className="text-xs h-4 py-0">
                                     KYC Filled
                                   </Badge>
                                 )}
@@ -575,7 +575,7 @@ const Applications: React.FC = () => {
                             </div>
                           </div>
                         </td>
-                        <td className="px-3.5 py-2.5 uppercase text-xs">{row.father_name || row.emergency_name || '—'}</td>
+                        <td className="px-3.5 py-2.5 text-xs">{row.father_name || row.emergency_name || '—'}</td>
                         <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs">{row.phone || '—'}</td>
                         <td className="px-3.5 py-2.5 max-w-[200px] text-xs text-muted-foreground">{row.home_address || row.address || '—'}</td>
                         <td className="px-3.5 py-2.5">
@@ -691,7 +691,7 @@ const Applications: React.FC = () => {
                     <Label>Monthly rent (₹)</Label>
                     <Input type="number" min={1} value={rentAmount} onChange={(e) => setRentAmount(e.target.value)} />
                     {roomNumber.trim() && (
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         Room {roomNumber.trim()} isn't in your room list, so enter the rent by hand.
                       </p>
                     )}
