@@ -286,17 +286,20 @@ async function resolveTenantRent(
 }
 
 /** A double room taken whole by one tenant can't take a second tenant, and the other way round. */
-async function assertRoomFits(roomNumber: string | null | undefined, tenantId: number | null, occupancy: Occupancy) {
+async function assertRoomFits(
+  roomNumber: string | null | undefined,
+  tenantId: number | number[] | null,
+  occupancy: Occupancy
+) {
   const clean = roomNumber ? String(roomNumber).trim() : "";
   if (!clean) return;
-  let q = supabaseAdmin
+  const { data: others } = await supabaseAdmin
     .from("tenants")
     .select("id, name, occupancy")
     .eq("roomNumber", clean)
     .neq("status", "Left");
-  if (tenantId) q = q.neq("id", tenantId);
-  const { data: others } = await q;
-  const list = others || [];
+  const skip = new Set((Array.isArray(tenantId) ? tenantId : tenantId ? [tenantId] : []).map(Number));
+  const list = (others || []).filter((o: any) => !skip.has(Number(o.id)));
   const whole = list.find((o: any) => o.occupancy === "whole_room");
   if (whole) {
     throw new HttpError(`Room ${clean} is taken as a whole room by ${whole.name}.`, 409);
@@ -361,6 +364,101 @@ async function setCurrentMonthRentSnapshot(tenantRow: any, rent: number) {
       notes: "Rent changed this month",
     });
   }
+}
+
+/**
+ * Puts a tenant in another room. Their profile, documents and payments stay with them; only the
+ * room, the rent the new room works out to, and the chosen month's rent snapshot change. Earlier
+ * months keep the room they were billed in. Callers check the room fits and recount rooms.
+ */
+async function relocateTenant(
+  existing: any,
+  toRoomNumber: string,
+  opts: {
+    occupancy: Occupancy;
+    usesGeyser: boolean;
+    rentOverride: number | null;
+    effectiveMonth: string;
+    moveCurrentMonthPayments: boolean;
+    note: string;
+  }
+) {
+  const fromRoom = existing.roomNumber ? String(existing.roomNumber).trim() : null;
+  const nextRent =
+    (await resolveTenantRent({
+      roomNumber: toRoomNumber,
+      occupancy: opts.occupancy,
+      uses_geyser: opts.usesGeyser,
+      rent_override: opts.rentOverride,
+    })) ?? Number(existing.rentAmount || 0);
+
+  const { data: updated, error: updErr } = await supabaseAdmin
+    .from("tenants")
+    .update({
+      roomNumber: toRoomNumber,
+      rentAmount: nextRent,
+      occupancy: opts.occupancy,
+      uses_geyser: opts.usesGeyser,
+      rent_override: opts.rentOverride,
+    })
+    .eq("id", existing.id)
+    .select("*")
+    .single();
+  if (updErr) throw new HttpError(updErr.message, 500);
+
+  // The chosen month's rent snapshot follows the tenant to the new room; earlier months stay as they were.
+  const { data: existingStay } = await supabaseAdmin
+    .from("room_history")
+    .select("id")
+    .eq("tenant_id", existing.id)
+    .eq("billing_month", opts.effectiveMonth)
+    .eq("event_type", "Stay")
+    .limit(1)
+    .maybeSingle();
+  if (existingStay?.id) {
+    await supabaseAdmin
+      .from("room_history")
+      .update({ room_number: toRoomNumber, monthly_rent: nextRent, notes: opts.note })
+      .eq("id", existingStay.id);
+  } else {
+    await supabaseAdmin.from("room_history").insert({
+      room_number: toRoomNumber,
+      tenant_id: existing.id,
+      tenant_name: existing.name,
+      tenant_phone: existing.phone || "",
+      billing_month: opts.effectiveMonth,
+      event_type: "Stay",
+      monthly_rent: nextRent,
+      notes: opts.note,
+    });
+  }
+
+  // Permanent record of the move, shown on the tenant's room timeline.
+  await supabaseAdmin.from("room_history").insert({
+    room_number: toRoomNumber,
+    tenant_id: existing.id,
+    tenant_name: existing.name,
+    tenant_phone: existing.phone || "",
+    billing_month: opts.effectiveMonth,
+    event_type: "Transferred",
+    from_room: fromRoom,
+    to_room: toRoomNumber,
+    monthly_rent: nextRent,
+    notes: opts.note,
+  });
+
+  if (opts.moveCurrentMonthPayments) {
+    await supabaseAdmin
+      .from("payments")
+      .update({ room_number: toRoomNumber })
+      .eq("tenantId", existing.id)
+      .eq("billing_month", opts.effectiveMonth);
+  }
+  return updated;
+}
+
+function parseEffectiveMonth(raw: unknown): string {
+  return typeof raw === "string" && /^\d{4}-\d{2}$/.test(raw) ? raw : new Date().toISOString().slice(0, 7);
 }
 
 let lastSnapshotCheck = { month: "", at: 0 };
@@ -1445,6 +1543,7 @@ Deno.serve(async (req: Request) => {
           .maybeSingle();
         if (exErr) throw new HttpError(exErr.message, 500);
         if (!existing) throw new HttpError("Tenant not found.", 404);
+        if (existing.status === "Left") throw new HttpError(`${existing.name} has already left.`, 400);
 
         const fromRoom = existing.roomNumber ? String(existing.roomNumber).trim() : null;
         if (fromRoom === toRoomNumber) {
@@ -1462,84 +1561,126 @@ Deno.serve(async (req: Request) => {
         const nextOverride =
           body.newRentAmount !== undefined && Number(body.newRentAmount) > 0 ? Number(body.newRentAmount) : null;
         await assertRoomFits(toRoomNumber, id, nextOccupancy);
-        const nextRent =
-          (await resolveTenantRent({
-            roomNumber: toRoomNumber,
-            occupancy: nextOccupancy,
-            uses_geyser: nextGeyser,
-            rent_override: nextOverride,
-          })) ?? Number(existing.rentAmount || 0);
+        const updated = await relocateTenant(existing, toRoomNumber, {
+          occupancy: nextOccupancy,
+          usesGeyser: nextGeyser,
+          rentOverride: nextOverride,
+          effectiveMonth,
+          moveCurrentMonthPayments,
+          note: moveNotes || `Moved from Room ${fromRoom || "None"} to Room ${toRoomNumber}`,
+        });
 
+        // Recalculate accurate occupancy on both source and destination rooms
+        await Promise.all([recomputeRoomOccupancy(fromRoom), recomputeRoomOccupancy(toRoomNumber)]);
+
+        return json({ tenant: updated });
+      }
+
+      if (method === "POST" && path === "/admin/tenants/swap") {
+        const body = await parseJson(req);
+        const idA = Number(body.tenantId);
+        const idB = Number(body.otherTenantId);
+        if (!idA || !idB || idA === idB) throw new HttpError("Pick two different tenants to swap.", 400);
+        const effectiveMonth = parseEffectiveMonth(body.effectiveMonth);
+        const moveCurrentMonthPayments = body.moveCurrentMonthPayments !== false;
+        const swapNotes = String(body.notes || "").trim();
+
+        const { data: pair, error: pairErr } = await supabaseAdmin.from("tenants").select("*").in("id", [idA, idB]);
+        if (pairErr) throw new HttpError(pairErr.message, 500);
+        const a = (pair || []).find((t: any) => Number(t.id) === idA);
+        const b = (pair || []).find((t: any) => Number(t.id) === idB);
+        if (!a || !b) throw new HttpError("Tenant not found.", 404);
+        for (const t of [a, b]) {
+          if (t.status === "Left") throw new HttpError(`${t.name} has already left.`, 400);
+          if (!t.roomNumber) throw new HttpError(`${t.name} has no room to swap.`, 400);
+        }
+        const roomA = String(a.roomNumber).trim();
+        const roomB = String(b.roomNumber).trim();
+        if (roomA === roomB) throw new HttpError(`${a.name} and ${b.name} are both in Room ${roomA}.`, 400);
+
+        const [roomRowA, roomRowB] = await Promise.all([getRoomByNumber(roomA), getRoomByNumber(roomB)]);
+        // Each keeps their own geyser and any custom rent; whole room only carries over into a double room.
+        const occA: Occupancy = roomRowB?.type === "Double" ? parseOccupancy(a.occupancy) : "bed";
+        const occB: Occupancy = roomRowA?.type === "Double" ? parseOccupancy(b.occupancy) : "bed";
+        await assertRoomFits(roomB, [idA, idB], occA);
+        await assertRoomFits(roomA, [idA, idB], occB);
+
+        const overrideOf = (t: any) =>
+          t.rent_override === null || t.rent_override === undefined ? null : Number(t.rent_override);
+        const updatedA = await relocateTenant(a, roomB, {
+          occupancy: occA,
+          usesGeyser: Boolean(a.uses_geyser),
+          rentOverride: overrideOf(a),
+          effectiveMonth,
+          moveCurrentMonthPayments,
+          note: `Swapped rooms with ${b.name}: Room ${roomA} to Room ${roomB}${swapNotes ? `. ${swapNotes}` : ""}`,
+        });
+        const updatedB = await relocateTenant(b, roomA, {
+          occupancy: occB,
+          usesGeyser: Boolean(b.uses_geyser),
+          rentOverride: overrideOf(b),
+          effectiveMonth,
+          moveCurrentMonthPayments,
+          note: `Swapped rooms with ${a.name}: Room ${roomB} to Room ${roomA}${swapNotes ? `. ${swapNotes}` : ""}`,
+        });
+        await Promise.all([recomputeRoomOccupancy(roomA), recomputeRoomOccupancy(roomB)]);
+        return json({ tenants: [updatedA, updatedB] });
+      }
+
+      const moveOutMatch = path.match(/^\/admin\/tenants\/(\d+)\/move-out$/);
+      if (method === "POST" && moveOutMatch) {
+        const id = Number(moveOutMatch[1]);
+        const body = await parseJson(req);
+        const leftDate =
+          typeof body.leftDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.leftDate.trim())
+            ? body.leftDate.trim()
+            : new Date().toISOString().slice(0, 10);
+        const outNotes = String(body.notes || "").trim();
+
+        const { data: existing, error: exErr } = await supabaseAdmin
+          .from("tenants")
+          .select("*")
+          .eq("id", id)
+          .maybeSingle();
+        if (exErr) throw new HttpError(exErr.message, 500);
+        if (!existing) throw new HttpError("Tenant not found.", 404);
+        if (existing.status === "Left") throw new HttpError(`${existing.name} has already left.`, 400);
+
+        // The room number stays on the profile so the room keeps them in its past tenants.
         const { data: updated, error: updErr } = await supabaseAdmin
           .from("tenants")
-          .update({
-            roomNumber: toRoomNumber,
-            rentAmount: nextRent,
-            occupancy: nextOccupancy,
-            uses_geyser: nextGeyser,
-            rent_override: nextOverride,
-          })
+          .update({ status: "Left", left_date: leftDate })
           .eq("id", id)
           .select("*")
           .single();
         if (updErr) throw new HttpError(updErr.message, 500);
 
-        // Recalculate accurate occupancy on both source and destination rooms
-        await Promise.all([recomputeRoomOccupancy(fromRoom), recomputeRoomOccupancy(toRoomNumber)]);
-
-        // Move effective-month 'Stay' snapshot in room_history to the new room while preserving past months
-        const { data: existingStay } = await supabaseAdmin
+        // Months after the one they left in are not charged. The month they left in is charged unless
+        // the owner says not to. The snapshot rows stay, with rent 0 and a note, so the record is kept.
+        const leftMonth = leftDate.slice(0, 7);
+        const chargeLeftMonth = body.chargeLeftMonth !== false;
+        let clearQ = supabaseAdmin
           .from("room_history")
-          .select("id")
+          .update({ monthly_rent: 0, notes: `Not charged: left on ${leftDate}` })
           .eq("tenant_id", id)
-          .eq("billing_month", effectiveMonth)
-          .eq("event_type", "Stay")
-          .maybeSingle();
+          .eq("event_type", "Stay");
+        clearQ = chargeLeftMonth ? clearQ.gt("billing_month", leftMonth) : clearQ.gte("billing_month", leftMonth);
+        const { error: clearErr } = await clearQ;
+        if (clearErr) throw new HttpError(clearErr.message, 500);
 
-        if (existingStay?.id) {
-          await supabaseAdmin
-            .from("room_history")
-            .update({
-              room_number: toRoomNumber,
-              monthly_rent: nextRent,
-              notes: moveNotes || `Moved from Room ${fromRoom || "None"} to Room ${toRoomNumber}`,
-            })
-            .eq("id", existingStay.id);
-        } else {
-          await supabaseAdmin.from("room_history").insert({
-            room_number: toRoomNumber,
-            tenant_id: id,
-            tenant_name: existing.name,
-            tenant_phone: existing.phone || "",
-            billing_month: effectiveMonth,
-            event_type: "Stay",
-            monthly_rent: nextRent,
-            notes: moveNotes || `Moved into Room ${toRoomNumber}`,
-          });
-        }
-
-        // Insert permanent audit transfer record
+        // No rent on this record: moving out never adds a charge.
         await supabaseAdmin.from("room_history").insert({
-          room_number: toRoomNumber,
+          room_number: existing.roomNumber || "",
           tenant_id: id,
           tenant_name: existing.name,
           tenant_phone: existing.phone || "",
-          billing_month: effectiveMonth,
-          event_type: "Transferred",
-          from_room: fromRoom,
-          to_room: toRoomNumber,
-          monthly_rent: nextRent,
-          notes: moveNotes || `Moved from Room ${fromRoom || "Unassigned"} to Room ${toRoomNumber}`,
+          billing_month: leftDate.slice(0, 7),
+          event_type: "Moved Out",
+          from_room: existing.roomNumber || null,
+          monthly_rent: null,
+          notes: outNotes || `Left Room ${existing.roomNumber || "?"} on ${leftDate}`,
         });
-
-        if (moveCurrentMonthPayments) {
-          await supabaseAdmin
-            .from("payments")
-            .update({ room_number: toRoomNumber })
-            .eq("tenantId", id)
-            .eq("billing_month", effectiveMonth);
-        }
-
+        await recomputeRoomOccupancy(existing.roomNumber);
         return json({ tenant: updated });
       }
 
@@ -1559,7 +1700,7 @@ Deno.serve(async (req: Request) => {
       if (tenantMatch) {
         const id = Number(tenantMatch[1]);
         if (method === "GET") {
-          const [tenRes, payRes, claimRes] = await Promise.all([
+          const [tenRes, payRes, claimRes, moveRes, firstStayRes] = await Promise.all([
             supabaseAdmin.from("tenants").select("*").eq("id", id).maybeSingle(),
             supabaseAdmin
               .from("payments")
@@ -1572,6 +1713,21 @@ Deno.serve(async (req: Request) => {
               .eq("tenant_id", id)
               .order("created_at", { ascending: false })
               .limit(30),
+            supabaseAdmin
+              .from("room_history")
+              .select("id, room_number, billing_month, event_type, from_room, to_room, monthly_rent, notes, created_at")
+              .eq("tenant_id", id)
+              .in("event_type", ["Transferred", "Moved Out"])
+              .order("created_at", { ascending: true }),
+            supabaseAdmin
+              .from("room_history")
+              .select("room_number, billing_month")
+              .eq("tenant_id", id)
+              .eq("event_type", "Stay")
+              .order("billing_month", { ascending: true })
+              .order("id", { ascending: true })
+              .limit(1)
+              .maybeSingle(),
           ]);
           if (tenRes.error) throw new HttpError(tenRes.error.message, 500);
           if (payRes.error) throw new HttpError(payRes.error.message, 500);
@@ -1579,6 +1735,8 @@ Deno.serve(async (req: Request) => {
             tenant: tenRes.data || null,
             payments: payRes.data || [],
             claims: claimRes.data || [],
+            roomEvents: moveRes.data || [],
+            firstRoom: firstStayRes.data?.room_number || null,
           });
         }
         if (method === "PATCH") {

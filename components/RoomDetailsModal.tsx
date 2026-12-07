@@ -336,10 +336,10 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                           size="sm"
                           variant="outline"
                           className="h-8 text-xs px-2.5 gap-1 rounded-xl"
-                          title="Move to Another Room"
+                          title="Move, swap or move out"
                           onClick={() => setMoveTarget(tenant)}
                         >
-                          <ArrowRightLeft className="size-3.5" /> Move
+                          <ArrowRightLeft className="size-3.5" /> Edit room
                         </Button>
                         {tenant.phone && (
                           <a

@@ -42,7 +42,7 @@ import { DEFAULT_RENT_RATES, RentChoice, RentRates, finalRent, loadRentRates, re
 import RentFields from '../components/RentFields';
 import { confirmDialog } from '../lib/toast';
 
-type FilterTab = 'submitted' | 'current' | 'approved' | 'rejected';
+type FilterTab = 'new' | 'active' | 'pending' | 'past' | 'denied';
 
 const hasSubmittedFormDetails = (t: CloudTenant) =>
   Boolean(
@@ -55,6 +55,17 @@ const hasSubmittedFormDetails = (t: CloudTenant) =>
       t.father_name ||
       t.home_address
   );
+
+/** New signups waiting for a room. Everyone else is a current tenant, a past tenant or a denied applicant. */
+const isNewApplication = (t: CloudTenant) =>
+  t.status !== 'Left' && (t.application_status === 'pending' || !t.application_status);
+
+const tabOf = (t: CloudTenant): FilterTab => {
+  if (t.application_status === 'rejected') return 'denied';
+  if (t.status === 'Left') return 'past';
+  if (isNewApplication(t)) return 'new';
+  return hasSubmittedFormDetails(t) ? 'active' : 'pending';
+};
 
 const Applications: React.FC = () => {
   const { user, isDemo } = useAuth();
@@ -84,7 +95,8 @@ const Applications: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [pvrBusyId, setPvrBusyId] = useState<string | number | null>(null);
 
-  const [tab, setTab] = useState<FilterTab>('submitted');
+  const [tab, setTab] = useState<FilterTab>('active');
+  const [tabChosen, setTabChosen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
@@ -156,14 +168,7 @@ const Applications: React.FC = () => {
   const filteredRows = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return rows.filter((r) => {
-      const matchesTab =
-        tab === 'submitted'
-          ? r.application_status === 'pending' || hasSubmittedFormDetails(r)
-          : tab === 'current'
-          ? r.status !== 'Left'
-          : tab === 'approved'
-          ? r.application_status === 'approved'
-          : r.application_status === 'rejected';
+      const matchesTab = tabOf(r) === tab;
 
       const matchesSearch =
         !q ||
@@ -175,6 +180,29 @@ const Applications: React.FC = () => {
       return matchesTab && matchesSearch;
     });
   }, [rows, tab, searchTerm]);
+
+  const tabCounts = useMemo(() => {
+    const counts: Record<FilterTab, number> = { new: 0, active: 0, pending: 0, past: 0, denied: 0 };
+    rows.forEach((r) => {
+      counts[tabOf(r)] += 1;
+    });
+    return counts;
+  }, [rows]);
+
+  // Open on new signups when there are any, until the owner picks a tab.
+  useEffect(() => {
+    if (!tabChosen && tabCounts.new > 0) setTab('new');
+  }, [tabChosen, tabCounts.new]);
+
+  const tabItems = (
+    [
+      { id: 'new' as const, label: 'New', hint: 'New signups waiting for a room' },
+      { id: 'active' as const, label: 'Active', hint: 'In the PG and filled the form' },
+      { id: 'pending' as const, label: 'Pending', hint: 'In the PG, form not filled yet' },
+      { id: 'past' as const, label: 'Past', hint: 'Tenants who have left' },
+      { id: 'denied' as const, label: 'Denied', hint: 'Applications you denied' },
+    ]
+  ).filter((item) => item.id === 'active' || item.id === 'pending' || item.id === 'past' || tabCounts[item.id] > 0 || tab === item.id);
 
   const copyGeneralLink = async () => {
     const url = buildApplicationFormLink();
@@ -313,16 +341,15 @@ const Applications: React.FC = () => {
       {/* Filter Tabs + Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5 p-1 bg-secondary/40 rounded-lg border border-border w-fit">
-          {[
-            { id: 'submitted' as const, label: 'Submitted & Pending' },
-            { id: 'current' as const, label: 'Current Tenants (Share Links)' },
-            { id: 'approved' as const, label: 'Approved' },
-            { id: 'rejected' as const, label: 'Rejected' },
-          ].map((item) => (
+          {tabItems.map((item) => (
             <button
               key={item.id}
               type="button"
-              onClick={() => setTab(item.id)}
+              title={item.hint}
+              onClick={() => {
+                setTab(item.id);
+                setTabChosen(true);
+              }}
               className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
                 tab === item.id
                   ? 'bg-background shadow text-foreground'
@@ -330,6 +357,7 @@ const Applications: React.FC = () => {
               }`}
             >
               {item.label}
+              <span className="ml-1 tabular-nums opacity-70">{tabCounts[item.id]}</span>
             </button>
           ))}
         </div>
@@ -344,6 +372,11 @@ const Applications: React.FC = () => {
           />
         </div>
       </div>
+
+      <p className="text-xs text-muted-foreground -mt-2">
+        {tabItems.find((item) => item.id === tab)?.hint}
+        {tab === 'pending' ? '. Send each one their form link.' : ''}
+      </p>
 
       {error && <p className="text-xs sm:text-sm text-destructive">{error}</p>}
 
@@ -538,7 +571,7 @@ const Applications: React.FC = () => {
                 {filteredRows.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-3 py-10 text-center text-muted-foreground text-xs">
-                      No matching records in this tab. Switch to "Current Tenants" to send prefilled links.
+                      No matching records in this tab.
                     </td>
                   </tr>
                 ) : (
