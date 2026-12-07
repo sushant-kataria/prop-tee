@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
+import { buildModelList, generateWithFallback } from "./gemini.ts";
 
 const WORKOS_CLIENT_ID =
   Deno.env.get("WORKOS_CLIENT_ID") || "client_01M0BQQ014XD4ZCKA9MCA0AG7N";
@@ -22,6 +23,10 @@ const AI_ADMIN_EMAILS = new Set([
   "sushantkat@gmail.com",
 ]);
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-3.1-flash-lite";
+// Tried in order when the main model is busy or not available to this key.
+const GEMINI_FALLBACK_MODELS = (
+  Deno.env.get("GEMINI_FALLBACK_MODELS") || "gemini-3.5-flash-lite,gemini-3.5-flash"
+).split(",");
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -2441,26 +2446,22 @@ ${roomsList.map((r: any) => `- ${r.number} (${r.type}): ${r.status}, ₹${r.pric
 User Query: ${queryText}
 Be concise, professional, and helpful.`;
 
-        const aiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-            }),
-          }
-        );
-
-        if (!aiRes.ok) {
-          const errText = await aiRes.text();
-          console.error("Gemini API error:", errText);
-          throw new HttpError("AI service returned an error.", 502);
+        const result = await generateWithFallback(prompt, {
+          apiKey: GEMINI_API_KEY,
+          models: buildModelList(GEMINI_MODEL, GEMINI_FALLBACK_MODELS),
+        });
+        if (!result.ok) {
+          console.error(
+            `Gemini gave no answer after ${result.tries} tries (last status ${result.lastStatus ?? "none"})`
+          );
+          throw new HttpError(
+            result.busy
+              ? "Google's AI is very busy right now, so I couldn't get an answer. Please try again in a minute."
+              : "The AI service couldn't answer that just now. Please try again in a bit.",
+            result.busy ? 503 : 502
+          );
         }
-        const aiJson = await aiRes.json();
-        const text =
-          aiJson?.candidates?.[0]?.content?.parts?.[0]?.text ||
-          "I couldn't generate a response based on the current data.";
+        const text = result.text || "I couldn't generate a response based on the current data.";
         return json({ configured: true, text });
       }
     }
