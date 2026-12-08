@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, ChevronLeft, ChevronRight, Phone, Plus, Search, UserRound } from 'lucide-react';
+import { CalendarClock, ChevronLeft, ChevronRight, Pencil, Phone, Plus, Search, UserRound } from 'lucide-react';
+import EditPaymentSheet from './EditPaymentSheet';
 import { Payment, Room, Tenant } from '../types';
 import type { RegisterRow } from '../pages/MonthRegister';
 import {
@@ -127,6 +128,7 @@ const RegisterPhoneView: React.FC<Props> = ({
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [promiseDate, setPromiseDate] = useState('');
   const [savingPromise, setSavingPromise] = useState(false);
+  const [editingPay, setEditingPay] = useState<Payment | null>(null);
 
   const visible = useMemo(() => rows.filter((r) => r.rowKind !== 'full_double_spacer'), [rows]);
   const open = useMemo(() => visible.find((r) => r.key === openKey) || null, [visible, openKey]);
@@ -307,13 +309,20 @@ const RegisterPhoneView: React.FC<Props> = ({
                     <span className="text-base font-medium text-foreground">{rupees(open.expectedRent)}</span>
                   </div>
                   {openPays.map((p, i) => (
-                    <div key={p.id ?? i} className="flex items-baseline justify-between gap-3">
-                      <span className="text-base text-muted-foreground">
+                    <button
+                      key={p.id ?? i}
+                      type="button"
+                      onClick={() => p.id && setEditingPay(p)}
+                      aria-label="Edit or remove this payment"
+                      className="w-full flex items-baseline justify-between gap-3 text-left -mx-1 px-1 rounded-lg active:bg-background/60"
+                    >
+                      <span className="text-base text-muted-foreground flex items-center gap-1.5">
                         Paid {shortDay(p.date)}
                         {modeLabel(p.method) ? ` · ${modeLabel(p.method)}` : ''}
+                        <Pencil className="size-3.5 opacity-70" />
                       </span>
                       <span className="text-base text-foreground">{rupees(Number(p.amount) || 0)}</span>
-                    </div>
+                    </button>
                   ))}
                   {open.previousPendingTotal > 0 && (
                     <div className="flex items-baseline justify-between gap-3">
@@ -405,6 +414,8 @@ const RegisterPhoneView: React.FC<Props> = ({
           )}
         </BottomSheetContent>
       </BottomSheet>
+
+      <EditPaymentSheet payment={editingPay} onClose={() => setEditingPay(null)} />
     </div>
   );
 };

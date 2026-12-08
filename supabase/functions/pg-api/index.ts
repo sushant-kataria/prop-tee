@@ -640,6 +640,46 @@ async function insertPaymentForTenant(
   return payment;
 }
 
+function isRealIsoDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+/**
+ * After a payment is changed or removed, brings the tenant's stored rentStatus back in line
+ * with what they have paid for the current calendar month. Dues on screen are worked out from
+ * the payments themselves; this only keeps the stored flag (used by the AI assistant) honest.
+ */
+async function refreshTenantRentStatus(tenantId: unknown) {
+  const id = Number(tenantId);
+  if (!id) return;
+  try {
+    const { data: t } = await supabaseAdmin
+      .from("tenants")
+      .select("id, status, rentAmount, rentStatus")
+      .eq("id", id)
+      .maybeSingle();
+    if (!t || t.status === "Left") return;
+    const month = new Date().toISOString().slice(0, 7);
+    const { data: pays } = await supabaseAdmin
+      .from("payments")
+      .select("amount, type")
+      .eq("tenantId", id)
+      .eq("billing_month", month);
+    const paid = (pays || [])
+      .filter((p: any) => (p.type || "Rent") === "Rent")
+      .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+    const rent = Number(t.rentAmount || 0);
+    const next = rent > 0 && paid >= rent ? "Paid" : "Pending";
+    if (t.rentStatus !== next && !(next === "Pending" && t.rentStatus === "Overdue")) {
+      await supabaseAdmin.from("tenants").update({ rentStatus: next }).eq("id", id);
+    }
+  } catch (e) {
+    console.error("refreshTenantRentStatus failed", e);
+  }
+}
+
 const CLAIM_PUBLIC_FIELDS =
   "id, tenant_id, tenant_name, room_number, amount, billing_month, method, utr, status, reject_reason, payment_id, created_at, reviewed_at";
 
@@ -2191,6 +2231,68 @@ Deno.serve(async (req: Request) => {
       }
 
       const paymentMatch = path.match(/^\/admin\/payments\/(\d+)$/);
+      if (method === "PATCH" && paymentMatch) {
+        const id = Number(paymentMatch[1]);
+        const body = await parseJson(req);
+
+        const { data: existing, error: findErr } = await supabaseAdmin
+          .from("payments")
+          .select("*")
+          .eq("id", id)
+          .maybeSingle();
+        if (findErr) throw new HttpError(findErr.message, 500);
+        if (!existing) throw new HttpError("Payment not found.", 404);
+
+        const updates: Record<string, unknown> = {};
+        if (body.amount !== undefined) {
+          const amount = Number(body.amount);
+          if (!Number.isFinite(amount) || amount <= 0) {
+            throw new HttpError("Amount must be more than 0.", 400);
+          }
+          updates.amount = amount;
+        }
+        if (body.date !== undefined) {
+          const date = String(body.date || "").trim();
+          if (!isRealIsoDate(date)) throw new HttpError("Enter a valid payment date.", 400);
+          updates.date = date;
+        }
+        if (body.billing_month !== undefined) {
+          const bm = String(body.billing_month || "").trim();
+          if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(bm)) throw new HttpError("Enter a valid rent month.", 400);
+          updates.billing_month = bm;
+        }
+        if (body.method !== undefined) {
+          const m = String(body.method || "").trim().slice(0, 60);
+          if (!m) throw new HttpError("Choose a payment mode.", 400);
+          updates.method = m;
+        }
+        if (body.type !== undefined) {
+          const t = String(body.type || "").trim();
+          if (!["Rent", "Security Deposit", "Bill", "Other"].includes(t)) {
+            throw new HttpError("Unknown payment type.", 400);
+          }
+          updates.type = t;
+        }
+        if (body.notes !== undefined) {
+          const n = body.notes === null ? "" : String(body.notes).trim().slice(0, 500);
+          updates.notes = n || null;
+        }
+        if (Object.keys(updates).length === 0) {
+          throw new HttpError("Nothing to change.", 400);
+        }
+
+        const { data, error } = await supabaseAdmin
+          .from("payments")
+          .update(updates)
+          .eq("id", id)
+          .select("*")
+          .maybeSingle();
+        if (error) throw new HttpError(error.message, 500);
+        if (!data) throw new HttpError("Payment not found.", 404);
+        await refreshTenantRentStatus(existing.tenantId);
+        return json({ payment: data });
+      }
+
       if (method === "DELETE" && paymentMatch) {
         const id = Number(paymentMatch[1]);
         const { data, error } = await supabaseAdmin
@@ -2200,6 +2302,7 @@ Deno.serve(async (req: Request) => {
           .select("*");
         if (error) throw new HttpError(error.message, 500);
         if (!data || data.length === 0) throw new HttpError("Payment not found.", 404);
+        await refreshTenantRentStatus(data[0].tenantId);
         return json({ deleted: data[0] });
       }
 

@@ -9,9 +9,10 @@ import {
   Plus,
   ArrowRight,
   Calendar,
+  Pencil,
 } from 'lucide-react';
 import { apiRequest, invalidateTables } from '../lib/api';
-import PasswordDeleteModal from '../components/PasswordDeleteModal';
+import EditPaymentSheet from '../components/EditPaymentSheet';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import { toast } from '../lib/toast';
 
@@ -45,10 +46,7 @@ const Payments: React.FC = () => {
   const { data: payments, setData: setPayments } = useSupabase<Payment>('payments');
   const { data: tenants } = useSupabase<Tenant>('tenants');
   const { isDemo } = useAuth();
-  const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; id: number | null }>({
-    show: false,
-    id: null,
-  });
+  const [editing, setEditing] = useState<{ payment: Payment; remove: boolean } | null>(null);
   const [billingMonthFilter, setBillingMonthFilter] = useState<string>('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [isRecordOpen, setIsRecordOpen] = useState(false);
@@ -116,35 +114,23 @@ const Payments: React.FC = () => {
 
   const totalCollected = sortedPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
-  const handleDelete = (id?: string | number) => {
+  const openPayment = (payment: Payment, remove = false) => {
     if (isDemo) {
-      toast('Action Restricted: You are in Demo Mode. Cannot delete real data.');
+      toast('Action Restricted: You are in Demo Mode. Cannot change real data.');
       return;
     }
-    if (!id) {
+    if (!payment.id) {
       toast('Error: Missing Record ID');
       return;
     }
-    setDeleteConfirm({ show: true, id: Number(id) });
+    setEditing({ payment, remove });
   };
 
-  const confirmDelete = async () => {
-    const id = deleteConfirm.id;
-    setDeleteConfirm({ show: false, id: null });
-    if (!id) return;
-
-    const previousPayments = [...payments];
-    setPayments((prev) => prev.filter((p) => p.id !== id));
-
-    try {
-      await apiRequest(`/admin/payments/${id}`, {
-        method: 'DELETE',
-      });
-      invalidateTables('payments');
-    } catch (error: any) {
-      console.error('Delete failed:', error);
-      setPayments(previousPayments);
-      toast(`Failed to delete: ${error.message}`);
+  const handleChanged = ({ updated, deletedId }: { updated?: Payment; deletedId?: Payment['id'] }) => {
+    if (deletedId !== undefined) {
+      setPayments((prev) => prev.filter((p) => String(p.id) !== String(deletedId)));
+    } else if (updated) {
+      setPayments((prev) => prev.map((p) => (String(p.id) === String(updated.id) ? { ...p, ...updated } : p)));
     }
   };
 
@@ -269,7 +255,17 @@ const Payments: React.FC = () => {
                   return (
                     <div
                       key={payment.id}
-                      className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/35 transition-colors group"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openPayment(payment)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openPayment(payment);
+                        }
+                      }}
+                      aria-label={`Edit payment from ${payment.tenantName || 'tenant'}`}
+                      className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/35 transition-colors group cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
                         <div className="size-10 rounded-2xl bg-[var(--lavender-soft)] text-[var(--lavender-foreground)] flex items-center justify-center shrink-0">
@@ -298,9 +294,24 @@ const Payments: React.FC = () => {
                         </p>
                         <button
                           type="button"
-                          onClick={() => handleDelete(payment.id)}
-                          title="Delete Transaction"
-                          aria-label={`Delete payment ${payment.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openPayment(payment);
+                          }}
+                          title="Edit payment"
+                          aria-label={`Edit payment ${payment.id}`}
+                          className="p-1.5 text-muted-foreground/70 hover:text-foreground hover:bg-accent rounded-lg transition-colors"
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openPayment(payment, true);
+                          }}
+                          title="Remove payment"
+                          aria-label={`Remove payment ${payment.id}`}
                           className="p-1.5 text-muted-foreground/70 hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
                         >
                           <Trash2 className="size-3.5" />
@@ -315,23 +326,11 @@ const Payments: React.FC = () => {
         </div>
       )}
 
-      {/* Password Protected Delete Confirmation Modal */}
-      <PasswordDeleteModal
-        open={deleteConfirm.show}
-        onOpenChange={(open) => setDeleteConfirm((prev) => ({ ...prev, show: open }))}
-        title="Delete Payment Record"
-        description="Are you sure you want to delete this payment record? Enter admin security code to confirm."
-        itemDetails={
-          deleteConfirm.id ? (
-            <div className="flex items-center justify-between">
-              <span>Transaction ID #{deleteConfirm.id}</span>
-              <span className="font-semibold text-destructive font-mono">
-                ₹{payments.find((p) => p.id === deleteConfirm.id)?.amount?.toLocaleString('en-IN')}
-              </span>
-            </div>
-          ) : undefined
-        }
-        onConfirm={confirmDelete}
+      <EditPaymentSheet
+        payment={editing?.payment || null}
+        startWithRemove={!!editing?.remove}
+        onClose={() => setEditing(null)}
+        onChanged={handleChanged}
       />
 
       <RecordPaymentModal
