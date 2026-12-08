@@ -12,6 +12,7 @@ import PaymentClaimsPanel from '../components/PaymentClaimsPanel';
 import RoomDetailsModal from '../components/RoomDetailsModal';
 import PendingBreakdownModal from '../components/PendingBreakdownModal';
 import PromisedPaymentsCard from '../components/PromisedPaymentsCard';
+import PendingDuesExportSheet from '../components/PendingDuesExportSheet';
 import ActivityFeed from '../components/ActivityFeed';
 import type { CloudTenant } from '../lib/cloudTenants';
 import { useSupabase } from '../hooks/useSupabase';
@@ -66,6 +67,7 @@ const Dashboard: React.FC = () => {
   const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
   const [viewingRoom, setViewingRoom] = useState<Room | null>(null);
   const [breakdownTarget, setBreakdownTarget] = useState<{ tenant: Tenant; summary: TenantBalanceSummary } | null>(null);
+  const [duesExportOpen, setDuesExportOpen] = useState(false);
 
   useEffect(() => {
     const modalParam = searchParams.get('modal');
@@ -962,9 +964,21 @@ const Dashboard: React.FC = () => {
                   Pending Dues ({formattedMonthName})
                 </DialogTitle>
               </div>
-              <Badge variant="destructive" className="font-mono text-xs self-start sm:self-auto px-2 py-0.5">
-                ₹{totalDues.toLocaleString()} Pending
-              </Badge>
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                <Badge variant="destructive" className="font-mono text-xs px-2 py-0.5">
+                  ₹{totalDues.toLocaleString()} Pending
+                </Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setDuesExportOpen(true)}
+                  className="h-8 px-3 text-xs font-semibold gap-1.5"
+                >
+                  <Download className="size-3.5" />
+                  Export PDF
+                </Button>
+              </div>
             </div>
             <DialogDescription className="text-xs text-muted-foreground">
               Tenants who haven't paid their full rent for {formattedMonthName}. Click Remind to send a WhatsApp payment request.
@@ -1077,6 +1091,15 @@ const Dashboard: React.FC = () => {
           setViewingRoom(null);
           setViewingTenant(t);
         }}
+      />
+
+      <PendingDuesExportSheet
+        open={duesExportOpen}
+        onOpenChange={setDuesExportOpen}
+        tenants={tenants}
+        payments={payments}
+        roomHistory={roomHistory}
+        selectedMonth={selectedMonth}
       />
 
       <PendingBreakdownModal
