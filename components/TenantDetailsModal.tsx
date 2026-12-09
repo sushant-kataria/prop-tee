@@ -21,6 +21,8 @@ import {
   DoorOpen,
   Repeat2,
   LogIn,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import { Tenant, Payment, PaymentClaim, RoomHistoryEntry } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -33,6 +35,7 @@ import RecordPaymentModal from './RecordPaymentModal';
 import MoveRoomModal from './MoveRoomModal';
 import DocumentPreviewModal from './DocumentPreviewModal';
 import PaymentClaimsPanel from './PaymentClaimsPanel';
+import EditPaymentSheet from './EditPaymentSheet';
 import { toast } from '../lib/toast';
 
 interface TenantDetailsModalProps {
@@ -115,6 +118,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   const [copiedLink, setCopiedLink] = useState(false);
   const [pvrLoading, setPvrLoading] = useState(false);
   const [isRecordPaymentOpen, setIsRecordPaymentOpen] = useState(false);
+  const [editingPay, setEditingPay] = useState<{ payment: Payment; remove: boolean } | null>(null);
   const [isMoveRoomOpen, setIsMoveRoomOpen] = useState(false);
   const [editingFollowup, setEditingFollowup] = useState(false);
   const [followupDate, setFollowupDate] = useState('');
@@ -689,9 +693,33 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                           <p className="text-xs text-muted-foreground italic mt-0.5">{pay.notes}</p>
                         )}
                       </div>
-                      <span className="font-mono font-medium shrink-0">
-                        + ₹{Number(pay.amount || 0).toLocaleString()}
-                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="font-mono font-medium mr-1">
+                          + ₹{Number(pay.amount || 0).toLocaleString()}
+                        </span>
+                        {!isDemo && pay.id && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setEditingPay({ payment: pay, remove: false })}
+                              title="Edit payment"
+                              aria-label="Edit payment"
+                              className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                            >
+                              <Pencil className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingPay({ payment: pay, remove: true })}
+                              title="Remove payment"
+                              aria-label="Remove payment"
+                              className="p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -701,6 +729,15 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
           </div>
         </div>
       </div>
+
+      <EditPaymentSheet
+        payment={editingPay?.payment || null}
+        startWithRemove={!!editingPay?.remove}
+        onClose={() => setEditingPay(null)}
+        onChanged={() => {
+          if (profile?.id) fetchDetails(profile.id);
+        }}
+      />
 
       <RecordPaymentModal
         isOpen={isRecordPaymentOpen}

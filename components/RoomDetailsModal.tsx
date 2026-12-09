@@ -8,7 +8,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { Users, IndianRupee, MessageCircle, CheckCircle2, AlertCircle, History, Loader2, Plus, ArrowRightLeft, CalendarClock, Wrench, Trash } from 'lucide-react';
+import { Users, IndianRupee, MessageCircle, CheckCircle2, AlertCircle, History, Loader2, Plus, ArrowRightLeft, CalendarClock, Wrench, Trash, Pencil } from 'lucide-react';
 import { Room, Tenant, Payment, RoomHistoryEntry } from '../types';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { useSupabase } from '../hooks/useSupabase';
@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { computeTenantBalanceSummary } from '../lib/balances';
 import RecordPaymentModal from './RecordPaymentModal';
 import MoveRoomModal from './MoveRoomModal';
+import EditPaymentSheet from './EditPaymentSheet';
 import { toast } from '../lib/toast';
 
 const formatBillingMonth = (ym?: string | null) => {
@@ -59,6 +60,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
   const [noteBody, setNoteBody] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [editingPay, setEditingPay] = useState<{ payment: Payment; remove: boolean } | null>(null);
 
   const currentCalMonth = (() => {
     const paidMonths = allPayments
@@ -524,9 +526,33 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
                           {pay.date} • {pay.method}
                         </p>
                       </div>
-                      <span className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
-                        +₹{Number(pay.amount || 0).toLocaleString('en-IN')}
-                      </span>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <span className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 mr-1">
+                          +₹{Number(pay.amount || 0).toLocaleString('en-IN')}
+                        </span>
+                        {!isDemo && pay.id && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setEditingPay({ payment: pay, remove: false })}
+                              title="Edit payment"
+                              aria-label="Edit payment"
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                            >
+                              <Pencil className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingPay({ payment: pay, remove: true })}
+                              title="Remove payment"
+                              aria-label="Remove payment"
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                            >
+                              <Trash className="size-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -581,6 +607,13 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
         preselectedTenant={paymentTarget}
         tenantsList={roomTenants}
         onSaved={() => setRefreshTick((n) => n + 1)}
+      />
+
+      <EditPaymentSheet
+        payment={editingPay?.payment || null}
+        startWithRemove={!!editingPay?.remove}
+        onClose={() => setEditingPay(null)}
+        onChanged={() => setRefreshTick((n) => n + 1)}
       />
 
       <MoveRoomModal
