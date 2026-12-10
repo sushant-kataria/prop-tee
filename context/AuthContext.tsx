@@ -5,7 +5,8 @@ import { insertPendingTenant, getTenantByEmail } from '../lib/cloudTenants';
 import { acceptInvitationWithSession } from '../lib/invitations';
 import { apiRequest, setAccessTokenGetter } from '../lib/api';
 
-export type UserRole = 'owner' | 'tenant';
+/** caretaker = view-only staff login; the server decides who gets it. */
+export type UserRole = 'owner' | 'tenant' | 'caretaker';
 
 interface AuthContextType {
   session: Session | null;
@@ -107,7 +108,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [role, setRole] = useState<UserRole>(() => {
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem('pg_user_role') as UserRole;
-      if (stored === 'owner' || stored === 'tenant') return stored;
+      if (stored === 'owner' || stored === 'tenant' || stored === 'caretaker') return stored;
     }
     return 'tenant';
   });
@@ -196,7 +197,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             role: UserRole;
             tenant: any;
           }>('/me');
-          if (me?.role === 'owner' || me?.role === 'tenant') {
+          if (me?.role === 'owner' || me?.role === 'tenant' || me?.role === 'caretaker') {
             nextRole = me.role;
           }
           serverTenant = me?.tenant || null;
@@ -204,7 +205,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn('[AUTH_SYNC] /me check fallback:', meErr);
         }
 
-        if (nextRole !== 'owner' && workos.user?.id && !serverTenant) {
+        // Only a tenant login gets a pending tenant record; never owner or caretaker.
+        if (nextRole === 'tenant' && workos.user?.id && !serverTenant) {
           await insertPendingTenant({ id: workos.user.id, email });
           serverTenant = await Promise.race([
             getTenantByEmail(email),
@@ -216,15 +218,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.setItem('pg_user_role', nextRole);
         if (serverTenant?.name) {
           localStorage.setItem('pg_tenant_name', serverTenant.name);
-        } else if (nextRole === 'owner') {
+        } else if (nextRole !== 'tenant') {
           localStorage.removeItem('pg_tenant_name');
         }
         if (!cancelled) setRole(nextRole);
       } catch (err) {
         console.error('[AUTH_SYNC] WorkOS session sync failed:', err);
+        const storedRole = localStorage.getItem('pg_user_role');
         const fallbackRole: UserRole = ADMIN_EMAILS.has(currentUserEmail)
           ? 'owner'
-          : 'tenant';
+          : storedRole === 'caretaker'
+            ? 'caretaker'
+            : 'tenant';
         if (!cancelled) setRole(fallbackRole);
       } finally {
         if (!cancelled) {

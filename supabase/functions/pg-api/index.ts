@@ -18,6 +18,52 @@ const EXTRA_ADMIN_EMAILS = (Deno.env.get("ADMIN_EMAILS") || "")
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
 const ADMIN_EMAILS = new Set([...DEFAULT_ADMIN_EMAILS, ...EXTRA_ADMIN_EMAILS]);
+// View-only staff logins (the PG caretaker). Kept in the CARETAKER_EMAILS secret,
+// comma separated, so the address is not written in this public repo. These
+// logins can read rooms, tenants, payments and room history and nothing else:
+// every other route answers 403 (see the caretaker gate after authenticateRequest).
+const CARETAKER_EMAILS = new Set(
+  (Deno.env.get("CARETAKER_EMAILS") || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+);
+/** Addresses that may never be used for a tenant record or tenant login. */
+function isReservedEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const e = email.toLowerCase().trim();
+  return ADMIN_EMAILS.has(e) || CARETAKER_EMAILS.has(e);
+}
+/** Tables a caretaker may read through GET /admin/table. */
+const CARETAKER_TABLES = new Set(["rooms", "tenants", "payments", "room_history"]);
+/** Tenant fields a caretaker never receives (ID scans, private details, login links). */
+const CARETAKER_HIDDEN_TENANT_FIELDS = [
+  "email",
+  "auth_user_id",
+  "workos_user_id",
+  "address",
+  "home_address",
+  "photo",
+  "id_type_1",
+  "id_file_1",
+  "id_type_2",
+  "id_file_2",
+  "office_name",
+  "office_address",
+  "father_name",
+  "emergency_name",
+  "emergency_phone",
+  "notes",
+  "application_token",
+  "application_submitted_at",
+  "rejected_at",
+  "approved_at",
+];
+function caretakerTenantRow(row: any) {
+  const out: Record<string, unknown> = { ...row };
+  for (const f of CARETAKER_HIDDEN_TENANT_FIELDS) delete out[f];
+  return out;
+}
 const AI_ADMIN_EMAILS = new Set([
   "sudhirkataria8765@gmail.com",
   "sushantkat@gmail.com",
@@ -108,7 +154,7 @@ async function resolveWorkosEmail(
 interface VerifiedCaller {
   workosUserId: string;
   email: string | null;
-  role: "owner" | "tenant";
+  role: "owner" | "tenant" | "caretaker";
 }
 
 async function authenticateRequest(req: Request): Promise<VerifiedCaller> {
@@ -132,6 +178,11 @@ async function authenticateRequest(req: Request): Promise<VerifiedCaller> {
   }
 
   const verifiedEmail = await resolveWorkosEmail(sub, payload);
+
+  // Checked first, so a caretaker login can never be treated as owner or tenant.
+  if (verifiedEmail && CARETAKER_EMAILS.has(verifiedEmail)) {
+    return { workosUserId: sub, email: verifiedEmail, role: "caretaker" };
+  }
 
   const { data: adminRow, error: adminErr } = await supabaseAdmin
     .from("app_admins")
@@ -799,7 +850,7 @@ Deno.serve(async (req: Request) => {
       if (!/^\d{10}$/.test(input.phone)) {
         throw new HttpError("Mobile number must be exactly 10 digits.", 400);
       }
-      if (input.email && ADMIN_EMAILS.has(input.email)) {
+      if (input.email && isReservedEmail(input.email)) {
         throw new HttpError("This email is reserved for admin.", 403);
       }
 
@@ -922,6 +973,18 @@ Deno.serve(async (req: Request) => {
 
     // All remaining routes require a cryptographically verified WorkOS JWT
     const caller = await authenticateRequest(req);
+
+    // Caretaker logins are view-only: allow /me and reading the four tables the
+    // caretaker screen needs. Everything else, including every write, is refused here.
+    if (caller.role === "caretaker") {
+      const tableName = url.searchParams.get("name") || "";
+      const allowed =
+        (method === "GET" && path === "/me") ||
+        (method === "GET" && path === "/admin/table" && CARETAKER_TABLES.has(tableName));
+      if (!allowed) {
+        throw new HttpError("This is a view-only login. It can't change anything.", 403);
+      }
+    }
 
     if (method === "GET" && path === "/me") {
       const tenant =
@@ -1062,7 +1125,7 @@ Deno.serve(async (req: Request) => {
       if (!rawEmail) {
         throw new HttpError("Email is required for tenant application.", 400);
       }
-      if (ADMIN_EMAILS.has(rawEmail)) {
+      if (isReservedEmail(rawEmail)) {
         throw new HttpError("This email is reserved for admin.", 403);
       }
 
@@ -1227,9 +1290,10 @@ Deno.serve(async (req: Request) => {
       return json({ complaint: data }, 201);
     }
 
-    // All /admin/* routes require verified owner role
+    // All /admin/* routes require verified owner role (a caretaker only reaches
+    // here for the reads allowed by the caretaker gate above).
     if (path.startsWith("/admin")) {
-      if (caller.role !== "owner") {
+      if (caller.role !== "owner" && caller.role !== "caretaker") {
         throw new HttpError(
           `Admin access required (WorkOS user ${caller.workosUserId} is not an authorized owner).`,
           403
@@ -1273,6 +1337,9 @@ Deno.serve(async (req: Request) => {
             .or("application_status.is.null,application_status.neq.pending")
             .order("id", { ascending: true });
           if (error) throw new HttpError(error.message, 500);
+          if (caller.role === "caretaker") {
+            return json({ data: (data || []).map(caretakerTenantRow) });
+          }
           return json({ data: liteRows(data || []) });
         }
         if (name === "applications") {
