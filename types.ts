@@ -186,4 +186,4 @@ export interface Invitation {
 }
 
 // User Role Type
-export type UserRole = 'owner' | 'tenant';
+export type UserRole = 'owner' | 'tenant' | 'caretaker';

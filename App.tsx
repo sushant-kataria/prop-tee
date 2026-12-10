@@ -17,6 +17,7 @@ import AboutUs from './pages/Aboutus';
 import Applications from './pages/Applications';
 import MonthRegister from './pages/MonthRegister';
 import TenantApplicationForm from './pages/TenantApplicationForm';
+import CaretakerHome from './pages/CaretakerHome';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AuthKitProvider, useAuth as useWorkOSAuth } from '@workos-inc/authkit-react';
@@ -66,7 +67,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
  */
 const RoleRoute: React.FC<{
   children: React.ReactNode;
-  allowed: 'owner' | 'tenant';
+  allowed: 'owner' | 'tenant' | 'caretaker';
 }> = ({ children, allowed }) => {
   const { role, loading, isDemo } = useAuth();
   console.log('[ROUTE_GUARD] RoleRoute evaluation:', {
@@ -89,6 +90,7 @@ const RoleRoute: React.FC<{
     console.warn(`[ROUTE_GUARD] RoleRoute mismatch! User role is '${role}' but '${allowed}' is required.`);
     if (role === 'tenant') return <Navigate to="/my-dashboard" replace />;
     if (role === 'owner') return <Navigate to="/dashboard" replace />;
+    if (role === 'caretaker') return <Navigate to="/caretaker" replace />;
     return <Navigate to="/login" replace />;
   }
 
@@ -108,6 +110,7 @@ const RoleBasedRedirect: React.FC = () => {
 
   if (role === 'tenant') return <Navigate to="/my-dashboard" replace />;
   if (role === 'owner') return <Navigate to="/dashboard" replace />;
+  if (role === 'caretaker') return <Navigate to="/caretaker" replace />;
 
   return <Navigate to="/" replace />;
 };
@@ -136,6 +139,14 @@ const PostLoginRedirect: React.FC = () => {
     if (authPages.has(location.pathname)) {
       console.log(`[POST_LOGIN_REDIRECT] Authenticated owner on '${location.pathname}' -> forwarding to /dashboard`);
       return <Navigate to="/dashboard" replace />;
+    }
+  }
+
+  // The caretaker login only has its own view-only page.
+  if (session && role === 'caretaker' && location.pathname !== '/caretaker') {
+    const publicPages = new Set(['/', '/apply', '/accept-invite']);
+    if (!publicPages.has(location.pathname)) {
+      return <Navigate to="/caretaker" replace />;
     }
   }
 
@@ -254,6 +265,18 @@ const AppRoutes: React.FC = () => {
             <ProtectedRoute>
               <RoleRoute allowed="owner">
                 <Layout><Settings /></Layout>
+              </RoleRoute>
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Caretaker (view-only) */}
+        <Route
+          path="/caretaker"
+          element={
+            <ProtectedRoute>
+              <RoleRoute allowed="caretaker">
+                <CaretakerHome />
               </RoleRoute>
             </ProtectedRoute>
           }
