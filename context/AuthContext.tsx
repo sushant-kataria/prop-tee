@@ -4,6 +4,7 @@ import { Session, User } from '@supabase/supabase-js';
 import { insertPendingTenant, getTenantByEmail } from '../lib/cloudTenants';
 import { acceptInvitationWithSession } from '../lib/invitations';
 import { apiRequest, setAccessTokenGetter } from '../lib/api';
+import { clearSavedTables } from '../lib/tableCache';
 
 /** caretaker = view-only staff login; the server decides who gets it. */
 export type UserRole = 'owner' | 'tenant' | 'caretaker';
@@ -163,6 +164,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const currentUserEmail = workos.user?.email?.toLowerCase();
 
       if (!workos.user || !currentUserEmail) {
+        clearSavedTables();
         localStorage.removeItem('pg_user_email');
         localStorage.removeItem('pg_user_role');
         localStorage.removeItem('pg_tenant_name');
@@ -176,7 +178,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       try {
         const email = currentUserEmail;
+        const previousEmail = (localStorage.getItem('pg_user_email') || '').toLowerCase();
+        const knownRole = localStorage.getItem('pg_user_role');
         localStorage.setItem('pg_user_email', email);
+
+        // Same owner or caretaker as last time: open straight away with the saved
+        // role (and the data saved on the phone) and check with the server in the
+        // background. The server still checks every request, so this only skips a wait.
+        if (previousEmail === email && (knownRole === 'owner' || knownRole === 'caretaker') && !cancelled) {
+          setRole(knownRole);
+          setIsDemo(false);
+          setReady(true);
+        }
 
         const pendingInviteToken = sessionStorage.getItem('pg_pending_invite_token');
         if (pendingInviteToken) {
@@ -308,6 +321,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOut = async () => {
+    clearSavedTables();
     localStorage.removeItem('pg_user_email');
     localStorage.removeItem('pg_user_role');
     localStorage.removeItem('pg_tenant_name');
