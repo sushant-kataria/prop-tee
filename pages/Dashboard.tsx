@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { 
   Users, IndianRupee, PieChart, AlertCircle, TrendingUp, ArrowRight, 
   Loader2, Download, Calendar, Phone, MessageSquare, BedDouble, CheckCircle2, 
@@ -6,7 +6,9 @@ import {
 } from 'lucide-react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import StatCard from '../components/StatCard';
-import RevenueChart from '../components/RevenueChart';
+
+// The chart library is large, so it loads after the rest of the home screen.
+const RevenueChart = lazy(() => import('../components/RevenueChart'));
 import TenantDetailsModal from '../components/TenantDetailsModal';
 import PaymentClaimsPanel from '../components/PaymentClaimsPanel';
 import RoomDetailsModal from '../components/RoomDetailsModal';
@@ -20,8 +22,6 @@ import { useAuth } from '../context/AuthContext';
 import { Tenant, Room, Payment, Expense, RoomHistoryEntry, PaymentClaim, Complaint } from '../types';
 import { computeTenantBalanceSummary, TenantBalanceSummary } from '../lib/balances';
 import { dueMonthsText, rentReminderLink, rentReminderText } from '../lib/rentReminder';
-import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
@@ -233,13 +233,15 @@ const Dashboard: React.FC = () => {
     window.open(link, '_blank');
   };
 
-  const generatePDF = () => {
+  const generatePDF = async () => {
     if (isLoading) {
       toast.info('Still loading, try again in a moment');
       return;
     }
 
     try {
+      const { jsPDF } = await import('jspdf');
+      await import('jspdf-autotable');
       const doc = new jsPDF();
       const monthName = formattedMonthName;
       
@@ -606,7 +608,9 @@ const Dashboard: React.FC = () => {
       {/* Chart and Recent Tenants */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
-          <RevenueChart />
+          <Suspense fallback={<div className="h-72 rounded-xl border border-border bg-card animate-pulse" />}>
+            <RevenueChart />
+          </Suspense>
         </div>
         
         <ActivityFeed

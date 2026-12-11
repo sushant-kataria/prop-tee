@@ -60,7 +60,7 @@ const PendingDuesExportSheet: React.FC<Props> = ({ open, onOpenChange, tenants, 
     if (!report) return;
     setBusy(mode);
     try {
-      const doc = pendingDuesPdf(report);
+      const doc = await pendingDuesPdf(report);
       const result = await shareOrDownloadPdf(doc, pendingDuesFileName(report.asOf), mode === 'share');
       if (result === 'downloaded') toast.success('PDF downloaded');
       if (result !== 'cancelled') onOpenChange(false);

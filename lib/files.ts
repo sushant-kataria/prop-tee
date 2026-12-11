@@ -1,4 +1,3 @@
-import heic2any from 'heic2any';
 
 export function isPdfDataUrl(value: string): boolean {
   return value.startsWith('data:application/pdf') || value.includes('application/pdf');
@@ -134,6 +133,7 @@ export async function compressFileWithStats(
 
   if (isHeicFile(file)) {
     try {
+      const { default: heic2any } = await import('heic2any');
       const converted = await heic2any({
         blob: file,
         toType: 'image/jpeg',

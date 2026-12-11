@@ -33,8 +33,8 @@ export default defineConfig(({ mode }) => {
             'react-vendor': ['react', 'react-dom', 'react-router-dom'],
             'supabase': ['@supabase/supabase-js'],
             'workos': ['@workos-inc/authkit-react'],
-            'charts': ['recharts'],
-            'pdf': ['jspdf', 'jspdf-autotable'],
+            // Charts and PDF libraries are left out on purpose: they now load only
+            // with the screen or button that needs them, not at start-up.
             'capacitor': [
               '@capacitor/core',
               '@capacitor/app',
