@@ -135,6 +135,9 @@ const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-workos-token",
   "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+  // Lets the phone skip the extra permission check before each call for a day
+  // (browsers cap it lower, Chrome at 2 hours).
+  "Access-Control-Max-Age": "86400",
 };
 
 function json(data: unknown, status = 200): Response {
@@ -783,7 +786,13 @@ function routePath(url: URL): string {
   return url.pathname || "/";
 }
 
-Deno.serve(async (req: Request) => {
+/** The table names asked for in GET /admin/tables?names=a,b,c (no duplicates). */
+function tableNamesParam(url: URL): string[] {
+  const raw = (url.searchParams.get("names") || "").split(",").map((n) => n.trim()).filter(Boolean);
+  return [...new Set(raw)];
+}
+
+async function handleRequest(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -1020,7 +1029,10 @@ Deno.serve(async (req: Request) => {
       const tableName = url.searchParams.get("name") || "";
       const allowed =
         (method === "GET" && path === "/me") ||
-        (method === "GET" && path === "/admin/table" && CARETAKER_TABLES.has(tableName));
+        (method === "GET" && path === "/admin/table" && CARETAKER_TABLES.has(tableName)) ||
+        (method === "GET" &&
+          path === "/admin/tables" &&
+          tableNamesParam(url).every((n) => CARETAKER_TABLES.has(n)));
       if (!allowed) {
         throw new HttpError("This is a view-only login. It can't change anything.", 403);
       }
@@ -1035,6 +1047,35 @@ Deno.serve(async (req: Request) => {
         role: caller.role,
         tenant,
       });
+    }
+
+    // Several tables in one call, so the app's first screen needs one request
+    // instead of eight. Each table goes through GET /admin/table, with the same
+    // checks, so this adds no new way to read anything.
+    if (method === "GET" && path === "/admin/tables") {
+      const names = tableNamesParam(url);
+      if (names.length === 0 || names.length > 12) {
+        throw new HttpError("Ask for between 1 and 12 tables.", 400);
+      }
+      const liteNames = new Set(
+        (url.searchParams.get("lite") || "").split(",").map((n) => n.trim()).filter(Boolean)
+      );
+      const data: Record<string, unknown> = {};
+      const errors: Record<string, string> = {};
+      await Promise.all(
+        names.map(async (name) => {
+          const sub = new URL(req.url);
+          sub.pathname = sub.pathname.replace(/\/admin\/tables$/, "/admin/table");
+          sub.search = "";
+          sub.searchParams.set("name", name);
+          if (liteNames.has(name)) sub.searchParams.set("lite", "1");
+          const res = await handleRequest(new Request(sub, { method: "GET", headers: req.headers }));
+          const body = await res.json().catch(() => null);
+          if (res.ok) data[name] = body?.data ?? null;
+          else errors[name] = body?.error || `Request failed (${res.status})`;
+        })
+      );
+      return json({ data, errors });
     }
 
     if (method === "POST" && path === "/accept-invite") {
@@ -2689,4 +2730,6 @@ Be concise, professional, and helpful.`;
     console.error("Unhandled pg-api error:", err);
     return errResponse("Internal server error.", 500);
   }
-});
+}
+
+Deno.serve(handleRequest);
