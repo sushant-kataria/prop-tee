@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { PageSkeleton } from '@/components/ui/skeleton';
+import { currentCycleMonth } from '../lib/billing';
 import TenantPaySheet, { OWNER_FIRST_NAME } from '../components/TenantPaySheet';
 
 const PG_NAME = 'Ashirwad PG';
@@ -50,7 +51,8 @@ const TenantPayments: React.FC = () => {
     }
   };
 
-  const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
+  // Their own rent month running today: it starts on the day they joined.
+  const currentMonth = useMemo(() => currentCycleMonth(tenant), [tenant]);
 
   const totalPaidThisMonth = useMemo(() => {
     return payments
@@ -226,6 +228,7 @@ const TenantPayments: React.FC = () => {
         open={isPayModalOpen}
         onOpenChange={setIsPayModalOpen}
         defaultAmount={payAmount}
+        joinDate={tenant?.joinDate}
         onSent={(claim) => setClaims((prev) => [claim, ...prev])}
       />
     </div>

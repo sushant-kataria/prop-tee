@@ -92,6 +92,13 @@ function describe(row: RegisterRow, unpaidShared: Set<string>): { detail: string
     detail = 'No payment yet';
   }
   if (row.balance > 0) return { detail, status: `${rupees(row.balance)} due`, tone: 'due' };
+  if (row.upcomingDueDate) {
+    return {
+      detail: row.paidAmount > 0 ? detail : `Rent due on ${shortDay(row.upcomingDueDate)}`,
+      status: `Due ${shortDay(row.upcomingDueDate)}`,
+      tone: 'neutral',
+    };
+  }
   if (row.expectedRent === 0 && row.paidAmount === 0 && unpaidShared.has(row.roomNum)) {
     return { detail: 'Shares the room rent', status: 'Due', tone: 'due' };
   }

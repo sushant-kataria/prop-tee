@@ -6,6 +6,7 @@ import { apiRequest, invalidateTables } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_RENT_RATES, RentChoice, RentRates, finalRent, loadRentRates, rentPayload } from '../lib/rent';
 import RentFields from './RentFields';
+import { dueDayLabel, todayIST } from '../lib/billing';
 
 interface AddTenantModalProps {
   isOpen: boolean;
@@ -27,7 +28,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
     phone: '',
     email: '',
     rentAmount: '',
-    joinDate: new Date().toISOString().split('T')[0],
+    joinDate: todayIST(),
   });
 
   useEffect(() => {
@@ -41,7 +42,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
         phone: '',
         email: '',
         rentAmount: '',
-        joinDate: new Date().toISOString().split('T')[0],
+        joinDate: todayIST(),
       });
       setError('');
     }
@@ -249,6 +250,9 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
               onChange={e => setFormData({...formData, joinDate: e.target.value})}
               className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
             />
+            {formData.joinDate && (
+              <p className="text-xs text-muted-foreground">{dueDayLabel({ joinDate: formData.joinDate })}</p>
+            )}
           </div>
 
           {/* Error */}

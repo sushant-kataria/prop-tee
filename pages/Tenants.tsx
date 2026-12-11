@@ -27,6 +27,7 @@ import {
   getPaymentBillingMonth,
   TenantBalanceSummary,
 } from '../lib/balances';
+import { shortDate } from '../lib/billing';
 import { toast } from '../lib/toast';
 import { ListRowsSkeleton } from '@/components/ui/skeleton';
 
@@ -226,9 +227,11 @@ const Tenants: React.FC = () => {
       monthHist.find((h) => h.event_type === 'Stay' || h.event_type === 'Moved Out')?.room_number ||
       monthHist[0]?.room_number ||
       t.roomNumber;
-    const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' | 'NotInMonth' =
+    const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' | 'NotInMonth' | 'Upcoming' =
       notPresentInMonth && summary.totalPending === 0
         ? 'NotInMonth'
+        : summary.totalPending === 0 && t.status !== 'Left' && summary.currentNotDueYet && summary.currentUpcoming > 0
+        ? 'Upcoming'
         : summary.totalPending === 0
         ? 'Paid'
         : t.rentStatus === 'Overdue'
@@ -448,6 +451,7 @@ const Tenants: React.FC = () => {
 
             const isPending = pendingBalance > 0;
             const isNotInMonth = effectiveRentStatus === 'NotInMonth';
+            const isUpcoming = effectiveRentStatus === 'Upcoming';
             const subLine =
               tenant.status === 'Left'
                 ? tenant.left_date
@@ -463,6 +467,8 @@ const Tenants: React.FC = () => {
 
             const displayRupees = isPending
               ? pendingBalance
+              : isUpcoming
+              ? summary.currentUpcoming
               : paidAmount > 0
               ? paidAmount
               : expectedRent;
@@ -545,7 +551,7 @@ const Tenants: React.FC = () => {
                       className={`text-xs font-semibold mt-0.5 whitespace-nowrap ${
                         isPending
                           ? 'text-amber-700 dark:text-amber-400'
-                          : isNotInMonth
+                          : isNotInMonth || isUpcoming
                           ? 'text-muted-foreground'
                           : 'text-emerald-700 dark:text-emerald-400'
                       }`}
@@ -554,6 +560,8 @@ const Tenants: React.FC = () => {
                         ? effectiveRentStatus
                         : isNotInMonth
                         ? 'No stay'
+                        : isUpcoming
+                        ? `Due ${shortDate(summary.currentDueDate)}`
                         : expectedRent === 0 && Number(tenant.rentAmount || 0) === 0
                         ? 'Paid (Shared)'
                         : 'Paid'}

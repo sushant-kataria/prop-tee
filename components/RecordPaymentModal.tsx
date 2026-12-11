@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/bottom-sheet';
 import { Tenant } from '../types';
 import { apiRequest, invalidateTables } from '../lib/api';
+import { currentCycleMonth, cycleLabel } from '../lib/billing';
 import { useAuth } from '../context/AuthContext';
 
 interface RecordPaymentModalProps {
@@ -51,6 +52,11 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  const selectedTenantForMonth =
+    (preselectedTenant && String(preselectedTenant.id) === selectedTenantId ? preselectedTenant : null) ||
+    tenantsList.find((t) => String(t.id) === selectedTenantId) ||
+    null;
+
   const availableTenants = preselectedTenant
     ? [preselectedTenant]
     : tenantsList.filter((t) => t.status !== 'Left');
@@ -60,7 +66,10 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
     setError('');
     const nowDate = new Date().toISOString().slice(0, 10);
     setDate(nowDate);
-    setBillingMonth(defaultMonth || nowDate.slice(0, 7));
+    const startTenant =
+      preselectedTenant || tenantsList.find((t) => t.status !== 'Left') || tenantsList[0] || null;
+    // With no month given, start on the tenant's own rent month running today (from their joining day).
+    setBillingMonth(defaultMonth || (startTenant ? currentCycleMonth(startTenant) : nowDate.slice(0, 7)));
     setNotes('');
     setType('Rent');
     setMethod('UPI (YES BANK)');
@@ -183,6 +192,7 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
                       setSelectedTenantId(id);
                       const found = tenantsList.find((t) => String(t.id) === id);
                       if (found?.rentAmount) setAmount(String(found.rentAmount));
+                      if (found && !defaultMonth) setBillingMonth(currentCycleMonth(found));
                     }}
                     className="w-full appearance-none bg-transparent pr-6 text-sm font-semibold text-foreground outline-none cursor-pointer truncate"
                   >
@@ -235,6 +245,11 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
                   />
                   <Calendar className="size-3.5 text-muted-foreground shrink-0 pointer-events-none hidden sm:block" />
                 </div>
+                {selectedTenantForMonth && /^\d{4}-\d{2}$/.test(billingMonth) && (
+                  <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+                    {cycleLabel(selectedTenantForMonth, billingMonth)}
+                  </p>
+                )}
               </div>
             </div>
 

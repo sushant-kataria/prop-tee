@@ -16,6 +16,7 @@ import { useSupabase } from '../hooks/useSupabase';
 import { DEFAULT_RENT_RATES, RentChoice, RentRates, choiceFromTenant, loadRentRates } from '../lib/rent';
 import { toast } from '../lib/toast';
 import RentFields from './RentFields';
+import { cycleLabel, cycleMonthOn, todayIST } from '../lib/billing';
 
 export type RoomEditMode = 'move' | 'swap' | 'out';
 
@@ -35,7 +36,7 @@ const MODES: { id: RoomEditMode; label: string; icon: React.ElementType }[] = [
   { id: 'out', label: 'Move out', icon: DoorOpen },
 ];
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayIST();
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const monthLabel = (isoDate: string) => {
   if (!/^\d{4}-\d{2}/.test(isoDate)) return 'that month';
@@ -126,6 +127,10 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({ isOpen, onClose, tenant, 
 
   if (!tenant) return null;
   const isLeft = tenant.status === 'Left';
+  // Their own rent month running on the day they leave (it starts on their joining day).
+  const leftCycle = /^\d{4}-\d{2}-\d{2}$/.test(leftDate)
+    ? `${monthLabel(cycleMonthOn(tenant, leftDate))} (${cycleLabel(tenant, cycleMonthOn(tenant, leftDate))})`
+    : 'that month';
 
   const finish = (updated: Tenant | null, message: string) => {
     invalidateTables('tenants', 'rooms', 'room_history', 'payments', 'applications');
@@ -347,11 +352,11 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({ isOpen, onClose, tenant, 
                         onChange={(e) => setChargeLeftMonth(e.target.checked)}
                         className="mt-1 size-4 rounded border-input"
                       />
-                      <span>Charge rent for {monthLabel(leftDate)}</span>
+                      <span>Charge rent for {leftCycle}</span>
                     </label>
                     <p className="p-3.5 rounded-2xl bg-secondary/60 text-sm text-muted-foreground">
                       {tenant.name} moves to Past tenants and Room {fromRoom || '?'} frees up. Earlier months and any
-                      dues stay on their profile. No rent is charged after {monthLabel(leftDate)}.
+                      dues stay on their profile. No rent is charged after {leftCycle}.
                     </p>
                   </>
                 )}

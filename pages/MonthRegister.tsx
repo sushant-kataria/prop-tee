@@ -1,7 +1,8 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import {
   BookOpen, Calendar, Search, IndianRupee, CheckCircle2, AlertCircle,
-  Loader2, BedDouble, Phone, Filter, Plus
+  Loader2, BedDouble, Phone, Filter, Plus,
+  Clock,
 } from 'lucide-react';
 import { useSupabase } from '../hooks/useSupabase';
 import { Room, Tenant, Payment, RoomHistoryEntry } from '../types';
@@ -18,6 +19,7 @@ import {
   getPaymentBillingMonth,
   TenantBalanceSummary,
 } from '../lib/balances';
+import { cycleLabel, shortDate } from '../lib/billing';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import RegisterPhoneView from '../components/RegisterPhoneView';
 
@@ -35,6 +37,8 @@ export interface RegisterRow {
   currentMonthBalance: number;
   previousPendingTotal: number;
   balanceSummary: TenantBalanceSummary | null;
+  /** This month's rent falls due later (the tenant's joining day): YYYY-MM-DD, else ''. */
+  upcomingDueDate?: string;
   installments: number[];
   modes: string[];
   notes: string[];
@@ -299,6 +303,8 @@ const MonthRegister: React.FC = () => {
           currentMonthBalance,
           previousPendingTotal,
           balanceSummary: summary,
+          upcomingDueDate:
+            summary && summary.currentNotDueYet && summary.currentUpcoming > 0 ? summary.currentDueDate : '',
           installments,
           modes,
           notes: Array.from(new Set(notesList)),
@@ -417,6 +423,7 @@ const MonthRegister: React.FC = () => {
           return (
             row.rowKind === 'tenant' &&
             row.balance === 0 &&
+            !row.upcomingDueDate &&
             (row.paidAmount > 0 || (row.expectedRent === 0 && !unpaidSharedRooms.has(row.roomNum)))
           );
         case 'Pending':
@@ -836,6 +843,13 @@ const MonthRegister: React.FC = () => {
                               </span>
                             </div>
                           )
+                        ) : row.upcomingDueDate ? (
+                          <span
+                            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground"
+                            title={row.tenant ? cycleLabel(row.tenant, activeMonth) : undefined}
+                          >
+                            <Clock className="size-3" /> Due {shortDate(row.upcomingDueDate)}
+                          </span>
                         ) : row.expectedRent === 0 && row.paidAmount === 0 && unpaidSharedRooms.has(row.roomNum) ? (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400">
                             <AlertCircle className="size-3" /> Pending (Shared)

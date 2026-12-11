@@ -33,6 +33,8 @@ import { isPdfDataUrl } from '../lib/files';
 import { Button } from '@/components/ui/button';
 import RecordPaymentModal from './RecordPaymentModal';
 import MoveRoomModal from './MoveRoomModal';
+import JoiningDateSheet from './JoiningDateSheet';
+import { dueDayLabel, joinDateOf } from '../lib/billing';
 import DocumentPreviewModal from './DocumentPreviewModal';
 import PaymentClaimsPanel from './PaymentClaimsPanel';
 import EditPaymentSheet from './EditPaymentSheet';
@@ -120,6 +122,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   const [isRecordPaymentOpen, setIsRecordPaymentOpen] = useState(false);
   const [editingPay, setEditingPay] = useState<{ payment: Payment; remove: boolean } | null>(null);
   const [isMoveRoomOpen, setIsMoveRoomOpen] = useState(false);
+  const [isJoinDateOpen, setIsJoinDateOpen] = useState(false);
   const [editingFollowup, setEditingFollowup] = useState(false);
   const [followupDate, setFollowupDate] = useState('');
   const [followupLabel, setFollowupLabel] = useState('');
@@ -331,9 +334,24 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               <div className="flex items-center gap-3 text-sm text-muted-foreground">
                 <Home className="w-4 h-4 shrink-0" /> Room {profile.roomNumber || 'Unassigned'}
               </div>
-              <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                <Calendar className="w-4 h-4 shrink-0" /> Joined {profile.joinDate || 'N/A'}
-                {profile.status === 'Left' && profile.left_date ? ` • Left ${profile.left_date}` : ''}
+              <div className="flex items-start gap-3 text-sm text-muted-foreground">
+                <Calendar className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p>
+                    Joined {joinDateOf(profile) ? shortDate(joinDateOf(profile)) : 'date not set'}
+                    {profile.status === 'Left' && profile.left_date ? ` • Left ${shortDate(profile.left_date)}` : ''}
+                    {!isDemo && (
+                      <button
+                        type="button"
+                        onClick={() => setIsJoinDateOpen(true)}
+                        className="ml-2 text-primary font-medium underline underline-offset-2"
+                      >
+                        Change
+                      </button>
+                    )}
+                  </p>
+                  {profile.status !== 'Left' && <p className="text-xs mt-0.5">{dueDayLabel(profile)}</p>}
+                </div>
               </div>
               <div className="flex items-center gap-3 text-sm text-muted-foreground">
                 <DollarSign className="w-4 h-4 shrink-0" /> Rent: ₹{Number(profile.rentAmount || 0).toLocaleString()}
@@ -753,6 +771,18 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
         onClose={() => setIsMoveRoomOpen(false)}
         tenant={profile}
         onMoved={(updated) => {
+          if (updated) setProfile(updated);
+          const id = updated?.id ?? profile?.id;
+          if (id) fetchDetails(id);
+        }}
+      />
+
+      <JoiningDateSheet
+        isOpen={isJoinDateOpen}
+        onClose={() => setIsJoinDateOpen(false)}
+        tenant={profile}
+        payments={history}
+        onSaved={(updated) => {
           if (updated) setProfile(updated);
           const id = updated?.id ?? profile?.id;
           if (id) fetchDetails(id);

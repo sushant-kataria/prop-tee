@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/bottom-sheet';
 import { Tenant } from '../types';
 import { TenantBalanceSummary, formatBillingMonthShort } from '../lib/balances';
+import { cycleLabel, shortDate } from '../lib/billing';
 import { toast } from '../lib/toast';
 
 interface PendingBreakdownModalProps {
@@ -40,7 +41,7 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
       .filter((m) => m.remainingDue > 0)
       .map(
         (m) =>
-          `• ${m.monthLabel}: ₹${m.remainingDue.toLocaleString('en-IN')} (Paid ₹${m.paid.toLocaleString('en-IN')} / ₹${m.expected.toLocaleString('en-IN')})`
+          `• ${cycleLabel(tenant, m.month)}: ₹${m.remainingDue.toLocaleString('en-IN')} (Paid ₹${m.paid.toLocaleString('en-IN')} / ₹${m.expected.toLocaleString('en-IN')})`
       )
       .join('\n');
 
@@ -106,7 +107,7 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
                       </div>
                       <div className="min-w-0">
                         <p className="font-semibold text-sm text-foreground truncate">
-                          {item.monthLabel}
+                          {cycleLabel(tenant, item.month)}
                         </p>
                         <p className="text-xs text-muted-foreground tabular-nums mt-0.5 truncate">
                           Rent ₹{item.expected.toLocaleString('en-IN')} · Paid ₹{item.paid.toLocaleString('en-IN')}
@@ -115,7 +116,11 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
                     </div>
 
                     <div className="shrink-0">
-                      {hasDue ? (
+                      {item.notDueYet && item.upcoming > 0 ? (
+                        <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-secondary text-muted-foreground whitespace-nowrap">
+                          Due {shortDate(item.dueDate)}
+                        </span>
+                      ) : hasDue ? (
                         <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/12 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 tabular-nums whitespace-nowrap">
                           ₹{item.remainingDue.toLocaleString('en-IN')} due
                         </span>

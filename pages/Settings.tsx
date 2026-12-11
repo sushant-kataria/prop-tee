@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
 import { toast, confirmDialog } from '../lib/toast';
+import JoiningDatesCard from '../components/JoiningDatesCard';
 
 const Settings: React.FC = () => {
   const [settings, setSettings] = useState<SettingsData | null>(null);
@@ -234,6 +235,8 @@ const Settings: React.FC = () => {
           </div>
         </CardContent>
       </Card>
+
+      <JoiningDatesCard />
     </div>
   );
 };

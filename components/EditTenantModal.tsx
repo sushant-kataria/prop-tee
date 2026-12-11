@@ -6,6 +6,8 @@ import { apiRequest, invalidateTables } from '../lib/api';
 import { DEFAULT_RENT_RATES, RentChoice, RentRates, choiceFromTenant, finalRent, loadRentRates, rentPayload } from '../lib/rent';
 import RentFields from './RentFields';
 import { toast } from '../lib/toast';
+import { dueDayLabel, joinDateOf } from '../lib/billing';
+import { JoinDateChange, joinDateChangeText } from './JoiningDateSheet';
 
 interface EditTenantModalProps {
   isOpen: boolean;
@@ -39,7 +41,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
         phone: tenant.phone,
         email: tenant.email,
         rentAmount: String(tenant.rentAmount ?? 0),
-        joinDate: tenant.joinDate || ''
+        joinDate: joinDateOf(tenant)
       });
       setRentChoice(choiceFromTenant(tenant));
       setApplyThisMonth(false);
@@ -88,7 +90,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      await apiRequest(`/admin/tenants/${tenant.id}`, {
+      const res = await apiRequest<{ joinDateChange?: JoinDateChange | null }>(`/admin/tenants/${tenant.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           name: formData.name,
@@ -102,6 +104,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
       });
 
       trackEvent('tenant_edited');
+      if (res?.joinDateChange) toast(joinDateChangeText(formData.name || tenant.name, res.joinDateChange));
       invalidateTables('tenants', 'rooms', 'room_history', 'payments');
       onUpdate();
       onClose();
@@ -190,6 +193,21 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
               )}
             </div>
           )}
+
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-muted-foreground">Joining date</label>
+            <input
+              type="date"
+              value={formData.joinDate}
+              onChange={e => setFormData({...formData, joinDate: e.target.value})}
+              className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
+            />
+            {formData.joinDate && (
+              <p className="text-xs text-muted-foreground">
+                {dueDayLabel({ joinDate: formData.joinDate })}. Payments already recorded keep their months.
+              </p>
+            )}
+          </div>
 
           <div className="space-y-2">
           <label className="text-xs font-medium text-muted-foreground">

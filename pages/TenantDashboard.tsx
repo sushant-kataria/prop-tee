@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AlertCircle, ChevronRight } from 'lucide-react';
 import { Tenant, Payment, Complaint, PaymentClaim } from '../types';
+import { currentCycleMonth, cycleLabel, nextDueDate, shortDate } from '../lib/billing';
 import TenantPaySheet, { OWNER_FIRST_NAME } from '../components/TenantPaySheet';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
@@ -144,8 +145,10 @@ const TenantDashboard: React.FC = () => {
     );
   }
 
-  const thisMonth = new Date().toISOString().slice(0, 7);
-  const monthName = new Date().toLocaleDateString('en-IN', { month: 'long' });
+  // Their rent month runs from the day of the month they joined (joined 15 Sept: 15th to 14th).
+  const thisMonth = currentCycleMonth(tenantData);
+  const monthRange = cycleLabel(tenantData, thisMonth);
+  const nextDue = nextDueDate(tenantData);
   const rent = Number(tenantData.rentAmount) || 0;
   const paidThisMonth = payments
     .filter((p) => p.type === 'Rent' && (p.billing_month || p.date?.substring(0, 7)) === thisMonth)
@@ -172,7 +175,10 @@ const TenantDashboard: React.FC = () => {
 
       <section className="rounded-3xl border border-border bg-card p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-base font-medium">{monthName} rent</p>
+          <div className="min-w-0">
+            <p className="text-base font-medium">Rent for {monthRange}</p>
+            {nextDue && <p className="text-xs text-muted-foreground mt-0.5">Next rent due {shortDate(nextDue)}</p>}
+          </div>
           {stillDue === 0 && rent > 0 ? (
             <span className="text-xs font-medium rounded-full px-2.5 py-1 bg-lavender text-lavender-foreground">Paid</span>
           ) : waitingTotal > 0 ? (
@@ -308,6 +314,7 @@ const TenantDashboard: React.FC = () => {
         open={payOpen}
         onOpenChange={setPayOpen}
         defaultAmount={stillDue > 0 ? stillDue : rent}
+        joinDate={tenantData.joinDate}
         onSent={(claim) => setClaims((prev) => [claim, ...prev])}
       />
     </div>
