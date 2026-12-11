@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { CloudTenant } from './cloudTenants';
+import { resolveTenantPhoto } from './tenantPhotos';
 
 export const PVR_DEFAULTS = {
   addressToVerify: '1903-H, Gali NO.8, Rajiv Nagar, Gurugram',
@@ -79,7 +80,8 @@ export async function buildFilledPvrPdf(tenant: CloudTenant): Promise<Uint8Array
   if (purpose[0]) draw(purpose[0], 188, 441, 8);
   if (purpose[1]) draw(purpose.slice(1).join(' '), 188, 455, 8);
 
-  const photo = await embedPhoto(doc, tenant.photo);
+  // List rows come without the photo, so fetch it when it isn't there.
+  const photo = await embedPhoto(doc, await resolveTenantPhoto(tenant).catch(() => null));
   if (photo) {
     page.drawImage(photo, {
       x: 458,

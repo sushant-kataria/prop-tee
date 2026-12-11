@@ -35,6 +35,7 @@ export interface Tenant {
   id_file_1?: string | null;
   id_type_2?: string | null;
   id_file_2?: string | null;
+  has_photo?: boolean;
   has_id_file_1?: boolean;
   has_id_file_2?: boolean;
   notes?: string | null;

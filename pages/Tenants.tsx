@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useSupabase } from '../hooks/useSupabase';
+import { useTenantPhotos } from '../lib/tenantPhotos';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, invalidateTables } from '../lib/api';
 import AddTenantModal from '../components/AddTenantModal';
@@ -36,6 +37,8 @@ const Tenants: React.FC = () => {
   const { data: tenants, loading, setData: setTenants, refresh } = useSupabase<Tenant>('tenants');
   const { data: payments } = useSupabase<Payment>('payments');
   const { data: roomHistory } = useSupabase<RoomHistoryEntry>('room_history');
+  // Lists come without photos; they arrive here once, after the list shows.
+  const tenantPhotos = useTenantPhotos();
   const { isDemo } = useAuth();
   const [searchParams] = useSearchParams();
 
@@ -480,9 +483,9 @@ const Tenants: React.FC = () => {
                 className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/40 active:bg-accent/60 transition-colors cursor-pointer group"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  {tenant.photo ? (
+                  {tenant.photo || tenantPhotos[String(tenant.id)] ? (
                     <img
-                      src={tenant.photo}
+                      src={tenant.photo || tenantPhotos[String(tenant.id)]}
                       alt={tenant.name}
                       className="size-10 rounded-full object-cover border border-border shrink-0"
                     />

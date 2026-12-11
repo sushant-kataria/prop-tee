@@ -38,6 +38,7 @@ import { getDemoTableData } from '../lib/demoData';
 import { Tenant } from '../types';
 import { apiRequest } from '../lib/api';
 import { resolveTenantFile } from '../lib/tenantFiles';
+import { useTenantPhotos } from '../lib/tenantPhotos';
 import { DEFAULT_RENT_RATES, RentChoice, RentRates, finalRent, loadRentRates, rentPayload } from '../lib/rent';
 import RentFields from '../components/RentFields';
 import { confirmDialog } from '../lib/toast';
@@ -48,6 +49,7 @@ const hasSubmittedFormDetails = (t: CloudTenant) =>
   Boolean(
     t.application_submitted_at ||
       t.photo ||
+      t.has_photo ||
       t.id_file_1 ||
       t.id_file_2 ||
       t.has_id_file_1 ||
@@ -101,6 +103,10 @@ const Applications: React.FC = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
   const [previewDoc, setPreviewDoc] = useState<{ url: string; title: string; filename?: string } | null>(null);
+
+  // Lists come without photos; they arrive here once, after the list shows.
+  const tenantPhotos = useTenantPhotos();
+  const photoOf = (row: CloudTenant) => row.photo || tenantPhotos[String(row.id)] || null;
 
   const openQuickDoc = (url: string, tenantName: string, label: string) => {
     const safeName = (tenantName || 'tenant').replace(/[^\w]+/g, '_');
@@ -400,14 +406,14 @@ const Applications: React.FC = () => {
                   <div key={row.id} className="p-3.5 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        {row.photo ? (
+                        {photoOf(row) ? (
                           <button
                             type="button"
-                            onClick={() => openQuickDoc(row.photo!, row.name || 'Tenant', 'Profile Photo')}
+                            onClick={() => openQuickDoc(photoOf(row)!, row.name || 'Tenant', 'Profile Photo')}
                             className="shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
                             aria-label={`View ${row.name} photo`}
                           >
-                            <img src={row.photo} alt={row.name} className="size-10 rounded-full object-cover border border-border" />
+                            <img src={photoOf(row)!} alt={row.name} className="size-10 rounded-full object-cover border border-border" />
                           </button>
                         ) : (
                           <button
@@ -443,15 +449,15 @@ const Applications: React.FC = () => {
                       </div>
                     </div>
 
-                    {(row.photo || row.id_file_1 || row.id_file_2 || row.has_id_file_1 || row.has_id_file_2) && (
+                    {(photoOf(row) || row.id_file_1 || row.id_file_2 || row.has_id_file_1 || row.has_id_file_2) && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {row.photo && (
+                        {photoOf(row) && (
                           <Button
                             type="button"
                             size="sm"
                             variant="secondary"
                             className="h-7 text-xs px-2 gap-1"
-                            onClick={() => openQuickDoc(row.photo!, row.name || 'Tenant', 'Profile Photo')}
+                            onClick={() => openQuickDoc(photoOf(row)!, row.name || 'Tenant', 'Profile Photo')}
                           >
                             <ImageIcon className="size-3" /> Photo
                           </Button>
@@ -585,8 +591,8 @@ const Applications: React.FC = () => {
                             className="flex items-center gap-2.5 cursor-pointer group"
                             onClick={() => setViewingTenant(row as unknown as Tenant)}
                           >
-                            {row.photo ? (
-                              <img src={row.photo} alt={row.name} className="size-8 rounded-full object-cover border border-border shrink-0" />
+                            {photoOf(row) ? (
+                              <img src={photoOf(row)!} alt={row.name} className="size-8 rounded-full object-cover border border-border shrink-0" />
                             ) : (
                               <div className="size-8 rounded-full bg-secondary flex items-center justify-center font-semibold text-xs shrink-0">
                                 {(row.name || 'U').charAt(0)}
