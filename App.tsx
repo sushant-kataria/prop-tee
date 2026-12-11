@@ -1,23 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { HashRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
-import Dashboard from './pages/Dashboard';
-import Tenants from './pages/Tenants';
-import Rooms from './pages/Rooms';
-import Payments from './pages/Payments';
-import Expenses from './pages/Expenses';
-import Complaints from './pages/Complaints';
-import Settings from './pages/Settings';
-import Login from './pages/Login';
-import TenantAuth from './pages/TenantAuth';
-import AdminLogin from './pages/AdminLogin';
-import TenantDashboard from './pages/TenantDashboard';
-import AcceptInvite from './pages/AcceptInvite';
-import AboutUs from './pages/Aboutus';
-import Applications from './pages/Applications';
-import MonthRegister from './pages/MonthRegister';
-import TenantApplicationForm from './pages/TenantApplicationForm';
-import CaretakerHome from './pages/CaretakerHome';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AuthKitProvider, useAuth as useWorkOSAuth } from '@workos-inc/authkit-react';
@@ -25,9 +8,34 @@ import { AuthProvider, useAuth, ADMIN_EMAILS } from './context/AuthContext';
 import { useAppHandlers } from './hooks/useAppHandlers';
 import { Loader2 } from 'lucide-react';
 import TenantLayout from './components/TenantLayout';
-import TenantPayments from './pages/TenantPayments';
-import TenantComplaints from './pages/TenantComplaints';
 import Toaster from './components/ui/toaster';
+
+// Each screen loads only when it is opened, so the app starts with a much smaller file.
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Tenants = lazy(() => import('./pages/Tenants'));
+const Rooms = lazy(() => import('./pages/Rooms'));
+const Payments = lazy(() => import('./pages/Payments'));
+const Expenses = lazy(() => import('./pages/Expenses'));
+const Complaints = lazy(() => import('./pages/Complaints'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Login = lazy(() => import('./pages/Login'));
+const TenantAuth = lazy(() => import('./pages/TenantAuth'));
+const AdminLogin = lazy(() => import('./pages/AdminLogin'));
+const TenantDashboard = lazy(() => import('./pages/TenantDashboard'));
+const AcceptInvite = lazy(() => import('./pages/AcceptInvite'));
+const AboutUs = lazy(() => import('./pages/Aboutus'));
+const Applications = lazy(() => import('./pages/Applications'));
+const MonthRegister = lazy(() => import('./pages/MonthRegister'));
+const TenantApplicationForm = lazy(() => import('./pages/TenantApplicationForm'));
+const CaretakerHome = lazy(() => import('./pages/CaretakerHome'));
+const TenantPayments = lazy(() => import('./pages/TenantPayments'));
+const TenantComplaints = lazy(() => import('./pages/TenantComplaints'));
+
+const ScreenLoading: React.FC = () => (
+  <div className="min-h-screen flex items-center justify-center bg-background">
+    <Loader2 className="w-8 h-8 animate-spin text-primary" />
+  </div>
+);
 
 /**
  * Protected Route — requires a real Supabase session or demo mode.
@@ -168,6 +176,7 @@ const AppRoutes: React.FC = () => {
   return (
     <ErrorBoundary>
       <PostLoginRedirect />
+      <Suspense fallback={<ScreenLoading />}>
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<AboutUs />} />
@@ -317,6 +326,7 @@ const AppRoutes: React.FC = () => {
         {/* Catch-all redirect based on role */}
         <Route path="*" element={<RoleBasedRedirect />} />
       </Routes>
+      </Suspense>
     </ErrorBoundary>
   );
 };

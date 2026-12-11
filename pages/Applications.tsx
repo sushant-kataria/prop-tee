@@ -30,7 +30,6 @@ import {
   rejectCloudTenant,
   type CloudTenant,
 } from '../lib/cloudTenants';
-import { buildFilledPvrPdf, downloadPdfBytes, openPdfBytes } from '../lib/pvr';
 import { isPdfDataUrl } from '../lib/files';
 import TenantDetailsModal from '../components/TenantDetailsModal';
 import DocumentPreviewModal from '../components/DocumentPreviewModal';
@@ -302,6 +301,7 @@ const Applications: React.FC = () => {
     setPvrBusyId(tenant.id);
     setError('');
     try {
+      const { buildFilledPvrPdf, downloadPdfBytes, openPdfBytes } = await import('../lib/pvr');
       const bytes = await buildFilledPvrPdf(tenant);
       const safe = (tenant.name || 'applicant').replace(/[^\w]+/g, '_');
       if (mode === 'download') {

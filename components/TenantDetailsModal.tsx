@@ -28,7 +28,6 @@ import { Tenant, Payment, PaymentClaim, RoomHistoryEntry } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { buildApplicationFormLink, ensureTenantApplicationLink, type CloudTenant } from '../lib/cloudTenants';
-import { buildFilledPvrPdf, openPdfBytes } from '../lib/pvr';
 import { isPdfDataUrl } from '../lib/files';
 import { Button } from '@/components/ui/button';
 import RecordPaymentModal from './RecordPaymentModal';
@@ -214,6 +213,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   const handleOpenPvr = async () => {
     setPvrLoading(true);
     try {
+      const { buildFilledPvrPdf, openPdfBytes } = await import('../lib/pvr');
       const bytes = await buildFilledPvrPdf(profile as unknown as CloudTenant);
       const safe = (profile.name || 'tenant').replace(/[^\w]+/g, '_');
       openPdfBytes(bytes, `PVR_${safe}.pdf`);

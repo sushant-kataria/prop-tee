@@ -1,5 +1,4 @@
-import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
+import type { jsPDF } from 'jspdf';
 import { Payment, RoomHistoryEntry, Tenant } from '../types';
 import { computeTenantBalanceSummary, formatBillingMonthShort } from './balances';
 
@@ -102,8 +101,10 @@ export function pendingDuesFileName(asOf: string): string {
 }
 
 /** A clean A4 list of who owes what on that date. */
-export function pendingDuesPdf(report: PendingDuesReport): jsPDF {
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+export async function pendingDuesPdf(report: PendingDuesReport): Promise<jsPDF> {
+  const { jsPDF: JsPDF } = await import('jspdf');
+  await import('jspdf-autotable');
+  const doc = new JsPDF({ unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
   const margin = 14;
   const green: [number, number, number] = [31, 122, 77];
