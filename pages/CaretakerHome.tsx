@@ -5,7 +5,7 @@ import ThemeToggle from '../components/ThemeToggle';
 import { ListRowsSkeleton } from '../components/ui/skeleton';
 import { useAuth } from '../context/AuthContext';
 import { useSupabase } from '../hooks/useSupabase';
-import { computeTenantBalanceSummary } from '../lib/balances';
+import { computeTenantBalanceSummary, formatBillingMonthShort } from '../lib/balances';
 import { dueMonthsText } from '../lib/rentReminder';
 import { Payment, Room, RoomHistoryEntry, Tenant } from '../types';
 import { cn } from '@/lib/utils';
@@ -58,6 +58,66 @@ const CallButton: React.FC<{ phone?: string | null; name: string }> = ({ phone, 
   );
 };
 
+type PendingRow = {
+  tenant: Tenant;
+  due: number;
+  olderDue: number;
+  olderMonths: string[];
+  thisMonthDue: number;
+  months: string;
+};
+
+const PendingSection: React.FC<{
+  title: string;
+  note?: string;
+  rows: PendingRow[];
+  month: string;
+  empty: string;
+  showSplit?: boolean;
+}> = ({ title, note, rows, month, empty, showSplit }) => {
+  const total = rows.reduce((sum, r) => sum + r.due, 0);
+  return (
+    <section>
+      <div className="flex items-baseline justify-between gap-2 px-1 mb-2">
+        <h2 className="text-sm font-semibold">
+          {title} <span className="text-muted-foreground font-normal">{rows.length}</span>
+        </h2>
+        <span className="text-xs text-muted-foreground">
+          {rows.length > 0 ? `${rupees(total)}${note ? ` · ${note}` : ''}` : ''}
+        </span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground px-1">{empty}</p>
+      ) : (
+        <ul className="divide-y divide-border rounded-2xl bg-card border border-border/80">
+          {rows.map(({ tenant, due, olderDue, olderMonths, thisMonthDue, months }) => {
+            const promise = promisedText(tenant, month);
+            const detail = showSplit
+              ? `${olderMonths.map(formatBillingMonthShort).join(' + ')} ${rupees(olderDue)}` +
+                (thisMonthDue > 0 ? ` · ${formatBillingMonthShort(month)} ${rupees(thisMonthDue)}` : '')
+              : months;
+            return (
+              <li key={String(tenant.id)} className="flex items-center gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium truncate">{tenant.name}</span>
+                    <span className="font-semibold shrink-0">{rupees(due)}</span>
+                  </div>
+                  <div className="text-xs text-muted-foreground truncate">
+                    Room {tenant.roomNumber || '–'} · {detail}
+                  </div>
+                  {promise && <div className="text-xs text-amber-600 dark:text-amber-400">{promise}</div>}
+                </div>
+                <CallButton phone={tenant.phone} name={tenant.name} />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+};
+
 const CaretakerHome: React.FC = () => {
   const { signOut } = useAuth();
   const [tab, setTab] = useState<Tab>('pending');
@@ -78,11 +138,35 @@ const CaretakerHome: React.FC = () => {
       living
         .map((t) => {
           const summary = computeTenantBalanceSummary(t, month, payments.data, history.data);
-          return { tenant: t, due: summary.totalPending, months: dueMonthsText(summary, month) };
+          const olderMonths = summary.previousDueItems.map((i) => i.month).sort();
+          return {
+            tenant: t,
+            due: summary.totalPending,
+            olderDue: summary.previousPendingTotal,
+            olderMonths,
+            thisMonthDue: summary.currentMonthBalance,
+            months: dueMonthsText(summary, month),
+          };
         })
-        .filter((p) => p.due > 0)
-        .sort((a, b) => b.due - a.due),
+        .filter((p) => p.due > 0),
     [living, payments.data, history.data, month]
+  );
+
+  // Owes for an earlier month: longest unpaid first, then the bigger amount.
+  const olderPending = useMemo(
+    () =>
+      pending
+        .filter((p) => p.olderDue > 0)
+        .sort(
+          (a, b) =>
+            (a.olderMonths[0] || '').localeCompare(b.olderMonths[0] || '') || b.olderDue - a.olderDue
+        ),
+    [pending]
+  );
+  // Owes only for this month: bigger amount first.
+  const currentOnlyPending = useMemo(
+    () => pending.filter((p) => p.olderDue <= 0).sort((a, b) => b.due - a.due),
+    [pending]
   );
 
   const roomRows = useMemo(
@@ -234,28 +318,24 @@ const CaretakerHome: React.FC = () => {
             pending.length === 0 ? (
               <p className="text-sm text-muted-foreground py-8 text-center">Nobody has rent pending right now.</p>
             ) : (
-              <ul className="divide-y divide-border rounded-2xl bg-card border border-border/80">
-                {pending
-                  .filter((p) => matches(p.tenant.name || '', String(p.tenant.roomNumber || '')))
-                  .map(({ tenant, due, months }) => {
-                    const promise = promisedText(tenant, month);
-                    return (
-                      <li key={String(tenant.id)} className="flex items-center gap-3 px-4 py-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="font-medium truncate">{tenant.name}</span>
-                            <span className="font-semibold shrink-0">{rupees(due)}</span>
-                          </div>
-                          <div className="text-xs text-muted-foreground truncate">
-                            Room {tenant.roomNumber || '–'} · {months}
-                          </div>
-                          {promise && <div className="text-xs text-amber-600 dark:text-amber-400">{promise}</div>}
-                        </div>
-                        <CallButton phone={tenant.phone} name={tenant.name} />
-                      </li>
-                    );
-                  })}
-              </ul>
+              <div className="space-y-5">
+                <PendingSection
+                  title="Earlier months not paid"
+                  note="Longest unpaid first"
+                  rows={olderPending.filter((p) => matches(p.tenant.name || '', String(p.tenant.roomNumber || '')))}
+                  month={month}
+                  empty="Nobody owes for an earlier month."
+                  showSplit
+                />
+                <PendingSection
+                  title={`Only ${formatBillingMonthShort(month)} not paid`}
+                  rows={currentOnlyPending.filter((p) =>
+                    matches(p.tenant.name || '', String(p.tenant.roomNumber || ''))
+                  )}
+                  month={month}
+                  empty={`Everyone else has paid for ${formatBillingMonthShort(month)}.`}
+                />
+              </div>
             )
           ) : tab === 'vacant' ? (
             vacant.length === 0 ? (
