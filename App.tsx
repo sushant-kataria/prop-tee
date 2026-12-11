@@ -6,6 +6,7 @@ import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AuthKitProvider, useAuth as useWorkOSAuth } from '@workos-inc/authkit-react';
 import { AuthProvider, useAuth, ADMIN_EMAILS } from './context/AuthContext';
 import { useAppHandlers } from './hooks/useAppHandlers';
+import { hideSplash, isNativeApp } from './lib/nativeApp';
 import { Loader2 } from 'lucide-react';
 import TenantLayout from './components/TenantLayout';
 import Toaster from './components/ui/toaster';
@@ -170,6 +171,28 @@ const PostLoginRedirect: React.FC = () => {
 };
 
 /**
+ * "/" is the public website. In the Android app it sends the person straight
+ * to their own screen (or to sign in) instead of loading the website first.
+ */
+const HomeRoute: React.FC = () => {
+  const { session, loading, isDemo, role } = useAuth();
+  if (!isNativeApp) return <AboutUs />;
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+  if (session || isDemo) {
+    if (role === 'owner') return <Navigate to="/dashboard" replace />;
+    if (role === 'caretaker') return <Navigate to="/caretaker" replace />;
+    if (role === 'tenant') return <Navigate to="/my-dashboard" replace />;
+  }
+  return <Navigate to="/login" replace />;
+};
+
+/**
  * Main Application Routes
  */
 const AppRoutes: React.FC = () => {
@@ -179,7 +202,7 @@ const AppRoutes: React.FC = () => {
       <Suspense fallback={<ScreenLoading />}>
       <Routes>
         {/* Public Routes */}
-        <Route path="/" element={<AboutUs />} />
+        <Route path="/" element={<HomeRoute />} />
         <Route path="/login" element={<TenantAuth />} />
         <Route path="/auth" element={<TenantAuth />} />
         <Route path="/admin" element={<AdminLogin />} />
@@ -340,6 +363,11 @@ const AppContent: React.FC = () => {
   const { theme } = useTheme();
   useAppHandlers(theme === 'dark');
 
+  // Android: hide the launch screen once we know who is signed in.
+  useEffect(() => {
+    if (!loading) hideSplash();
+  }, [loading]);
+
   useEffect(() => {
     const isOwner = role === 'owner' || (user?.email && ADMIN_EMAILS.has(user.email.toLowerCase()));
     if (!loading && (session || isDemo) && isOwner) {
@@ -416,9 +444,12 @@ const App: React.FC = () => {
     <AuthKitProvider
       clientId={workosClientId || 'missing-workos-client-id'}
       devMode
-      apiHostname={typeof window !== 'undefined' ? window.location.hostname : undefined}
-      https={typeof window !== 'undefined' ? window.location.protocol === 'https:' : true}
-      port={typeof window !== 'undefined' && window.location.port ? Number(window.location.port) : undefined}
+      // On the website, WorkOS calls go through our own domain (vercel.json rewrite).
+      // The Android app has no such proxy (its address is https://localhost), so it
+      // talks to WorkOS directly.
+      apiHostname={isNativeApp ? undefined : typeof window !== 'undefined' ? window.location.hostname : undefined}
+      https={isNativeApp ? true : typeof window !== 'undefined' ? window.location.protocol === 'https:' : true}
+      port={!isNativeApp && typeof window !== 'undefined' && window.location.port ? Number(window.location.port) : undefined}
       redirectUri={typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'}
       onRedirectCallback={(response) => {
         const { user: callbackUser } = (response || {}) as { user?: { email?: string } };

@@ -9,6 +9,9 @@ const config: CapacitorConfig = {
     // Serve assets over https:// so cookies, Supabase auth,
     // and modern Web APIs all work correctly inside the WebView.
     androidScheme: 'https',
+    // Keep the WorkOS sign-in pages inside the app, so the sign-in comes back
+    // to the app (https://localhost) instead of opening in Chrome.
+    allowNavigation: ['api.workos.com', '*.authkit.app'],
   },
   android: {
     // Build an AAB for Play Store submission.
@@ -18,8 +21,9 @@ const config: CapacitorConfig = {
   },
   plugins: {
     SplashScreen: {
-      launchShowDuration: 2000,
-      launchAutoHide: true,
+      // Hidden by the app as soon as the first screen is ready (lib/nativeApp.ts),
+      // with a 3 second safety net, instead of always waiting 2 seconds.
+      launchAutoHide: false,
       backgroundColor: '#ffffff',
       androidSplashResourceName: 'splash',
       androidScaleType: 'CENTER_CROP',
