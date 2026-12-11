@@ -46,6 +46,7 @@ export interface CloudTenant {
   id_file_1?: string | null;
   id_type_2?: IdDocType | null;
   id_file_2?: string | null;
+  has_photo?: boolean;
   has_id_file_1?: boolean;
   has_id_file_2?: boolean;
   home_address?: string | null;

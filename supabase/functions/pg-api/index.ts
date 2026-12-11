@@ -64,6 +64,46 @@ function caretakerTenantRow(row: any) {
   for (const f of CARETAKER_HIDDEN_TENANT_FIELDS) delete out[f];
   return out;
 }
+/** Tenant columns too big for lists: the photo and the two ID scans (about 7 MB in all). */
+const TENANT_HEAVY_COLUMNS = ["photo", "id_file_1", "id_file_2"] as const;
+/**
+ * Every other tenants column, for list loads. Postgres then never reads the big
+ * columns at all. Add a new tenants column here too, or lists won't show it.
+ */
+const TENANT_LIST_COLUMNS = [
+  "id", "owner_id", "name", "roomNumber", "joinDate", "status", "rentStatus",
+  "phone", "email", "rentAmount", "created_at", "auth_user_id", "address",
+  "application_status", "id_type_1", "id_type_2", "home_address",
+  "emergency_name", "emergency_phone", "office_name", "office_address",
+  "father_name", "workos_user_id", "rejected_at", "approved_at", "left_date",
+  "notes", "application_token", "application_submitted_at", "followup_date",
+  "followup_label", "occupancy", "uses_geyser", "rent_override",
+].join(",");
+
+/** Adds has_photo / has_id_file_1 / has_id_file_2 to list rows, without reading the files. */
+async function withHeavyFlags(rows: any[]): Promise<any[]> {
+  const present: Record<string, Set<string>> = {};
+  await Promise.all(
+    TENANT_HEAVY_COLUMNS.map(async (col) => {
+      const { data, error } = await supabaseAdmin
+        .from("tenants")
+        .select("id")
+        .not(col, "is", null)
+        .neq(col, "");
+      if (error) throw new HttpError(error.message, 500);
+      present[col] = new Set((data || []).map((r: any) => String(r.id)));
+    })
+  );
+  return rows.map((r) => ({
+    ...r,
+    photo: null,
+    id_file_1: null,
+    id_file_2: null,
+    has_photo: present.photo.has(String(r.id)),
+    has_id_file_1: present.id_file_1.has(String(r.id)),
+    has_id_file_2: present.id_file_2.has(String(r.id)),
+  }));
+}
 const AI_ADMIN_EMAILS = new Set([
   "sudhirkataria8765@gmail.com",
   "sushantkat@gmail.com",
@@ -1317,39 +1357,30 @@ Deno.serve(async (req: Request) => {
           if (error) throw new HttpError(error.message, 500);
           return json({ data: data || [] });
         }
-        // lite=1 leaves out the ID scans (most of the table's size) and only says
-        // whether each one exists; the app loads a scan when it is opened.
+        // lite=1 leaves out the photo and the ID scans (nearly all of the table's
+        // size) and only says whether each one exists; the app loads them when a
+        // profile or the tenants list needs them.
         const lite = url.searchParams.get("lite") === "1";
-        const liteRows = (rows: any[]) =>
-          lite
-            ? rows.map((r) => ({
-                ...r,
-                id_file_1: null,
-                id_file_2: null,
-                has_id_file_1: Boolean(r.id_file_1),
-                has_id_file_2: Boolean(r.id_file_2),
-              }))
-            : rows;
         if (name === "tenants") {
           const { data, error } = await supabaseAdmin
             .from("tenants")
-            .select("*")
+            .select(lite ? TENANT_LIST_COLUMNS : "*")
             .or("application_status.is.null,application_status.neq.pending")
             .order("id", { ascending: true });
           if (error) throw new HttpError(error.message, 500);
           if (caller.role === "caretaker") {
             return json({ data: (data || []).map(caretakerTenantRow) });
           }
-          return json({ data: liteRows(data || []) });
+          return json({ data: lite ? await withHeavyFlags(data || []) : data || [] });
         }
         if (name === "applications") {
           const { data, error } = await supabaseAdmin
             .from("tenants")
-            .select("*")
+            .select(lite ? TENANT_LIST_COLUMNS : "*")
             .order("application_submitted_at", { ascending: false, nullsFirst: false })
             .order("created_at", { ascending: false });
           if (error) throw new HttpError(error.message, 500);
-          return json({ data: liteRows(data || []) });
+          return json({ data: lite ? await withHeavyFlags(data || []) : data || [] });
         }
         if (name === "payments") {
           const { data, error } = await supabaseAdmin
@@ -1794,6 +1825,20 @@ Deno.serve(async (req: Request) => {
         });
         await recomputeRoomOccupancy(existing.roomNumber);
         return json({ tenant: updated });
+      }
+
+      // Every tenant photo in one go, for the avatars on the Tenants and
+      // Applications pages. Lists leave photos out so the app opens fast.
+      if (method === "GET" && path === "/admin/tenant-photos") {
+        const { data, error } = await supabaseAdmin
+          .from("tenants")
+          .select("id, photo")
+          .not("photo", "is", null)
+          .neq("photo", "");
+        if (error) throw new HttpError(error.message, 500);
+        const photos: Record<string, string> = {};
+        for (const r of data || []) photos[String((r as any).id)] = (r as any).photo;
+        return json({ data: photos });
       }
 
       const tenantFilesMatch = path.match(/^\/admin\/tenants\/(\d+)\/files$/);
