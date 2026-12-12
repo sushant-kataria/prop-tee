@@ -5,6 +5,7 @@ import { trackEvent } from '../lib/analytics';
 import { apiRequest, invalidateTables } from '../lib/api';
 import { DEFAULT_RENT_RATES, RentChoice, RentRates, choiceFromTenant, finalRent, loadRentRates, rentPayload } from '../lib/rent';
 import RentFields from './RentFields';
+import { useAuth } from '../context/AuthContext';
 import { toast } from '../lib/toast';
 
 interface EditTenantModalProps {
@@ -15,6 +16,7 @@ interface EditTenantModalProps {
 }
 
 const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tenant, onUpdate }) => {
+  const { role } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [availableRooms, setAvailableRooms] = useState<Room[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
@@ -39,7 +41,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
         phone: tenant.phone,
         email: tenant.email,
         rentAmount: String(tenant.rentAmount ?? 0),
-        joinDate: tenant.joinDate || ''
+        joinDate: (tenant.joinDate || tenant.moveInDate || '').slice(0, 10)
       });
       setRentChoice(choiceFromTenant(tenant));
       setApplyThisMonth(false);
@@ -78,27 +80,35 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
     }
   };
 
-  if (!isOpen || !tenant) return null;
+  if (!isOpen || !tenant || role !== 'owner') return null;
+
+  const originalDate = (tenant.joinDate || tenant.moveInDate || '').slice(0, 10);
+  const originalRent = choiceFromTenant(tenant);
+  const roomChanged = String(formData.roomNumber) !== String(tenant.roomNumber || '');
+  const rentEdited = roomChanged || rentChoice.occupancy !== originalRent.occupancy
+    || rentChoice.usesGeyser !== originalRent.usesGeyser || rentChoice.customRent !== originalRent.customRent;
 
   const selectedRoomType = availableRooms.find((r) => String(r.number) === String(formData.roomNumber))?.type;
   const newRent = formData.roomNumber ? finalRent(selectedRoomType, rentChoice, rates) : null;
-  const rentChanges = newRent !== null && Number(newRent) !== Number(tenant.rentAmount || 0);
+  const rentChanges = rentEdited && newRent !== null && Number(newRent) !== Number(tenant.rentAmount || 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
+      // A date correction must not trigger a room transfer or rent recalculation.
+      const updates: Record<string, unknown> = {};
+      for (const key of ['name', 'phone', 'email'] as const) {
+        if (formData[key] !== tenant[key]) updates[key] = formData[key];
+      }
+      if (roomChanged) updates.roomNumber = formData.roomNumber || null;
+      if (rentEdited) Object.assign(updates, rentPayload(rentChoice), { applyThisMonth: rentChanges && applyThisMonth });
+      if (formData.joinDate !== originalDate) updates.joinDate = formData.joinDate;
+      if (!Object.keys(updates).length) return onClose();
+
       await apiRequest(`/admin/tenants/${tenant.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({
-          name: formData.name,
-          roomNumber: formData.roomNumber || null,
-          phone: formData.phone,
-          email: formData.email,
-          ...rentPayload(rentChoice),
-          applyThisMonth: rentChanges && applyThisMonth,
-          joinDate: formData.joinDate,
-        }),
+        body: JSON.stringify(updates),
       });
 
       trackEvent('tenant_edited');
@@ -136,6 +146,23 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
               onChange={e => setFormData({...formData, name: e.target.value})}
               className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
             />
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="edit-join-date" className="text-xs font-medium text-muted-foreground">Joining date</label>
+            <input
+              id="edit-join-date"
+              type="date"
+              required={!!originalDate}
+              max={tenant.left_date?.slice(0, 10) || undefined}
+              value={formData.joinDate}
+              onChange={e => setFormData({ ...formData, joinDate: e.target.value })}
+              aria-describedby="join-date-help"
+              className="block w-full min-w-0 h-11 px-3 bg-secondary/50 border border-border rounded-lg text-base focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
+            />
+            <p id="join-date-help" className="text-xs text-muted-foreground">
+              Used for the first rent due date. Once rent is recorded, the payment schedule takes priority.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
