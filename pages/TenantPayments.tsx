@@ -15,9 +15,49 @@ import TenantPaySheet, { OWNER_FIRST_NAME } from '../components/TenantPaySheet';
 
 const PG_NAME = 'Ashirwad PG';
 
+// Render with system fonts so resident names and the rupee symbol survive export.
+async function downloadReceipt(payment: Payment, name: string) {
+  const { jsPDF } = await import('jspdf');
+  const canvas = document.createElement('canvas');
+  canvas.width = 1200;
+  canvas.height = 1400;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+  ctx.fillStyle = '#fffdf8';
+  ctx.fillRect(0, 0, 1200, 1400);
+  ctx.fillStyle = '#123c2e';
+  ctx.fillRect(0, 0, 1200, 370);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 48px sans-serif';
+  ctx.fillText(PG_NAME + '  /  Payment receipt', 80, 120);
+  ctx.font = 'bold 92px sans-serif';
+  ctx.fillText('₹' + Number(payment.amount).toLocaleString('en-IN'), 80, 270, 1040);
+  const fields = [
+    ['Resident', name],
+    ['Date received', payment.date],
+    ['Payment type', payment.type],
+    ['Billing month', payment.billing_month],
+    ['Method', payment.method],
+    ['Reference', payment.id],
+  ];
+  fields.forEach(([label, value], i) => {
+    const y = 500 + i * 145;
+    ctx.fillStyle = '#54655d';
+    ctx.font = '36px sans-serif';
+    ctx.fillText(String(label), 80, y);
+    ctx.fillStyle = '#123c2e';
+    ctx.font = 'bold 40px sans-serif';
+    ctx.fillText(String(value ?? '—'), 80, y + 56, 1040);
+  });
+  const pdf = new jsPDF({ unit: 'mm', format: [150, 175] });
+  pdf.addImage(canvas, 'PNG', 0, 0, 150, 175, undefined, 'FAST');
+  pdf.save('Ashirwad-PG-receipt-' + payment.id + '.pdf');
+}
+
 const TenantPayments: React.FC = () => {
   const { user } = useAuth();
   const [tenant, setTenant] = useState<Tenant | null>(null);
+  const [receiptError, setReceiptError] = useState(false);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [claims, setClaims] = useState<PaymentClaim[]>([]);
   const [loading, setLoading] = useState(true);
@@ -174,6 +214,7 @@ const TenantPayments: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-3">
+          {receiptError && <p role="alert">Could not download the receipt. Please try again.</p>}
           <h3 className="text-sm font-semibold text-foreground">All Payment Receipts ({payments.length})</h3>
           <div className="grid gap-3">
             {payments.map((payment) => (
@@ -209,6 +250,13 @@ const TenantPayments: React.FC = () => {
                 </div>
                 
                 <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border">
+                  {tenant && payment.id != null && (
+                    <Button variant="outline" onClick={async () => {
+                      setReceiptError(false);
+                      try { await downloadReceipt(payment, tenant.name); }
+                      catch { setReceiptError(true); }
+                    }}>Download PDF</Button>
+                  )}
                   <div className="text-left sm:text-right">
                     <p className="text-base sm:text-lg font-semibold font-mono text-emerald-600 dark:text-emerald-400">
                       ₹{Number(payment.amount || 0).toLocaleString()}

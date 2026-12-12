@@ -9,7 +9,7 @@ import { insertPendingTenant } from '../lib/cloudTenants';
 import { apiRequest } from '../lib/api';
 import { PageSkeleton } from '@/components/ui/skeleton';
 
-const TenantDashboard: React.FC = () => {
+const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
   const navigate = useNavigate();
   const { user: authUser, signOut } = useAuth();
   const [tenantData, setTenantData] = useState<Tenant | null>(null);
@@ -42,7 +42,7 @@ const TenantDashboard: React.FC = () => {
         claims?: PaymentClaim[];
       }>('/my/dashboard');
 
-      if (!res?.tenant && authUser.email) {
+      if (!profile && !res?.tenant && authUser.email) {
         try {
           await insertPendingTenant({ id: authUser.id, email: authUser.email });
           res = await apiRequest<{
@@ -161,8 +161,61 @@ const TenantDashboard: React.FC = () => {
   const formatDay = (d?: string | null) =>
     d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
 
+  if (profile) {
+    const movedIn = tenantData.joinDate || tenantData.moveInDate;
+    const initials = tenantData.name?.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+    const money = (value: number) => '₹' + value.toLocaleString('en-IN');
+    return (
+      <div className="workspace-page max-w-xl mx-auto px-5 pt-2 space-y-3">
+        <h1 className="text-3xl font-bold tracking-tight">My profile</h1>
+        <div className="flex items-center gap-4">
+          <span aria-hidden="true" className="sage rounded-full size-14 shrink-0 grid place-items-center text-xl font-semibold">{initials || 'PG'}</span>
+          <div className="min-w-0">
+            <h2 className="text-xl font-semibold break-words">{tenantData.name}</h2>
+            <p className="text-sm text-muted-foreground">{tenantData.roomNumber ? 'Room ' + tenantData.roomNumber : 'Room unassigned'}</p>
+          </div>
+        </div>
+        <section className="figure pine">
+          <h2 className="kicker">{monthName} rent · {rent ? 'Remaining' : 'Monthly rate'}</h2>
+          <strong>{rent ? money(stillDue) : 'Not set'}</strong>
+          {rent > 0 && <>
+            <div className="h-2 w-full rounded-full bg-white/20 overflow-hidden mt-2">
+              <div className="h-full rounded-full bg-[#c4efb2]" style={{ width: paidPct + '%' }} />
+            </div>
+            <div className="entry w-full text-sm"><span>{money(paidThisMonth)} paid</span><span>{money(rent)} total</span></div>
+          </>}
+          {waitingTotal > 0 && <small>{money(waitingTotal)} awaiting confirmation</small>}
+          <button className="entry w-full mt-1 border-t border-white/20 pt-2 text-sm font-semibold" onClick={() => navigate('/my-payments')}>
+            Payment history &amp; receipts <ChevronRight size={18} />
+          </button>
+        </section>
+        <section className="paper space-y-2">
+          <h2 className="font-semibold">My stay</h2>
+          {movedIn && <p className="entry text-sm"><span className="text-muted-foreground">Moved in</span>{new Date(movedIn).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' })}</p>}
+          {tenantData.application_status === 'approved' && <p className="entry text-sm"><span className="text-muted-foreground">Application</span><span className="workspace-tag">Approved</span></p>}
+          <button className="entry w-full text-sm" onClick={() => navigate('/my-complaints')}>
+            <span className="text-muted-foreground">Complaints</span><span className="flex gap-1 items-center">{openComplaints} open <ChevronRight size={16} /></span>
+          </button>
+        </section>
+        <details className="paper group">
+          <summary className="entry cursor-pointer list-none font-semibold">
+            Contact details <ChevronRight className="size-5 group-open:rotate-90" />
+          </summary>
+          <dl className="text-sm mt-4 space-y-3">
+            {(['phone', 'email'] as const).map(key => (
+              <div className="entry" key={key}>
+                <dt className="capitalize text-muted-foreground">{key}</dt>
+                <dd className="break-all text-right">{tenantData[key] || 'Not added'}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      </div>
+    );
+  }
+
   return (
-    <div className="px-5 pt-6 pb-28 md:pb-12 md:px-8 max-w-xl mx-auto space-y-5 animate-in fade-in duration-300">
+    <div className="px-5 pt-4 md:px-8 max-w-xl mx-auto space-y-5 animate-in fade-in duration-300">
       <div>
         <p className="text-sm text-muted-foreground">
           {tenantData.roomNumber ? `Room ${tenantData.roomNumber}` : 'Ashirwad PG'}
@@ -170,7 +223,7 @@ const TenantDashboard: React.FC = () => {
         <h1 className="text-[30px] leading-tight font-semibold tracking-tight mt-0.5">Hi {displayFirst}</h1>
       </div>
 
-      <section className="rounded-3xl border border-border bg-card p-5 space-y-4">
+      <section className="rounded-3xl sage p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <p className="text-base font-medium">{monthName} rent</p>
           {stillDue === 0 && rent > 0 ? (
@@ -183,7 +236,7 @@ const TenantDashboard: React.FC = () => {
         </div>
         <div>
           <p className="text-sm text-muted-foreground">{stillDue > 0 ? 'Still to pay' : 'Nothing to pay'}</p>
-          <p className={`text-[34px] leading-10 font-semibold ${stillDue > 0 ? 'text-amber-700 dark:text-amber-400' : ''}`}>
+          <p className="text-[42px] tracking-tight leading-tight font-bold">
             ₹{stillDue.toLocaleString('en-IN')}
           </p>
         </div>
@@ -281,28 +334,9 @@ const TenantDashboard: React.FC = () => {
         </span>
       </button>
 
-      <details className="rounded-2xl border border-border bg-card px-4 group">
-        <summary className="py-3.5 text-base font-medium cursor-pointer list-none flex items-center justify-between">
-          Your details
-          <ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90" />
-        </summary>
-        <div className="pb-4 space-y-3 text-base">
-          {[
-            ['Name', tenantData.name],
-            ['Mobile', tenantData.phone],
-            ['Email', tenantData.email],
-            ['Moved in', tenantData.joinDate ? new Date(tenantData.joinDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''],
-            ['Monthly rent', rent ? `₹${rent.toLocaleString('en-IN')}` : ''],
-          ]
-            .filter(([, v]) => v)
-            .map(([label, value]) => (
-              <div key={label as string} className="flex justify-between gap-4">
-                <span className="text-muted-foreground">{label}</span>
-                <span className="text-right break-all">{value}</span>
-              </div>
-            ))}
-        </div>
-      </details>
+      <button className="paper entry w-full font-medium" onClick={() => navigate('/my-profile')}>
+        My profile <ChevronRight size={18} />
+      </button>
 
       <TenantPaySheet
         open={payOpen}

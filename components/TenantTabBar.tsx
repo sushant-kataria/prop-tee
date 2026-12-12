@@ -1,86 +1,53 @@
-import React from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
-import { Home, CreditCard, MessageSquare, LogOut } from 'lucide-react';
+import { useState } from 'react';
+import { NavLink } from 'react-router-dom';
+import { Home, CreditCard, MessageSquare, UserRound, LayoutGrid } from 'lucide-react';
 import BrandMark from './BrandMark';
-import ThemeToggle from './ThemeToggle';
-import { useAuth } from '../context/AuthContext';
-import { cn } from '@/lib/utils';
+import AccountActions from './AccountActions';
+import { feedback } from '../lib/feedback';
+import { BottomSheet, BottomSheetBody, BottomSheetContent, BottomSheetHeader } from './ui/bottom-sheet';
 
 const TABS = [
   { path: '/my-dashboard', icon: Home, label: 'Home' },
   { path: '/my-payments', icon: CreditCard, label: 'Pay' },
-  { path: '/my-complaints', icon: MessageSquare, label: 'Complaints' },
+  { path: '/my-complaints', icon: MessageSquare, label: 'Issues' },
+  { path: '/my-profile', icon: UserRound, label: 'Profile' },
 ];
 
-/** Phone-only top bar for the tenant side: brand, theme and sign out. */
-export const TenantTopBar: React.FC = () => {
-  const { signOut } = useAuth();
-  const navigate = useNavigate();
-
-  const handleLogout = async () => {
-    try {
-      await signOut();
-    } catch (error) {
-      console.error('Error logging out:', error);
-      localStorage.removeItem('pg_user_email');
-      localStorage.removeItem('pg_user_role');
-      navigate('/login');
-    }
-  };
-
-  return (
-    <header className="lg:hidden sticky top-0 z-20 bg-background/90 backdrop-blur-md pt-[env(safe-area-inset-top)]">
-      <div className="flex items-center justify-between px-4 h-14">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <BrandMark className="size-9" />
-          <span className="text-[15px] font-semibold tracking-tight truncate">Ashirwad PG</span>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <ThemeToggle size={26} />
-          <button
-            type="button"
-            onClick={handleLogout}
-            aria-label="Sign out"
-            className="size-10 rounded-full bg-card border border-border/80 shadow-xs flex items-center justify-center text-foreground active:scale-95 transition-transform"
-          >
-            <LogOut className="size-4" />
-          </button>
-        </div>
-      </div>
-    </header>
-  );
-};
-
-/** Phone-only bottom tab bar for the tenant side, matching the owner's. */
-const TenantTabBar: React.FC = () => (
-  <nav
-    aria-label="Tenant navigation"
-    className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-3 z-30 lg:hidden pointer-events-none"
-  >
-    <div className="pointer-events-auto max-w-sm mx-auto rounded-[28px] bg-card/92 dark:bg-card/95 backdrop-blur-xl border border-border/80 shadow-[0_10px_28px_rgba(17,18,22,0.10)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.65)] p-1.5 grid grid-cols-3 gap-1">
-      {TABS.map((tab) => (
-        <NavLink
-          key={tab.path}
-          to={tab.path}
-          className={({ isActive }) =>
-            cn(
-              'flex flex-col items-center justify-center gap-0.5 py-2 px-1 rounded-[22px] text-[12px] font-medium transition-colors duration-150 active:scale-95',
-              isActive
-                ? 'bg-[var(--lavender)] text-[var(--lavender-foreground)] font-semibold'
-                : 'text-muted-foreground hover:text-foreground'
-            )
-          }
-        >
-          {({ isActive }) => (
-            <>
-              <tab.icon className="size-[18px] shrink-0" strokeWidth={isActive ? 2.2 : 1.8} />
-              <span className="truncate max-w-full leading-tight">{tab.label}</span>
-            </>
-          )}
-        </NavLink>
-      ))}
+export const TenantTopBar = () => (
+  <header className="sticky top-0 z-20 bg-background/90 backdrop-blur-md pt-[env(safe-area-inset-top)]">
+    <div className="flex items-center gap-2 px-5 h-14 max-w-xl mx-auto">
+      <BrandMark className="size-9" />
+      <span className="font-semibold tracking-tight">Ashirwad PG</span>
+      <span className="ml-auto workspace-tag">Resident</span>
     </div>
-  </nav>
+  </header>
 );
 
-export default TenantTabBar;
+export default function TenantTabBar() {
+  const [open, setOpen] = useState(false);
+  const tab = 'flex flex-col items-center justify-center gap-0.5 py-2 rounded-[22px] text-[11px] font-medium text-muted-foreground hover:text-foreground active:scale-95';
+  return (
+    <>
+      <nav aria-label="Tenant navigation" className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-3 z-30 pointer-events-none">
+        <div className="workspace-tabs pointer-events-auto max-w-md mx-auto rounded-[28px] p-1.5 grid grid-cols-5 gap-1">
+          {TABS.map(({ path, icon: Icon, label }) => (
+            <NavLink key={path} to={path} onClick={() => feedback()} className={tab}>
+              <Icon className="size-[18px]" />
+              {label}
+            </NavLink>
+          ))}
+          <button type="button" className={tab} aria-haspopup="dialog" aria-expanded={open} onClick={() => { feedback(); setOpen(true); }}>
+            <LayoutGrid className="size-[18px]" />
+            More
+          </button>
+        </div>
+      </nav>
+      <BottomSheet open={open} onOpenChange={setOpen}>
+        <BottomSheetContent className="workspace-sheet">
+          <BottomSheetHeader title="More" />
+          <BottomSheetBody><AccountActions /></BottomSheetBody>
+        </BottomSheetContent>
+      </BottomSheet>
+    </>
+  );
+}

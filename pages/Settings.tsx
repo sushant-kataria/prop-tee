@@ -1,4 +1,3 @@
-import ThemeToggle from '../components/ThemeToggle';
 import React, { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { SettingsData } from '../types';
@@ -100,7 +99,6 @@ const Settings: React.FC = () => {
         <h1>Settings</h1>
         <small>{settings.pgName || 'Ashirwad PG'}</small>
       </div>
-      <div className="paper flex items-center justify-between"><b>Appearance</b><ThemeToggle size={28}/></div>
         <form onSubmit={handleSave} className="space-y-3">
           <details className="paper space-y-4"><summary className="text-base font-semibold cursor-pointer">Property details</summary>
           <div className="space-y-2">
