@@ -1,3 +1,4 @@
+import { RentDates } from '../components/RentDates';
 import React, { useState, useEffect } from 'react';
 import { AlertCircle, ChevronRight } from 'lucide-react';
 import { Tenant, Payment, Complaint, PaymentClaim } from '../types';
@@ -179,6 +180,7 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
             Payment history &amp; receipts <ChevronRight size={18} />
           </button>
         </section>
+        <RentDates tenant={tenantData} payments={payments}/>
         <section className="paper space-y-2">
           <h2 className="font-semibold">My stay</h2>
           {movedIn && <p className="entry text-sm"><span className="text-muted-foreground">Moved in</span>{new Date(movedIn).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' })}</p>}
@@ -245,6 +247,7 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
         </Button>
       </section>
 
+      <RentDates tenant={tenantData} payments={payments}/>
       {claims.filter((c) => c.status !== 'approved').length > 0 && (
         <section className="space-y-2">
           <p className="text-sm font-medium text-muted-foreground">Waiting for {OWNER_FIRST_NAME}</p>

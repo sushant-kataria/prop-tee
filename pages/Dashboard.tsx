@@ -1,3 +1,4 @@
+import { RentScheduleCard } from '../components/RentDates';
 import BillingMonthPicker from '../components/BillingMonthPicker';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import AddTenantModal from '../components/AddTenantModal';
@@ -515,6 +516,7 @@ const Dashboard: React.FC = () => {
         </div>
         <Trend key={selectedMonth} month={selectedMonth} payments={payments}/>
       </section>
+      {role !== 'tenant' && <RentScheduleCard tenants={tenants} payments={payments} onSelect={setViewingTenant}/>}
       {role !== 'tenant' && (
         <PromisedPaymentsCard
           tenants={tenants}
