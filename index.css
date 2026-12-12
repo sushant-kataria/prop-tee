@@ -413,3 +413,13 @@
 }
 .workspace-sheet input[aria-label="Payment amount in rupees"] { font-size:38px; appearance:textfield; }
 .workspace-sheet input[type="number"]::-webkit-inner-spin-button { appearance:none; }
+
+.assistant-reply > * + * { margin-top: .65em; }
+.assistant-reply :is(strong, h1, h2, h3, h4, h5, h6) { font-weight: 700; }
+.assistant-reply em { font-style: italic; }
+.assistant-reply p { white-space: pre-line; }
+.assistant-reply ul { list-style: disc; }
+.assistant-reply ol { list-style: decimal; }
+.assistant-reply :is(ul, ol) { padding-inline-start: 1.35em; }
+.assistant-reply li + li { margin-top: .35em; }
+.assistant-reply :is(pre, table) { display: block; overflow-x: auto; }
