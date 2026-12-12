@@ -21,6 +21,34 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   );
 };
 
+// Restrict drag gestures to the grabber so that lists and forms still scroll normally.
+function SheetHandle() {
+  const origin = React.useRef<number | null>(null);
+  const dismiss = React.useRef<HTMLButtonElement>(null);
+  const finish = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = origin.current;
+    const sheet = event.currentTarget.parentElement;
+    if (start === null || !sheet) return;
+    origin.current = null;
+    sheet.style.removeProperty('translate');
+    if (event.type === 'pointerup' && event.clientY - start > 85) dismiss.current?.click();
+  };
+  return <div className="flex h-7 justify-center items-center sm:hidden shrink-0 touch-none" aria-hidden="true"
+    onPointerDown={event => {
+      if (!event.isPrimary) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      origin.current = event.clientY;
+    }}
+    onPointerMove={event => {
+      if (origin.current === null || !event.currentTarget.parentElement || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      event.currentTarget.parentElement.style.translate = '0 ' + Math.max(0,event.clientY - origin.current) + 'px';
+    }}
+    onPointerCancel={finish} onPointerUp={finish}>
+    <span className="w-10 h-1 rounded-full bg-muted-foreground/40" />
+    <DialogPrimitive.Close ref={dismiss} type="button" hidden tabIndex={-1}/>
+  </div>;
+}
+
 interface BottomSheetContentProps
   extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   desktopMaxWidth?: string;
@@ -43,10 +71,10 @@ export const BottomSheetContent = React.forwardRef<
       )}
       {...props}
     >
-      {/* Grabber Handle on mobile */}
+      {className?.includes('workspace-sheet') ? <SheetHandle/> : (
       <div className="pt-2.5 pb-1 flex justify-center sm:hidden shrink-0" aria-hidden="true">
         <div className="w-10 h-1 rounded-full bg-border" />
-      </div>
+      </div>)}
       {children}
     </DialogPrimitive.Content>
   </DialogPrimitive.Portal>
@@ -59,7 +87,7 @@ export const BottomSheetHeader: React.FC<{
   description?: React.ReactNode;
   className?: string;
 }> = ({ eyebrow, title, description, className }) => (
-  <div className={cn('px-5 pt-2 sm:pt-5 pb-3 flex items-start justify-between gap-3 shrink-0', className)}>
+  <div className={cn('sheet-head px-5 pt-2 sm:pt-5 pb-3 flex items-start justify-between gap-3 shrink-0', className)}>
     <div className="min-w-0">
       {eyebrow && (
         <p className="text-xs font-semibold text-muted-foreground truncate">

@@ -1,5 +1,6 @@
+import { Amount } from '../components/OwnerWorkspace';
 import RecordPaymentModal from '../components/RecordPaymentModal';
-import { Choices } from '../components/OwnerInsights';
+
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search,
@@ -48,6 +49,7 @@ const Tenants: React.FC = () => {
   const [editingTenant, setEditingTenant] = useState<Tenant | null>(null);
   const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('q') || '');
+  useEffect(() => { setSearchTerm(searchParams.get('q') || ''); }, [searchParams]);
   const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; tenant: Tenant | null }>({
     show: false,
     tenant: null,
@@ -63,10 +65,6 @@ const Tenants: React.FC = () => {
     summary: TenantBalanceSummary;
   } | null>(null);
 
-  useEffect(() => {
-    const q = searchParams.get('q');
-    if (q !== null) setSearchTerm(q);
-  }, [searchParams]);
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
@@ -324,7 +322,7 @@ const Tenants: React.FC = () => {
             Tenants
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Review rent and manage residents.
+            {tenants.filter(t => t.status !== 'Left').length} current · {tenants.filter(t => t.status === 'Left').length} former
           </p>
         </div>
 
@@ -340,9 +338,9 @@ const Tenants: React.FC = () => {
       </div>
 
       {/* Prominent Total Pending Hero Card */}
-      <div className="rounded-[28px] bg-[var(--lavender)] p-5 sm:p-6 shadow-xs space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-semibold text-foreground/85">{statusFilter === 'All' ? 'Due incl. former' : 'Total pending'}</span>
+      <div className="figure sage">
+        <div className="flex w-full items-center justify-between gap-2">
+          <span className="kicker">{statusFilter === 'All' ? 'Due incl. former' : 'Total pending'}</span>
 
           <label className="relative inline-flex items-center gap-1 rounded-full bg-card px-3.5 py-1.5 text-xs font-semibold text-foreground shadow-xs border border-border/60 cursor-pointer hover:bg-card/90 transition-colors">
             <span>{formatMonthLabel(activeMonth)}</span>
@@ -362,10 +360,7 @@ const Tenants: React.FC = () => {
           </label>
         </div>
 
-        <p className="text-[clamp(2.25rem,11.3vw,3.125rem)] font-semibold tracking-tight leading-none tabular-nums text-foreground">
-          ₹{heroSummary.totalRupees.toLocaleString('en-IN')}
-        </p>
-
+        <strong><Amount value={heroSummary.totalRupees}/></strong>
         <p className="text-xs font-medium text-[var(--lavender-foreground)]/75">
           {heroSummary.unpaidCount} unpaid {heroSummary.unpaidCount === 1 ? 'entry' : 'entries'} · {heroSummary.scopeLabel}
         </p>
@@ -413,17 +408,19 @@ const Tenants: React.FC = () => {
       {/* Directory Header + Tenant Status Control */}
       <div className="flex items-center justify-between gap-2 pt-1">
         <h2 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
-          Tenant directory
+          Residents ({filteredRows.length})
         </h2>
 
-        <span className="text-sm text-muted-foreground">{filteredRows.length} shown</span>
+        <select className="rounded-full border border-border bg-card px-3 h-10 text-sm" aria-label="Tenant status"
+          value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)}>
+          <option value="All">All statuses</option>
+          <option value="Active">Active</option>
+          <option value="Notice Period">On notice</option>
+          <option value="Left">Former</option>
+        </select>
       </div>
-      <Choices<typeof statusFilter> label="Tenant status" options={['All','Active','Notice Period','Left'] as const}
-        value={statusFilter} onChange={setStatusFilter} />
-
-      <p className="md:hidden text-xs text-muted-foreground">Swipe left for calls, invitations and payments.</p>
       {/* Grouped Tenant Directory Card */}
-      <div className="rounded-[28px] bg-card border border-border/70 divide-y divide-border/70 shadow-xs overflow-hidden">
+      <div className="grid gap-2 xl:grid-cols-2">
         {loading ? (
           <ListRowsSkeleton rows={7} />
         ) : filteredRows.length === 0 ? (
@@ -463,7 +460,7 @@ const Tenants: React.FC = () => {
               : expectedRent;
 
             return (
-              <div key={tenant.id} className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar">
+              <div key={tenant.id} className="bg-card border border-border rounded-2xl flex overflow-x-auto snap-x snap-mandatory no-scrollbar">
               <div
                 role="button" tabIndex={0}
                 onKeyDown={e => {
@@ -494,7 +491,7 @@ const Tenants: React.FC = () => {
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-[15px] text-foreground truncate leading-snug">
+                    <p className="font-semibold text-base text-foreground truncate leading-snug">
                       {tenant.name}
                     </p>
                     <p className="text-xs text-muted-foreground truncate mt-0.5">
@@ -576,6 +573,7 @@ const Tenants: React.FC = () => {
       </div>
 
       <RecordPaymentModal isOpen={!!payFor} onClose={() => setPayFor(null)} preselectedTenant={payFor} defaultMonth={activeMonth}/>
+      <p className="text-xs text-muted-foreground md:hidden">Swipe left on a resident for quick actions.</p>
       {/* Password Protected Delete Confirmation Modal */}
       <PasswordDeleteModal
         open={deleteConfirm.show}
@@ -611,6 +609,7 @@ const Tenants: React.FC = () => {
       />
 
       <TenantDetailsModal
+        ledger={{ month: activeMonth, payments, moves: roomHistory }}
         isOpen={!!viewingTenant}
         onClose={() => setViewingTenant(null)}
         tenant={viewingTenant}

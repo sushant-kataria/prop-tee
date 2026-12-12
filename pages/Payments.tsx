@@ -1,3 +1,4 @@
+import { Amount } from '../components/OwnerWorkspace';
 import { Breakdown, rupees } from '../components/OwnerInsights';
 import React, { useState, useMemo } from 'react';
 import { useSupabase } from '../hooks/useSupabase';
@@ -148,19 +149,16 @@ const Payments: React.FC = () => {
           Payments
         </h1>
         <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-          Transactions and receipts.
+          Receipts by billing month
         </p>
       </div>
 
-      <div className="money-panel">
+      <div className="figure pine">
         <p className="text-xs font-semibold text-white/70">
           {searchTerm.trim() ? 'MATCHING PAYMENTS' : 'TOTAL RECORDED'}
         </p>
 
-        <p className="text-[clamp(2.25rem,11.3vw,3.125rem)] font-semibold tracking-tight leading-none tabular-nums text-white mt-2">
-          ₹{totalCollected.toLocaleString('en-IN')}
-        </p>
-
+        <strong><Amount value={totalCollected}/></strong>
         <p className="text-xs font-medium text-white/75 mt-2">
           {sortedPayments.length} {sortedPayments.length === 1 ? 'transaction' : 'transactions'}
           {billingMonthFilter !== 'All'
@@ -171,25 +169,12 @@ const Payments: React.FC = () => {
         <button
           type="button"
           onClick={() => setIsRecordOpen(true)}
-          className="mt-5 w-full h-12 px-5 rounded-full bg-white hover:bg-white/95 active:scale-[0.99] text-[#14151A] font-semibold text-sm flex items-center justify-between shadow-sm transition-all"
+          className="mt-2 w-full h-11 px-5 rounded-full bg-white hover:bg-white/95 active:scale-[0.99] text-[#14151A] font-semibold text-sm flex items-center justify-between shadow-sm transition-all"
         >
           <Plus className="size-4 shrink-0" />
           <span>Record payment</span>
           <ArrowRight className="size-4 shrink-0" />
         </button>
-      </div>
-
-      <Breakdown label="By payment method" entries={sortedPayments.map(p => [p.method || 'Other', p.amount])}/>
-      {/* Search Pill */}
-      <div className="relative">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
-        <input
-          type="text"
-          placeholder="Search tenant, room or payment mode"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full h-11 pl-11 pr-4 rounded-full bg-card border border-border/70 text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-ring/30 transition-all"
-        />
       </div>
 
       {/* Section Header & Rent Month Filter Pill */}
@@ -222,7 +207,7 @@ const Payments: React.FC = () => {
       </div>
 
       {daily.length > 1 && (
-        <section className="rounded-3xl bg-card border border-border p-4">
+        <section className="paper">
           <h3 className="text-sm font-semibold">Recent collection days</h3>
           <p className="text-xs text-muted-foreground">By receipt date · tap a bar for transactions</p>
           <div className="flex gap-1 mt-3">
@@ -240,6 +225,19 @@ const Payments: React.FC = () => {
           </div>
         </section>
       )}
+
+      <Breakdown label="By payment method" entries={sortedPayments.map(p => [p.method || 'Other', p.amount])}/>
+      {/* Search Pill */}
+      <div className="relative">
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+        <input
+          type="text"
+          placeholder="Search tenant, room or payment mode"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="w-full h-11 pl-11 pr-4 rounded-full bg-card border border-border/70 text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-ring/30 transition-all"
+        />
+      </div>
 
       {/* Grouped Transactions by Payment Date */}
       {groupedByDate.length === 0 ? (

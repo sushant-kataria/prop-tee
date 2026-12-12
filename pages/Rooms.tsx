@@ -1,4 +1,4 @@
-import { Capacity } from '../components/OwnerInsights';
+
 import React, { useMemo, useState } from 'react';
 import { RoomStatus, Room, Tenant } from '../types';
 import {
@@ -222,7 +222,7 @@ const Rooms: React.FC = () => {
             Rooms
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Occupancy and room management.
+            Live availability by floor
           </p>
         </div>
 
@@ -237,32 +237,14 @@ const Rooms: React.FC = () => {
         </button>
       </div>
 
-      {/* Live Occupancy Lavender Hero Card */}
-      <div className="rounded-[28px] bg-[var(--lavender)] p-5 sm:p-6 shadow-xs space-y-3">
-        <p className="text-xs font-semibold text-[var(--lavender-foreground)]/80">
-          LIVE OCCUPANCY
-        </p>
-
-        <div className="grid grid-cols-2 gap-4 items-center">
-          <div>
-            <p className="text-[clamp(2.35rem,11.3vw,3.25rem)] font-semibold tracking-tight leading-none tabular-nums text-foreground">
-              {summary.totalRooms.toLocaleString('en-IN')}
-            </p>
-            <p className="text-xs sm:text-sm font-medium text-muted-foreground mt-2">
-              Total rooms
-            </p>
-          </div>
-
-          <div className="pl-4 sm:pl-6 border-l border-[var(--lavender-foreground)]/15">
-            <p className="text-[clamp(2.35rem,11.3vw,3.25rem)] font-semibold tracking-tight leading-none tabular-nums text-foreground">
-              {summary.totalVacantBeds.toLocaleString('en-IN')}
-            </p>
-            <p className="text-xs sm:text-sm font-medium text-muted-foreground mt-2">
-              Vacant beds
-            </p>
-          </div>
+      <div className="figure sage">
+        <span className="kicker">Vacant beds</span>
+        <strong>{summary.totalVacantBeds}</strong>
+        <small>{summary.totalRooms} rooms · {summary.occupied} beds in use</small>
+        <div className="flex gap-1 w-full mt-2" aria-hidden="true">
+          {Array.from({length: Math.min(80,summary.occupied+summary.totalVacantBeds)}, (_,i) =>
+            <span key={i} className={'h-2 flex-1 rounded-full '+(i < Math.round(summary.occupied * Math.min(1,80/(summary.occupied+summary.totalVacantBeds))) ? 'bg-primary' : 'bg-card')}/>)}
         </div>
-        <Capacity label="Beds in use" used={summary.occupied} total={summary.occupied + summary.totalVacantBeds}/>
       </div>
       <label className="flex items-center justify-between gap-3 text-sm font-medium">
         Vacancies by floor
@@ -352,7 +334,7 @@ const Rooms: React.FC = () => {
       </div>
 
       {/* Grouped Room Directory Card */}
-      <div className="rounded-[28px] bg-card border border-border/70 divide-y divide-border/70 shadow-xs overflow-hidden">
+      <div className="grid gap-3 xl:grid-cols-2">
         {loading ? (
           <ListRowsSkeleton rows={7} />
         ) : filteredRooms.length === 0 ? (
@@ -369,7 +351,8 @@ const Rooms: React.FC = () => {
               <div
                 key={room.id}
                 onClick={() => setSelectedRoom(room)}
-                className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/40 active:bg-accent/60 transition-colors cursor-pointer group"
+                role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' && e.currentTarget === e.target) setSelectedRoom(room); }}
+                className="paper flex items-center justify-between gap-3 cursor-pointer group"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div
@@ -394,6 +377,9 @@ const Rooms: React.FC = () => {
                     </p>
                     <p className="text-xs text-muted-foreground truncate mt-0.5">
                       {room.type} · Floor {room.floor}
+                    </p>
+                    <p className="flex gap-1 mt-2" aria-label={effectiveOccupied+' of '+cap+' beds used'}>
+                      {Array.from({length: Math.min(cap,24)}, (_,i) => <span key={i} className={'h-1.5 w-6 rounded-full '+(i<effectiveOccupied?'bg-primary':'bg-secondary border border-border')}/>)}
                     </p>
                   </div>
                 </div>

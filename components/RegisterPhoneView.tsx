@@ -1,3 +1,4 @@
+import { Amount } from '../components/OwnerWorkspace';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarClock, ChevronLeft, ChevronRight, Pencil, Phone, Plus, Search, UserRound } from 'lucide-react';
 import EditPaymentSheet from './EditPaymentSheet';
@@ -204,28 +205,15 @@ const RegisterPhoneView: React.FC<Props> = ({
         </button>
       </div>
 
-      <div className="rounded-[20px] bg-card border border-border px-5 py-4 space-y-3">
-        <div>
-          <p className="text-sm text-muted-foreground">Collected</p>
-          <p className="text-[34px] leading-tight font-semibold tracking-tight text-foreground">{rupees(stats.totalPaid)}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => onFilter('Pending')}
-            className={`h-9 px-3.5 rounded-full text-sm font-medium ${TONE.due}`}
-          >
-            {rupees(stats.totalPending)} due · {stats.pendingCount}
-          </button>
-          <span className="h-9 px-3.5 rounded-full text-sm bg-secondary text-foreground/80 inline-flex items-center">
-            Cash {rupees(stats.cash)}
-          </span>
-          <span className="h-9 px-3.5 rounded-full text-sm bg-secondary text-foreground/80 inline-flex items-center">
-            UPI {rupees(upiTotal)}
-          </span>
-        </div>
+      <button type="button" className="figure sage w-full" onClick={() => onFilter('Pending')}>
+        <span className="kicker">Outstanding rent</span>
+        <strong><Amount value={stats.totalPending}/></strong>
+        <small>{stats.pendingCount} unpaid · {rupees(stats.totalPaid)} collected ›</small>
+      </button>
+      <div className="paper split">
+        <div><small>Cash</small><b>{rupees(stats.cash)}</b></div>
+        <div><small>UPI</small><b>{rupees(upiTotal)}</b></div>
       </div>
-
       <label className="flex items-center gap-2.5 h-13 rounded-full bg-card border border-border px-4">
         <Search className="size-5 text-muted-foreground shrink-0" aria-hidden="true" />
         <input

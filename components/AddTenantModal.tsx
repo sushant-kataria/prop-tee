@@ -1,3 +1,4 @@
+import { getDemoTableData } from '../lib/demoData';
 import React, { useState, useEffect } from 'react';
 import { X, Save, Loader2, User, Phone, Mail, Home, Calendar, IndianRupee } from 'lucide-react';
 import { RoomStatus, Room } from '../types';
@@ -33,7 +34,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
   useEffect(() => {
     if (isOpen) {
       fetchRooms();
-      loadRentRates().then(setRates);
+      if (!isDemo) loadRentRates().then(setRates);
       setRentChoice({ occupancy: 'bed', usesGeyser: false, customRent: '' });
       setFormData({
         name: '',
@@ -45,12 +46,12 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
       });
       setError('');
     }
-  }, [isOpen]);
+  }, [isOpen, isDemo]);
 
   const fetchRooms = async () => {
     setLoadingRooms(true);
     try {
-      const res = await apiRequest<{ data: any[] }>('/admin/table?name=rooms');
+      const res = isDemo ? { data: getDemoTableData('rooms') } : await apiRequest<{ data: any[] }>('/admin/table?name=rooms');
       const data = res?.data || [];
 
       const mappedRooms: Room[] = data

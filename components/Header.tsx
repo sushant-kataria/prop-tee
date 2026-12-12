@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Search, Bell, Sparkles, Menu, LogOut, Check, CreditCard, AlertCircle, FileText, MessageSquare, ChevronRight } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSupabase } from '../hooks/useSupabase';
 import ThemeToggle from './ThemeToggle';
@@ -24,8 +24,9 @@ interface HeaderProps {
 
 const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
   const navigate = useNavigate();
-  const { signOut, user, role } = useAuth();
+  const { signOut, user, role, isDemo } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
+  const location = useLocation();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [searchValue, setSearchValue] = useState('');
   const [clearedTimestamp, setClearedTimestamp] = useState<number>(() => {
@@ -200,22 +201,21 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
           aria-label="Open menu"
           className="size-10 rounded-full bg-card border border-border/80 shadow-xs flex items-center justify-center text-foreground shrink-0 active:scale-95 transition-transform"
         >
-          <Menu className="size-4" />
+          <span className="font-bold text-sm">AP</span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => navigate(role === 'owner' ? '/dashboard' : '/my-dashboard')}
-          className="px-4 py-2 rounded-full bg-card border border-border/80 shadow-xs text-[13px] font-semibold tracking-tight text-foreground truncate max-w-[180px]"
-        >
-          Ashirwad PG
+        <button type="button" className="flex-1 text-left" onClick={() => navigate(role === 'owner' ? '/dashboard' : '/my-dashboard')}>
+          <b className="block text-xs uppercase tracking-wide">Ashirwad PG</b>
+          <span className="text-xs text-muted-foreground capitalize">{role} workspace</span>
         </button>
-
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          {isDemo && <span className="workspace-tag">Demo data</span>}
           {role === 'owner' ? (
             <button
               type="button"
-              onClick={() => setMobileSearchOpen((v) => !v)}
+              onClick={() => {
+                if (location.pathname === '/dashboard') window.dispatchEvent(new Event('owner-find'));
+                else setMobileSearchOpen(v => !v);
+              }}
               aria-label="Search tenants or rooms"
               className="size-10 rounded-full bg-card border border-border/80 shadow-xs flex items-center justify-center text-foreground active:scale-95 transition-transform"
             >

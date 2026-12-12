@@ -1,3 +1,4 @@
+import ThemeToggle from '../components/ThemeToggle';
 import React, { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { SettingsData } from '../types';
@@ -94,15 +95,14 @@ const Settings: React.FC = () => {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      <div>
-         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-         <p className="text-sm text-muted-foreground">Manage your PG details and preferences.</p>
+      <div className="figure sage">
+        <span className="kicker">Property and account</span>
+        <h1>Settings</h1>
+        <small>{settings.pgName || 'Ashirwad PG'}</small>
       </div>
-
-      <Card>
-        <CardContent className="pt-6">
-        <form onSubmit={handleSave} className="space-y-6">
-          <h2 className="text-lg font-semibold border-b border-border pb-2">Property</h2>
+      <div className="paper flex items-center justify-between"><b>Appearance</b><ThemeToggle size={28}/></div>
+        <form onSubmit={handleSave} className="space-y-3">
+          <details className="paper space-y-4"><summary className="text-base font-semibold cursor-pointer">Property details</summary>
           <div className="space-y-2">
             <Label>PG Name</Label>
             <Input
@@ -121,7 +121,8 @@ const Settings: React.FC = () => {
             />
           </div>
 
-          <h2 className="text-lg font-semibold border-b border-border pb-2">Manager</h2>
+          </details>
+          <details className="paper space-y-4"><summary className="text-base font-semibold cursor-pointer">Manager contact</summary>
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="space-y-2">
                 <Label>Manager Name</Label>
@@ -141,7 +142,8 @@ const Settings: React.FC = () => {
             </div>
           </div>
 
-          <h2 className="text-lg font-semibold border-b border-border pb-2">Billing</h2>
+          </details>
+          <details className="paper space-y-4"><summary className="text-base font-semibold cursor-pointer">Billing and rent rates</summary>
           <div className="space-y-2">
             <Label>Default Rent Payment Day</Label>
             <Input
@@ -192,20 +194,18 @@ const Settings: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-2">
-             <Button type="submit">
+          </details>
+          <div>
+             <Button className="h-12 rounded-2xl w-full" type="submit">
                 <Save className="size-4" />
                 Save Changes
              </Button>
           </div>
         </form>
-        </CardContent>
-      </Card>
 
-      <Card>
-        <CardContent className="pt-6 space-y-3">
+      <details className="paper space-y-4"><summary className="font-semibold cursor-pointer">Apply rates to tenants</summary>
           <div>
-            <h2 className="text-base font-semibold">Apply rates to tenants</h2>
+
             <p className="text-xs text-muted-foreground">
               After you change the rates, check which tenants' rent would change. Tenants with a custom rent are left alone.
               This month's dues stay as they are, and the new rents start next month.
@@ -235,8 +235,7 @@ const Settings: React.FC = () => {
               </Button>
             )}
           </div>
-        </CardContent>
-      </Card>
+      </details>
     </div>
   );
 };

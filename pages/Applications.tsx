@@ -322,7 +322,7 @@ const Applications: React.FC = () => {
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">Applications & KYC</h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Share prefilled application links with current tenants or review new signups & PVR forms.
+            Applications, verification and resident links
           </p>
         </div>
 
@@ -344,9 +344,13 @@ const Applications: React.FC = () => {
         </Button>
       </div>
 
-      {/* Filter Tabs + Search */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5 p-1 bg-secondary/40 rounded-lg border border-border w-fit">
+      <div className="figure sage">
+        <span className="kicker">Needs review</span>
+        <strong>{tabCounts.new + tabCounts.pending}</strong>
+        <small>{tabCounts.new} new applications · {tabCounts.pending} missing KYC forms</small>
+      </div>
+      <div className="space-y-4">
+        <div className="paper entries !py-0">
           {tabItems.map((item) => (
             <button
               key={item.id}
@@ -356,25 +360,19 @@ const Applications: React.FC = () => {
                 setTab(item.id);
                 setTabChosen(true);
               }}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                tab === item.id
-                  ? 'bg-background shadow text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
+              className="entry w-full text-left aria-pressed:font-bold">
               {item.label}
-              <span className="ml-1 tabular-nums opacity-70">{tabCounts[item.id]}</span>
+              <span className={tab === item.id ? 'workspace-tag' : 'text-muted-foreground'}>{tabCounts[item.id]} ›</span>
             </button>
           ))}
         </div>
-
         <div className="relative w-full sm:w-64">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
           <Input
             placeholder="Search name, room, mobile..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-8 h-8 text-xs"
+            className="pl-8 h-11 rounded-2xl"
           />
         </div>
       </div>

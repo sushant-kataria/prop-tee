@@ -1,13 +1,11 @@
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import AddTenantModal from '../components/AddTenantModal';
 import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
-import { 
-  Users, IndianRupee, PieChart, AlertCircle, TrendingUp, ArrowRight, 
-  Loader2, Download, Calendar, Phone, MessageSquare, BedDouble, CheckCircle2, 
-  ExternalLink, Search, Sparkles, X, ChevronRight, ChevronDown, MessageCircle, QrCode
-} from 'lucide-react';
-import { useNavigate, Link, useSearchParams } from 'react-router-dom';
-import { Choices, Capacity, rupees } from '../components/OwnerInsights';
+import { ChevronRight, ChevronDown, Download, Calendar, Search, X, Users, BedDouble, IndianRupee, CheckCircle2, MessageCircle, AlertCircle, Sparkles, ArrowRight, Phone, Loader2 } from 'lucide-react';
+import { Amount, Trend, OwnerSheet, Entry } from '../components/OwnerWorkspace';
+import { feedback } from '../lib/feedback';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Choices, rupees } from '../components/OwnerInsights';
 
 // The chart library is large, so it loads after the rest of the home screen.
 const RevenueChart = lazy(() => import('../components/RevenueChart'));
@@ -26,22 +24,15 @@ import { computeTenantBalanceSummary, TenantBalanceSummary } from '../lib/balanc
 import { dueMonthsText, rentReminderLink, rentReminderText } from '../lib/rentReminder';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card } from '@/components/ui/card';
+
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+
 import { toast } from '../lib/toast';
 import { PageSkeleton } from '@/components/ui/skeleton';
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const { role } = useAuth();
   const { data: tenants, loading: l1 } = useSupabase<Tenant>('tenants');
   const { data: rooms, loading: l2 } = useSupabase<Room>('rooms');
@@ -55,17 +46,20 @@ const Dashboard: React.FC = () => {
   const openComplaints = complaints.filter((c) => c.status !== 'Resolved').length;
   const newApplications = applications.filter((a) => a.application_status === 'pending').length;
   const claimsRef = React.useRef<HTMLDivElement>(null);
-  const greeting = (() => {
-    const h = new Date().getHours();
-    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  })();
-  
-  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7)); // YYYY-MM
+  const today = new Date();
+  const thisMonth = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2,'0');
+  const [selectedMonth, setSelectedMonth] = useState(thisMonth); // YYYY-MM
 
   // Drilldown Modal States
   const [activeModal, setActiveModal] = useState<'tenants' | 'collection' | 'occupancy' | 'dues' | null>(null);
   const [tenantSearchQuery, setTenantSearchQuery] = useState('');
   const [globalSearch, setGlobalSearch] = useState('');
+  const [findOpen, setFindOpen] = useState(false);
+  useEffect(() => {
+    const toggle = () => setFindOpen(open => !open);
+    window.addEventListener('owner-find', toggle);
+    return () => window.removeEventListener('owner-find', toggle);
+  }, []);
   const [viewingTenant, setViewingTenant] = useState<Tenant | null>(null);
   const [viewingRoom, setViewingRoom] = useState<Room | null>(null);
   const [breakdownTarget, setBreakdownTarget] = useState<{ tenant: Tenant; summary: TenantBalanceSummary } | null>(null);
@@ -88,7 +82,7 @@ const Dashboard: React.FC = () => {
 
   const formattedMonthName = useMemo(() => {
     try {
-      return new Date(selectedMonth + '-01').toLocaleString('default', { month: 'long', year: 'numeric' });
+      return new Date(selectedMonth + '-01T12:00:00').toLocaleString('default', { month: 'long', year: 'numeric' });
     } catch {
       return selectedMonth;
     }
@@ -157,10 +151,12 @@ const Dashboard: React.FC = () => {
   }, [unpaidTenantsList]);
 
   const [quickAction, setQuickAction] = useState<'pay' | 'add' | null>(null);
+  const [review, setReview] = useState(false);
   const [scope, setScope] = useState('Current');
   const [dueFilter, setDueFilter] = useState('All');
   const [methodFilter, setMethodFilter] = useState('All');
   React.useEffect(() => {
+    setReview(false);
     setScope('Current');
     setTenantSearchQuery('');
     setMethodFilter('All');
@@ -169,6 +165,7 @@ const Dashboard: React.FC = () => {
   const paymentTypes = [...new Set(currentMonthPayments.map(p => p.method || 'Other'))];
   const receipts = currentMonthPayments.filter(p => methodFilter === 'All' || (p.method || 'Other') === methodFilter);
   const visibleDues = unpaidTenantsList.filter(t => {
+    if (dueFilter === 'This month') return t.summary.currentMonthBalance > 0;
     if (dueFilter === 'Partial') return t.paidThisMonth > 0 && t.summary.currentMonthBalance > 0;
     if (dueFilter === 'Earlier') return t.summary.previousPendingTotal > 0;
     if (dueFilter === 'Follow-up') return t.followup_date || t.followup_label;
@@ -176,7 +173,7 @@ const Dashboard: React.FC = () => {
   });
   const previous = unpaidTenantsList.reduce((sum,t) => sum + t.summary.previousPendingTotal, 0);
   const filteredTenants = useMemo(() => {
-    const scoped = tenants.filter(t => scope === 'Former' ? t.status === 'Left'
+    const scoped = scope === 'All' ? tenants : tenants.filter(t => scope === 'Former' ? t.status === 'Left'
       : scope === 'Notice' ? t.status === 'Notice Period' : t.status !== 'Left');
     const q = tenantSearchQuery.toLowerCase().trim();
     if (!q) return scoped;
@@ -308,22 +305,24 @@ const Dashboard: React.FC = () => {
     }
   };
 
-  if (isLoading) {
-    return (
-      <PageSkeleton />
-    );
+  const close = () => setActiveModal(null);
+  const go = (path: string) => { close(); navigate(path); };
+  const receiptDays = new Map<string, Payment[]>();
+  for (const payment of receipts) {
+    const day = payment.date?.slice(0,10) || '';
+    if (!receiptDays.has(day)) receiptDays.set(day, []);
+    receiptDays.get(day)!.push(payment);
   }
+  const notice = tenants.filter(t => t.status === 'Notice Period').length;
+  const monthName = new Date(selectedMonth + '-01T12:00:00').toLocaleString('en-IN',{month:'long'});
+  if (isLoading) return <PageSkeleton />;
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300 pb-28 md:pb-12">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div>
-          <h1 className="text-[30px] leading-tight font-semibold tracking-tight text-foreground">{greeting}</h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Here's how <span className="font-medium text-foreground">{formattedMonthName}</span> looks
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <div className="space-y-4 pb-8">
+      <div>
+        <h1>{monthName} overview</h1>
+        <div className="flex items-center gap-2 mt-2 overview-date">
+          <span className="mr-auto text-sm text-muted-foreground">{selectedMonth === thisMonth ? 'Month to date' : 'Billing month'}</span>
           {/* Month Selector Button */}
           <div className="relative">
             <Button
@@ -333,14 +332,14 @@ const Dashboard: React.FC = () => {
               className="h-8 sm:h-9 px-2.5 sm:px-3 text-xs font-semibold gap-1.5 bg-card border-border hover:bg-accent shadow-sm"
             >
               <Calendar className="size-3.5 text-muted-foreground" />
-              <span>{formattedMonthName}</span>
+              <span>{monthName.slice(0,3)} {selectedMonth.slice(0,4)}</span>
               <ChevronDown className="size-3 text-muted-foreground ml-0.5" />
             </Button>
             <input
               type="month"
               value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              max={new Date().toISOString().slice(0, 7)}
+              onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
+              max={thisMonth}
               className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               title="Select Month"
             />
@@ -360,38 +359,11 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      <section aria-label="Property overview" className="grid gap-3 lg:grid-cols-2">
-        <button type="button" className="money-panel text-left flex flex-col justify-center" onClick={() => setActiveModal('collection')}>
-          <span className="flex w-full justify-between text-sm font-medium">Collections · {formattedMonthName}<ArrowRight size={18}/></span>
-          <strong key={selectedMonth}>{rupees(monthlyRevenue)}</strong>
-          <span className="text-sm text-white/80">{currentMonthPayments.length} {currentMonthPayments.length === 1 ? "payment" : "payments"} · by billing month</span>
-        </button>
-        <div className="rounded-3xl border border-border bg-card divide-y divide-border px-4">
-          {([
-            ['dues', 'Outstanding dues', rupees(totalDues), unpaidTenantsList.length + ' current tenants'],
-            ['tenants', 'Current tenants', totalTenants, activeTenantsList.length + ' active'],
-            ['occupancy', 'Room occupancy', totalRooms ? occupancyRate + '%' : '—', bedStats.vacantBeds + ' beds free'],
-          ] as const).map(([id, title, value, hint]) => (
-            <button type="button" key={id} onClick={() => setActiveModal(id)}
-              className="flex items-center justify-between gap-2 text-left w-full py-3">
-              <span className="text-sm font-medium">{title}<span className="block text-xs text-muted-foreground">{hint}</span></span>
-              <span className="flex gap-2 items-center font-semibold text-lg">{value}<ArrowRight size={15}/></span>
-            </button>
-          ))}
-        </div>
-      </section>
-      {role === 'owner' && <div className="flex gap-2">
-        <button type="button" className="rounded-full bg-primary text-primary-foreground h-11 px-4 flex-1 sm:flex-none text-sm font-semibold" onClick={() => setQuickAction('pay')}>Record payment</button>
-        <button type="button" className="rounded-full bg-card border border-border h-11 px-4 flex-1 sm:flex-none text-sm font-semibold" onClick={() => setQuickAction('add')}>Add tenant</button>
-        {quickAction === 'pay' && <RecordPaymentModal isOpen tenantsList={tenants} defaultMonth={selectedMonth} onClose={() => setQuickAction(null)}/>}
-        {quickAction === 'add' && <AddTenantModal isOpen onClose={() => setQuickAction(null)}/>}
-      </div>}
-
-      <div className="relative">
+      {findOpen && <div className="relative ">
         <div className="relative">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
-            placeholder="Find a tenant or room"
+            autoFocus placeholder="Find a tenant or room"
             value={globalSearch}
             onChange={(e) => setGlobalSearch(e.target.value)}
             className="pl-10 pr-9 h-11 text-sm bg-card border-border shadow-sm rounded-2xl"
@@ -408,7 +380,7 @@ const Dashboard: React.FC = () => {
 
         {/* Real-time Global Search Results Dropdown */}
         {globalSearch.trim() && (
-          <div className="absolute top-full left-0 right-0 z-30 mt-1.5 bg-background/95 backdrop-blur-md rounded-xl border border-border shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 max-h-[75vh] flex flex-col">
+          <div className="absolute top-full left-0 right-0 z-40 mt-1.5 bg-background/95 backdrop-blur-md rounded-xl border border-border shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 max-h-[75vh] flex flex-col">
             <div className="p-2.5 bg-secondary/40 border-b border-border flex items-center justify-between text-xs text-muted-foreground">
               <span>
                 Search results for "<strong className="text-foreground">{globalSearch}</strong>"
@@ -537,7 +509,45 @@ const Dashboard: React.FC = () => {
             </div>
           </div>
         )}
-      </div>
+      </div>}
+      <section aria-label="Property overview" className="overview">
+        <button type="button" aria-label="Collections" className="figure pine" onClick={() => { feedback(); setActiveModal('collection'); }}>
+          <span className="kicker">Collected · billing month</span>
+          <strong><Amount value={monthlyRevenue}/></strong>
+          <small>{currentMonthPayments.length} {currentMonthPayments.length === 1 ? 'payment' : 'payments'} · View collection ›</small>
+        </button>
+        <button type="button" aria-label="Outstanding dues" className="paper due-line" onClick={() => { feedback(); setActiveModal('dues'); }}>
+          <span><b>Outstanding dues</b><small>Current rent + earlier arrears</small></span>
+          <b className="amber">{rupees(totalDues)}</b>
+        </button>
+        <div className="overview-pair">
+          <button type="button" className="paper" onClick={() => { feedback(); setActiveModal('tenants'); }}>
+            Current tenants <ChevronRight/><strong>{totalTenants}</strong>
+            <small>{activeTenantsList.length} active · {notice} on notice</small>
+          </button>
+          <button type="button" className="paper" onClick={() => { feedback(); setActiveModal('occupancy'); }}>
+            Room occupancy <ChevronRight/><strong>{totalRooms ? occupancyRate + '%' : '—'}</strong>
+            <small>{occupiedRooms}/{totalRooms} rooms · {bedStats.vacantBeds} beds free</small>
+          </button>
+        </div>
+        <Trend key={selectedMonth} month={selectedMonth} payments={payments}/>
+      </section>
+      {role !== 'tenant' && (
+        <PromisedPaymentsCard
+          tenants={tenants}
+          payments={payments}
+          roomHistory={roomHistory}
+          onOpenTenant={setViewingTenant}
+        />
+      )}
+
+
+      {role === 'owner' && <div className="flex gap-2">
+        <button type="button" className="rounded-full bg-primary text-primary-foreground h-11 px-4 flex-1 sm:flex-none text-sm font-semibold" onClick={() => setQuickAction('pay')}>Record payment</button>
+        <button type="button" className="rounded-full bg-card border border-border h-11 px-4 flex-1 sm:flex-none text-sm font-semibold" onClick={() => setQuickAction('add')}>Add tenant</button>
+        {quickAction === 'pay' && <RecordPaymentModal isOpen tenantsList={tenants} defaultMonth={selectedMonth} onClose={() => setQuickAction(null)}/>}
+        {quickAction === 'add' && <AddTenantModal isOpen onClose={() => setQuickAction(null)}/>}
+      </div>}
 
       {/* Status pills: the few things that need a look, one tap each */}
       <div className="empty:hidden -mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
@@ -593,15 +603,6 @@ const Dashboard: React.FC = () => {
 
 
 
-      {role !== 'tenant' && (
-        <PromisedPaymentsCard
-          tenants={tenants}
-          payments={payments}
-          roomHistory={roomHistory}
-          onOpenTenant={setViewingTenant}
-        />
-      )}
-
       {/* Chart and Recent Tenants */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
@@ -619,440 +620,100 @@ const Dashboard: React.FC = () => {
         />
       </div>
 
-      {/* ========================================================================= */}
-      {/* DRILLDOWN MODAL 1: TOTAL TENANTS */}
-      {/* ========================================================================= */}
-      <Dialog open={activeModal === 'tenants'} onOpenChange={(open) => !open && setActiveModal(null)}>
-        <DialogContent className="owner-drill sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
-          <DialogHeader className="space-y-1.5 pr-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <Users className="size-4" />
-                </div>
-                <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
-                  {scope} tenants ({filteredTenants.length})
-                </DialogTitle>
-              </div>
-              <Button size="sm" variant="outline" className="text-xs h-7 self-start sm:self-auto gap-1 px-2.5" onClick={() => { setActiveModal(null); navigate('/tenants'); }}>
-                Manage in Tenants <ExternalLink className="size-3" />
-              </Button>
-            </div>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Current includes active tenants and those on notice.
-            </DialogDescription>
-          </DialogHeader>
+      <OwnerSheet tag="People" title="Current tenants" open={activeModal === 'tenants'} close={close}
+        description={totalTenants + ' current · ' + (tenants.length-totalTenants) + ' former · ' + tenants.length + ' all-time records'}
+        footer={<button onClick={() => go('/tenants')}>Manage in Tenants</button>}>
+        <Choices label="Tenant status" options={['Current','Notice','Former','All']} value={scope} onChange={setScope}/>
+        <Input className="h-11 rounded-2xl bg-card" aria-label="Search residents" placeholder="Search name, room or phone"
+          value={tenantSearchQuery} onChange={e => setTenantSearchQuery(e.target.value)}/>
+        <h3 className="list-heading">{scope} residents <span>{filteredTenants.length} shown</span></h3>
+        <div className="paper entries">
+          {filteredTenants.map(t => <Entry key={t.id} initial title={t.name || 'Resident'} amount={t.status}
+            detail={'Room ' + (t.roomNumber || '—') + ' · ' + rupees(Number(t.rentAmount || 0)) + '/month'}
+            onClick={() => { close(); setViewingTenant(t); }}/>)}
+          {!filteredTenants.length && <p>No matching residents.</p>}
+        </div>
+      </OwnerSheet>
 
-          {/* Quick stats & search */}
-          <div className="flex flex-col sm:flex-row gap-2 pt-1">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-              <Input
-                placeholder="Search by name, room, phone, or status..."
-                value={tenantSearchQuery}
-                onChange={(e) => setTenantSearchQuery(e.target.value)}
-                className="pl-8 h-8 text-xs"
-              />
-            </div>
-            <Choices label="Tenant status" options={['Current','Notice','Former']} value={scope} onChange={setScope} />
+      <OwnerSheet tag="Money" title="Monthly collection" open={activeModal === 'collection'} close={close}
+        description={'Payments allocated to ' + formattedMonthName}
+        footer={<button onClick={() => go('/payments')}>Open Payments</button>}>
+        <div className="figure pine">
+          <span className="kicker">{methodFilter === 'All' ? 'Total received' : methodFilter}</span>
+          <strong><Amount value={receipts.reduce((sum,p) => sum + Number(p.amount || 0),0)}/></strong>
+          <small>{receipts.length} {receipts.length === 1 ? 'transaction' : 'transactions'} · grouped by receipt date</small>
+        </div>
+        {paymentTypes.length > 1 && <Choices label="Payment methods" options={['All', ...paymentTypes]} value={methodFilter} onChange={setMethodFilter}/>}
+        {[...receiptDays].map(([day, items]) => <div key={day}>
+          <h3 className="list-heading">{day ? new Date(day + 'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'}) : 'Undated'}
+            <span>{rupees(items.reduce((sum,p) => sum + Number(p.amount || 0),0))}</span>
+          </h3>
+          <div className="paper entries">
+            {items.map(p => <Entry key={p.id} initial title={tenants.find(t => String(t.id) === String(p.tenantId))?.name || p.tenantName || 'Resident'}
+              detail={[p.method || 'Other',p.type,p.room_number && 'Room '+p.room_number].filter(Boolean).join(' · ')}
+              amount={'+' + rupees(Number(p.amount))}/>)}
           </div>
+        </div>)}
+        {!receipts.length && <p>No payments recorded for this selection.</p>}
+      </OwnerSheet>
 
-          <Separator className="my-1.5" />
-
-          {/* Tenant List */}
-          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-            {filteredTenants.length === 0 ? (
-              <p className="text-center py-8 text-xs text-muted-foreground">No matching tenants found.</p>
-            ) : (
-              filteredTenants.map(t => (
-                <button type="button" key={t.id} onClick={() => { setActiveModal(null); setViewingTenant(t); }}
-                  className="w-full text-left p-3 rounded-xl border border-border bg-card hover:bg-accent/40 transition-colors flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="size-8 rounded-full bg-secondary flex items-center justify-center font-semibold text-xs shrink-0">
-                      {(t.name || 'U').charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground mt-0.5">
-                        <span className="font-medium text-foreground">Room {t.roomNumber || 'N/A'}</span>
-                        <span>•</span>
-                        <span>₹{Number(t.rentAmount || 0).toLocaleString('en-IN')}/mo</span>
-                        {t.phone && (
-                          <>
-                            <span>•</span>
-                            <span className="font-mono text-xs">•••• {t.phone.slice(-4)}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Badge variant={t.status === 'Active' ? 'default' : t.status === 'Notice Period' ? 'secondary' : 'outline'} className="text-xs">
-                      {t.status || 'Active'}
-                    </Badge>
-                  </div>
-                </button>
-              ))
-            )}
+      <OwnerSheet tag="Rooms & beds" title="Occupancy" open={activeModal === 'occupancy'} close={close}
+        description="Live availability · bed counts exclude maintenance rooms"
+        footer={<button onClick={() => go('/rooms')}>Manage Rooms</button>}>
+        <div className="figure sage"><span className="kicker">Ready to book</span>
+          <strong>{bedStats.vacantBeds} {bedStats.vacantBeds === 1 ? 'bed' : 'beds'}</strong>
+          <small>Across {vacantRoomsList.length} rooms with space</small>
+        </div>
+        <div className="paper split">
+          <div><span className="kicker">Room occupancy</span><b>{totalRooms ? occupancyRate + '%' : '—'}</b><small>{occupiedRooms} of {totalRooms} rooms</small></div>
+          <div><span className="kicker">Bed occupancy</span><b>{bedStats.totalBeds ? Math.round(100*bedStats.occupiedBeds/bedStats.totalBeds)+'%' : '—'}</b><small>{bedStats.occupiedBeds} of {bedStats.totalBeds} beds</small></div>
+        </div>
+        {[vacantRoomsList, occupiedRoomsList].map((group,i) => <div key={i}>
+          <h3 className="list-heading">{i ? 'Fully occupied' : 'Rooms with availability'}<span>{group.length} rooms</span></h3>
+          <div className="paper entries">
+            {group.map(({room,roomNum,cap,vacantCount}) => <Entry key={room.id} title={'Room '+roomNum}
+              detail={room.type + ' · ' + rupees(Number(room.price || 0)) + ' per bed'}
+              amount={vacantCount ? vacantCount + ' free' : 'Full'} note={(cap-vacantCount)+'/'+cap+' occupied'}
+              onClick={() => setViewingRoom(room)}/>)}
+            {!group.length && <p>No rooms in this group.</p>}
           </div>
-        </DialogContent>
-      </Dialog>
+        </div>)}
+      </OwnerSheet>
 
-      {/* ========================================================================= */}
-      {/* DRILLDOWN MODAL 2: MONTHLY COLLECTION */}
-      {/* ========================================================================= */}
-      <Dialog open={activeModal === 'collection'} onOpenChange={(open) => !open && setActiveModal(null)}>
-        <DialogContent className="owner-drill sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
-          <DialogHeader className="space-y-1.5 pr-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="size-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <IndianRupee className="size-4" />
-                </div>
-                <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
-                  Collection for {formattedMonthName}
-                </DialogTitle>
+      <OwnerSheet tag="Rent follow-up" title="Outstanding dues" open={activeModal === 'dues'} close={close}
+        description={'Current residents · through ' + formattedMonthName}
+        footer={<><button onClick={() => setDuesExportOpen(true)}>Export PDF</button>
+          <button onClick={() => setReview(!review)}>{review ? 'View balances' : 'Review reminders'}</button></>}>
+        <div className="figure sand"><span className="kicker">Total pending</span>
+          <strong><Amount value={totalDues}/></strong><small>{unpaidTenantsList.length} residents with a remaining balance</small>
+        </div>
+        <div className="paper split">
+          <div><small>{monthName} rent</small><b>{rupees(totalDues - previous)}</b></div>
+          <div><small>Earlier months</small><b>{rupees(previous)}</b></div>
+        </div>
+        <Choices label="Outstanding balances" options={['All','This month','Earlier','Partial','Follow-up']} value={dueFilter} onChange={setDueFilter}/>
+        <h3 className="list-heading">Residents with dues<span>{review ? 'Individual reminders' : 'Tap a balance'}</span></h3>
+        {review && <p className="text-sm">Review each message in WhatsApp before sending. It includes a payment link.</p>}
+        <div className="paper entries">
+          {visibleDues.map(t => <div key={t.id}>
+            <Entry initial title={t.name} detail={'Room '+t.roomNumber+' · '+(t.followup_label || (t.paidThisMonth ? 'Paid '+rupees(t.paidThisMonth) : 'No payment yet'))}
+              amount={rupees(t.dueAmount)} note={t.summary.previousPendingTotal > 0 ? 'Includes arrears' : monthName+' rent'}
+              onClick={() => setBreakdownTarget({tenant:t,summary:t.summary})}/>
+            {review && <div className="pb-3 text-sm">
+              {t.notes && <p className="mb-2">{t.notes}</p>}
+              <div className="flex justify-between items-center">
+                {t.phone && <a href={'tel:'+t.phone} className="underline p-2">Call</a>}
+                <button className="rounded-full bg-primary text-primary-foreground px-4 py-3" onClick={() => handleSendWhatsAppReminder(t)}>Open WhatsApp</button>
               </div>
-              <Button size="sm" variant="outline" className="text-xs h-7 self-start sm:self-auto gap-1 px-2.5" onClick={() => { setActiveModal(null); navigate('/payments'); }}>
-                Payments Page <ExternalLink className="size-3" />
-              </Button>
-            </div>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Payments allocated to {formattedMonthName}, sorted by receipt date.
-            </DialogDescription>
-          </DialogHeader>
-
-          {/* Collection Header Banner */}
-          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted-foreground font-medium">{methodFilter} · billing month</p>
-              <p className="text-xl sm:text-2xl font-semibold text-emerald-600 dark:text-emerald-400 font-mono">
-                {rupees(receipts.reduce((sum, p) => sum + Number(p.amount || 0), 0))}
-              </p>
-            </div>
-            <Badge variant="secondary" className="font-mono text-xs px-2 py-0.5">
-              {receipts.length} {receipts.length === 1 ? 'receipt' : 'receipts'}
-            </Badge>
-          </div>
-
-          <Separator className="my-1" />
-          {paymentTypes.length > 0 && <Choices label="Payment methods" options={['All', ...paymentTypes]} value={methodFilter} onChange={setMethodFilter}/>}
-          {/* Payment Transactions List */}
-          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-            {receipts.length === 0 ? (
-              <div className="text-center py-10 text-muted-foreground">
-                <IndianRupee className="size-8 mx-auto mb-2 opacity-40" />
-                <p className="text-xs">No payments recorded yet for {formattedMonthName}.</p>
-              </div>
-            ) : (
-              receipts.map(p => {
-                const tenant = tenants.find(t => t.id === p.tenantId);
-                return (
-                  <div key={p.id} className="p-3 rounded-xl border border-border bg-card flex items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="size-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-semibold text-xs shrink-0">
-                        <IndianRupee className="size-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-semibold text-xs sm:text-sm text-foreground truncate">
-                          {tenant?.name || 'Tenant #' + p.tenantId}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground mt-0.5">
-                          <span className="font-medium text-foreground">Room {tenant?.roomNumber || (tenant as any)?.room_number || 'N/A'}</span>
-                          <span>•</span>
-                          <span>{p.date ? new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'No date'}</span>
-                          <span>•</span>
-                          <span>{p.method || 'Other'}</span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="font-mono font-semibold text-sm sm:text-base text-emerald-600 dark:text-emerald-400">
-                        +₹{Number(p.amount || 0).toLocaleString('en-IN')}
-                      </p>
-                      <Badge variant="outline" className="text-xs h-4 py-0 px-1 mt-0.5">
-                        {p.type || 'Rent'}
-                      </Badge>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* ========================================================================= */}
-      {/* DRILLDOWN MODAL 3: OCCUPANCY & VACANT BEDS */}
-      {/* ========================================================================= */}
-      <Dialog open={activeModal === 'occupancy'} onOpenChange={(open) => !open && setActiveModal(null)}>
-        <DialogContent className="owner-drill sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
-          <DialogHeader className="space-y-1.5 pr-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <PieChart className="size-4" />
-                </div>
-                <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
-                  Room & Bed Occupancy
-                </DialogTitle>
-              </div>
-              <Button size="sm" variant="outline" className="text-xs h-7 self-start sm:self-auto gap-1 px-2.5" onClick={() => { setActiveModal(null); navigate('/rooms'); }}>
-                Manage Rooms <ExternalLink className="size-3" />
-              </Button>
-            </div>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Room totals include maintenance rooms. Bed counts exclude them.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="grid gap-4 bg-secondary/50 p-4 rounded-2xl">
-            <Capacity label="Rooms occupied" used={occupiedRooms} total={totalRooms}/>
-            <Capacity label="Beds occupied" used={bedStats.occupiedBeds} total={bedStats.totalBeds}/>
-          </div>
-
-          <Separator className="my-1" />
-
-          {/* Room List with Bed Status - Unoccupied First, then Occupied */}
-          <div className="flex-1 overflow-y-auto space-y-4 pr-1">
-            {rooms.length === 0 ? (
-              <p className="text-center py-8 text-xs text-muted-foreground">No rooms configured.</p>
-            ) : (
-              <>
-                {/* 1. Unoccupied / Available Rooms Section */}
-                {vacantRoomsList.length > 0 && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between px-1">
-                      <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                        <CheckCircle2 className="size-3.5" />
-                        Available Rooms ({vacantRoomsList.length} Rooms • {bedStats.vacantBeds} Free Beds)
-                      </p>
-                    </div>
-                    <div className="space-y-2">
-                      {vacantRoomsList.map(({ room, roomNum, roomTenants, cap, vacantCount, isFullyOccupied }) => (
-                        <div
-                          key={room.id}
-                          className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/10 transition-colors space-y-2 cursor-pointer group"
-                          onClick={() => setViewingRoom(room)}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <div className="size-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-semibold text-xs shrink-0">
-                                <BedDouble className="size-3.5" />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-semibold text-xs sm:text-sm text-foreground truncate group-hover:text-emerald-600">
-                                  Room {roomNum}
-                                </p>
-                                <p className="text-xs text-muted-foreground capitalize truncate">
-                                  {room.type || 'Standard'} • ₹{Number(room.price || 0).toLocaleString('en-IN')}/mo • {cap} beds total
-                                </p>
-                              </div>
-                            </div>
-                            <Badge variant="outline" className="text-xs shrink-0 border-emerald-500/50 text-emerald-600 dark:text-emerald-400 bg-background font-semibold">
-                              {vacantCount === cap ? 'All Beds Vacant' : `${vacantCount} Bed${vacantCount > 1 ? 's' : ''} Free`}
-                            </Badge>
-                          </div>
-
-                          {/* Occupants & Available Beds */}
-                          <div className="pl-9 space-y-1 text-xs">
-                            {roomTenants.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-1 text-muted-foreground">
-                                <span className="text-xs font-medium text-foreground">Current Occupants:</span>
-                                {roomTenants.map((t) => (
-                                  <span key={t.id} className="bg-secondary px-1.5 py-0.5 rounded text-xs font-medium text-foreground">
-                                    {t.name}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                            <p className="text-emerald-600 dark:text-emerald-400 font-medium text-xs flex items-center gap-1">
-                              <CheckCircle2 className="size-3 shrink-0" />
-                              {vacantCount} bed{vacantCount > 1 ? 's' : ''} ready for immediate booking
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* 2. Fully Occupied Rooms Section */}
-                {occupiedRoomsList.length > 0 && (
-                  <div className="space-y-2 pt-2">
-                    <div className="flex items-center justify-between px-1">
-                      <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-                        <Users className="size-3.5" />
-                        Fully Occupied Rooms ({occupiedRoomsList.length})
-                      </p>
-                    </div>
-                    <div className="space-y-2">
-                      {occupiedRoomsList.map(({ room, roomNum, roomTenants, cap }) => (
-                        <div
-                          key={room.id}
-                          className="p-3 rounded-xl border border-border bg-card hover:bg-accent/40 transition-colors space-y-2 cursor-pointer group"
-                          onClick={() => setViewingRoom(room)}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <div className="size-7 rounded-lg bg-secondary flex items-center justify-center font-semibold text-xs shrink-0">
-                                <BedDouble className="size-3.5" />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-semibold text-xs sm:text-sm text-foreground truncate group-hover:text-primary">
-                                  Room {roomNum}
-                                </p>
-                                <p className="text-xs text-muted-foreground capitalize truncate">
-                                  {room.type || 'Standard'} • {cap} beds total
-                                </p>
-                              </div>
-                            </div>
-                            <Badge variant="default" className="text-xs shrink-0">
-                              Fully Occupied
-                            </Badge>
-                          </div>
-
-                          {/* Occupants */}
-                          <div className="pl-9 space-y-1 text-xs">
-                            <div className="flex flex-wrap items-center gap-1 text-muted-foreground">
-                              <span className="text-xs font-medium text-foreground">Tenants:</span>
-                              {roomTenants.map((t) => (
-                                <span key={t.id} className="bg-secondary px-1.5 py-0.5 rounded text-xs font-medium text-foreground">
-                                  {t.name}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* ========================================================================= */}
-      {/* DRILLDOWN MODAL 4: PENDING DUES & WHATSAPP REMINDERS */}
-      {/* ========================================================================= */}
-      <Dialog open={activeModal === 'dues'} onOpenChange={(open) => !open && setActiveModal(null)}>
-        <DialogContent className="owner-drill sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
-          <DialogHeader className="space-y-1.5 pr-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="size-7 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
-                  <AlertCircle className="size-4" />
-                </div>
-                <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
-                  Pending Dues ({formattedMonthName})
-                </DialogTitle>
-              </div>
-              <div className="flex items-center gap-2 self-start sm:self-auto">
-                <Badge variant="destructive" className="font-mono text-xs px-2 py-0.5">
-                  ₹{totalDues.toLocaleString('en-IN')} Pending
-                </Badge>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setDuesExportOpen(true)}
-                  className="h-8 px-3 text-xs font-semibold gap-1.5"
-                >
-                  <Download className="size-3.5" />
-                  Export PDF
-                </Button>
-              </div>
-            </div>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Balances through {formattedMonthName}. WhatsApp reminders include a payment link.
-            </DialogDescription>
-          </DialogHeader>
-
-          <p className="text-sm">This month {rupees(totalDues - previous)} · Earlier {rupees(previous)}</p>
-          <Choices label="Outstanding balances" options={['All','Partial','Earlier','Follow-up']} value={dueFilter} onChange={setDueFilter}/>
-
-          <Separator className="my-1" />
-
-          {/* Unpaid Tenant List with Action Buttons */}
-          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-            {visibleDues.length === 0 ? (
-              <div className="text-center py-10 text-muted-foreground">
-                <CheckCircle2 className="size-8 mx-auto mb-2 text-emerald-500" />
-                <p className="text-sm font-semibold text-foreground">No matching balances</p>
-                <p className="text-xs text-muted-foreground mt-0.5">No dues match this filter for {formattedMonthName}.</p>
-              </div>
-            ) : (
-              visibleDues.map(t => (
-                <div key={t.id} className="p-3 sm:p-3.5 rounded-xl border border-border bg-card space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="size-8 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center font-semibold text-xs shrink-0">
-                        {(t.name || 'U').charAt(0).toUpperCase()}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{t.name || 'Unknown'}</p>
-                          {t.followup_label && (
-                            <Badge variant="secondary" className="text-xs h-4 px-1.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                              Call: {t.followup_label}
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
-                          <span className="font-medium text-foreground">Room {t.roomNumber || 'N/A'}</span>
-                          <span>•</span>
-                          <span>Rent: ₹{Number(t.rentAmount || 0).toLocaleString('en-IN')}</span>
-                          <span>•</span>
-                          <span>Paid: <strong className="text-emerald-600">₹{t.paidThisMonth.toLocaleString('en-IN')}</strong></span>
-                        </p>
-                        {t.notes && (
-                          <p className="text-xs text-muted-foreground italic mt-0.5 line-clamp-2">{t.notes}</p>
-                        )}
-                      </div>
-                    </div>
-                    {t.phone && <a className="text-sm p-2 underline" href={'tel:' + t.phone}>Call</a>}
-                  </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t border-border/60">
-                    <button
-                      type="button"
-                      onClick={() => setBreakdownTarget({ tenant: t, summary: t.summary })}
-                      className="text-left group"
-                      title="Click to see month-by-month breakdown"
-                    >
-                      <p className="text-xs font-semibold tracking-wider text-muted-foreground">
-                        Due Amount {t.summary.previousPendingTotal > 0 ? '(Incl. Prev Months)' : ''}
-                      </p>
-                      <p className="font-mono font-semibold text-sm sm:text-base text-destructive underline decoration-dotted underline-offset-2 group-hover:opacity-80">
-                        ₹{t.dueAmount.toLocaleString('en-IN')} ▾
-                      </p>
-                      {t.summary.previousPendingTotal > 0 && (
-                        <p className="text-xs text-muted-foreground font-mono">
-                          ₹{t.summary.currentMonthBalance.toLocaleString('en-IN')} cur + ₹{t.summary.previousPendingTotal.toLocaleString('en-IN')} prev
-                        </p>
-                      )}
-                    </button>
-
-                    <Button
-                      size="sm"
-                      onClick={() => handleSendWhatsAppReminder(t)}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3 gap-1.5 shadow-sm shrink-0"
-                    >
-                      <MessageCircle className="size-3.5 fill-white text-emerald-600" />
-                      Send WhatsApp
-                    </Button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+            </div>}
+          </div>)}
+          {!visibleDues.length && <p>No balances match this filter.</p>}
+        </div>
+      </OwnerSheet>
 
       {/* Global Modals for Profile and Room View */}
       <TenantDetailsModal
+        ledger={{ month: selectedMonth, payments, moves: roomHistory }}
         isOpen={!!viewingTenant}
         onClose={() => setViewingTenant(null)}
         tenant={viewingTenant}
@@ -1064,6 +725,7 @@ const Dashboard: React.FC = () => {
         room={viewingRoom}
         tenants={tenants}
         onSelectTenant={(t) => {
+          close();
           setViewingRoom(null);
           setViewingTenant(t);
         }}

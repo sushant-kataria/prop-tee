@@ -101,13 +101,19 @@ const Complaints: React.FC = () => {
     }
   };
 
+  const openCount = complaints.filter(c => c.status !== 'Resolved').length;
   return (
     <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-28 md:pb-12">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">Complaints</h1>
-          <p className="text-xs sm:text-sm text-muted-foreground">Track and resolve issues reported by tenants.</p>
+
         </div>
+      </div>
+      <div className="figure sage">
+        <span className="kicker">Resident support</span>
+        <strong className="!text-3xl">{loading ? 'Loading…' : openCount ? openCount+' open' : 'No open items'}</strong>
+        <small>{complaints.filter(c=>c.status==='In Progress').length} in progress · {complaints.length-openCount} resolved</small>
       </div>
       <Choices label="Complaint queue" options={['Open','Urgent','In progress','Resolved']} value={queue} onChange={setQueue}/>
 
@@ -158,7 +164,7 @@ const Complaints: React.FC = () => {
           {visible.length === 0 ? (
             <div className="col-span-full py-12 text-center text-muted-foreground bg-card border border-dashed rounded-xl p-8">
               <MessageSquare className="size-10 mx-auto mb-2 opacity-40" />
-              <p className="font-semibold text-sm">No complaints in this queue</p>
+              <p className="font-semibold text-sm">{queue === 'Open' ? 'You’re all caught up.' : 'Nothing in this queue.'}</p>
               <p className="text-xs mt-1">Tenants can file complaints from their portal.</p>
             </div>
           ) : (

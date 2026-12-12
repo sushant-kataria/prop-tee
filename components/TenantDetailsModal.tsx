@@ -1,3 +1,6 @@
+import { createPortal } from 'react-dom';
+import { Amount } from './OwnerWorkspace';
+import { computeTenantBalanceSummary } from '../lib/balances';
 import { Choices } from '../components/OwnerInsights';
 import React, { useEffect, useState } from 'react';
 import {
@@ -42,6 +45,7 @@ interface TenantDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
   tenant: Tenant | null;
+  ledger?: { month: string; payments: Payment[]; moves: RoomHistoryEntry[] };
   onEdit?: (tenant: Tenant) => void;
   onInvite?: (tenant: Tenant) => void;
 }
@@ -107,7 +111,7 @@ const TIMELINE_ICON: Record<TimelineItem['kind'], React.ElementType> = {
   left: DoorOpen,
 };
 
-const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant, onEdit, onInvite }) => {
+const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant, onEdit, onInvite, ledger }) => {
   const { isDemo } = useAuth();
   const [profile, setProfile] = useState<Tenant | null>(tenant);
   const [history, setHistory] = useState<Payment[]>([]);
@@ -178,7 +182,15 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
     }
   };
 
-  if (!isOpen || !profile) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [isOpen]);
+  if (!isOpen || !profile || profile.id !== tenant?.id) return null;
+  const balance = ledger && computeTenantBalanceSummary(profile, ledger.month, ledger.payments, ledger.moves);
+  const records = isDemo && ledger ? ledger.payments.filter(p => String(p.tenantId) === String(profile.id)) : history;
 
   const getFormLink = async () => {
     if (profile.application_token) {
@@ -277,9 +289,9 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
     });
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] sm:p-4 animate-in fade-in duration-200" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-card w-full sm:max-w-2xl rounded-t-[28px] sm:rounded-2xl shadow-2xl border-t sm:border border-border flex flex-col max-h-[92dvh] sm:max-h-[90dvh] overflow-hidden animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-300 ease-out">
+  return createPortal(
+    <div className="fixed inset-0 z-[49] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] sm:p-4 animate-in fade-in duration-200" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label="Resident profile" className="resident-sheet h-[89dvh] bg-background w-full sm:max-w-2xl rounded-t-[28px] sm:rounded-2xl shadow-2xl border-t sm:border border-border flex flex-col max-h-[92dvh] sm:max-h-[90dvh] overflow-hidden animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-300 ease-out">
         <div className="pt-2.5 pb-0.5 flex justify-center sm:hidden shrink-0" aria-hidden="true">
           <div className="w-10 h-1 rounded-full bg-border" />
         </div>
@@ -309,7 +321,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               </div>
             )}
             <div className="min-w-0">
-              <h3 className="text-lg sm:text-xl font-semibold text-foreground truncate">{profile.name}</h3>
+              <h3 className="text-[26px] leading-tight tracking-tight font-bold text-foreground truncate">{profile.name}</h3>
               <div className="flex flex-wrap items-center gap-1.5 mt-1">
                 <span
                   className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
@@ -320,7 +332,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                 </span>
                 {profile.application_submitted_at && (
                   <span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                    KYC Verified
+                    KYC submitted
                   </span>
                 )}
               </div>
@@ -332,13 +344,19 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
           </button>
         </div>
 
-        <div className="px-3 pb-2 shrink-0">
+        <div className="px-4 py-2 shrink-0">
           <Choices label="Resident details" value={section} onChange={setSection}
             options={['Overview','Payments','Personal','Documents']} />
         </div>
         <div key={section} className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-border pb-[env(safe-area-inset-bottom)]">
           {section === 'Overview' && <>
-            <div className="p-5 space-y-3">
+            {balance && ledger && <button type="button" className="figure sand mx-4 mt-2 w-[calc(100%-2rem)]" onClick={() => setSection('Payments')}>
+              <span className="kicker">Outstanding balance</span>
+              <strong><Amount value={balance.totalPending}/></strong>
+              <small>Through {new Date(ledger.month + '-01T12:00:00').toLocaleDateString('en-IN',{month:'short',year:'numeric'})} · View ledger ›</small>
+            </button>}
+            <h4 className="list-heading px-5">Resident details</h4>
+            <div className="paper mx-4 space-y-3">
               <div className="flex items-center gap-3 text-sm text-muted-foreground">
                 <Home className="w-4 h-4 shrink-0" /> Room {profile.roomNumber || 'Unassigned'}
               </div>
@@ -353,15 +371,10 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                   : `${profile.occupancy === 'whole_room' ? ' · whole room' : ''}${profile.uses_geyser ? ' · with geyser' : ''}`}
               </div>
             </div>
-          {/* Application Link, Payment, Move & PVR Quick Actions */}
-          <div className="px-5 sm:px-6 py-3 bg-secondary/20 flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              className="h-8 text-xs gap-1.5"
-              onClick={() => setIsRecordPaymentOpen(true)}
-            >
-              <Plus className="size-3.5" /> Record Payment
-            </Button>
+          <p className="sage mx-4 mt-3 rounded-2xl p-4 text-sm">Contact information and documents stay hidden until you open Personal or Documents.</p>
+          <details className="paper mx-4 mt-3">
+            <summary className="cursor-pointer font-semibold">Resident actions</summary>
+            <div className="flex flex-wrap gap-2 pt-3">
             {profile.status !== 'Left' && (
               <Button
                 size="sm"
@@ -404,6 +417,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               PVR PDF
             </Button>
           </div>
+          </details>
             <div className="p-5 space-y-5">
             <div className="p-3.5 rounded-xl bg-secondary/35 border border-border space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -666,15 +680,15 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
 
             <div>
               <h4 className="font-semibold mb-4 text-sm text-muted-foreground">
-                Payment History ({history.length})
+                Payment History ({records.length})
               </h4>
             {loading ? (
               <div className="text-center py-4 text-sm text-muted-foreground">Loading history...</div>
-            ) : history.length === 0 ? (
+            ) : records.length === 0 ? (
               <div className="text-center py-4 text-muted-foreground text-sm">No payment history found.</div>
             ) : (
               <div className="space-y-2">
-                {history.map((pay) => {
+                {records.map((pay) => {
                   const bm =
                     pay.billing_month && /^\d{4}-\d{2}$/.test(pay.billing_month)
                       ? new Date(
@@ -745,9 +759,9 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
           </div>
 }
         </div>
-        {section !== 'Overview' && <div className="p-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+        <div className="p-3 pb-[max(12px,env(safe-area-inset-bottom))]">
           <Button className="w-full rounded-full h-11" onClick={() => setIsRecordPaymentOpen(true)}>Record payment</Button>
-        </div>}
+        </div>
       </div>
 
       <EditPaymentSheet
@@ -785,7 +799,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
         filename={previewDoc?.filename}
         onClose={() => setPreviewDoc(null)}
       />
-    </div>
+    </div>, document.body
   );
 };
 

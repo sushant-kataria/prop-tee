@@ -1,3 +1,4 @@
+import { feedback } from '../lib/feedback';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -93,7 +94,7 @@ const MobileTabBar: React.FC = () => {
     holdTimer.current = window.setTimeout(() => {
       held.current = true;
       setPinFor(key);
-      if (navigator.vibrate) navigator.vibrate(10);
+      feedback();
     }, 450);
   };
   const endHold = () => {
@@ -115,7 +116,7 @@ const MobileTabBar: React.FC = () => {
         aria-label="Primary mobile navigation"
         className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-3 z-30 md:hidden pointer-events-none"
       >
-        <div className="pointer-events-auto max-w-md mx-auto rounded-[28px] bg-card/85 dark:bg-card/95 backdrop-blur-xl border border-border/80 shadow-[0_10px_28px_rgba(17,18,22,0.10)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.65)] p-1.5 grid grid-cols-5 gap-1">
+        <div className="workspace-tabs pointer-events-auto max-w-md mx-auto rounded-[28px] bg-card/85 dark:bg-card/95 backdrop-blur-xl border border-border/80 shadow-[0_10px_28px_rgba(17,18,22,0.10)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.65)] p-1.5 grid grid-cols-5 gap-1">
           {tabs.map((tab) => {
             const isActive = location.pathname === tab.path;
             const Icon = tab.icon;
@@ -123,7 +124,7 @@ const MobileTabBar: React.FC = () => {
               <Link
                 key={tab.key}
                 to={tab.path}
-                onClick={() => { if (!isActive && !matchMedia("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(8); }}
+                onClick={() => { if (!isActive) feedback(); }}
                 aria-current={isActive ? 'page' : undefined}
                 className={tabClass(isActive)}
               >
@@ -134,7 +135,7 @@ const MobileTabBar: React.FC = () => {
           })}
           <button
             type="button"
-            onClick={() => setMoreOpen(true)}
+            onClick={() => { feedback(); setMoreOpen(true); }}
             aria-haspopup="dialog"
             aria-expanded={moreOpen}
             className={tabClass(moreActive || moreOpen)}

@@ -1,3 +1,4 @@
+import { Amount } from '../components/OwnerWorkspace';
 import { Breakdown } from '../components/OwnerInsights';
 import React, { useState } from 'react';
 import { useSupabase } from '../hooks/useSupabase';
@@ -128,27 +129,15 @@ const Expenses: React.FC = () => {
 
   return (
     <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-28 md:pb-12">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">Expenses</h1>
-           <p className="text-xs sm:text-sm text-muted-foreground">Track property maintenance and operational costs.</p>
-        </div>
-        <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
-            <div className="bg-secondary/60 border border-border text-foreground px-3 py-1.5 rounded-lg flex items-center gap-2">
-                <Receipt className="size-4 text-muted-foreground" />
-                <span className="font-semibold text-base sm:text-lg font-mono">₹{totalExpenses.toLocaleString('en-IN')}</span>
-                <span className="text-xs text-muted-foreground font-medium">Spent</span>
-            </div>
-            <button 
-                onClick={() => setIsModalOpen(true)}
-                className="bg-primary text-primary-foreground px-3 py-2 rounded-lg text-xs font-semibold hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-1.5"
-            >
-                <Plus className="size-3.5" /> Add Expense
-            </button>
-        </div>
+      <div className="flex items-center justify-between">
+        <h1>Expenses</h1>
+        <button className="rounded-full bg-primary text-primary-foreground p-3" aria-label="Add expense" onClick={() => setIsModalOpen(true)}><Plus size={20}/></button>
       </div>
-
-
+      <div className="figure sage">
+        <span className="kicker">Total spent</span>
+        <strong><Amount value={totalExpenses}/></strong>
+        <small>{visible.length} expenses · {period || 'All months'}</small>
+      </div>
       <label className="flex justify-between items-center font-medium">
         Expense period
         <select className="h-11 px-3 bg-card border border-border rounded-xl" value={period} onChange={e => setPeriod(e.target.value)}>
