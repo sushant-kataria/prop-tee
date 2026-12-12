@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { Loader2, Mail } from 'lucide-react';
 import ThemeToggle from '../components/ThemeToggle';
 import BrandWordmark from '../components/BrandWordmark';
@@ -68,10 +68,6 @@ const TenantAuth: React.FC = () => {
           </p>
           {error && <Alert role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
         </form>
-        <p className="mt-6 text-center text-sm">
-          Haven’t submitted KYC yet?{' '}
-          <Link to="/apply" className="font-semibold underline underline-offset-4">Fill out the form</Link>
-        </p>
       </div>
     </main>
   );
