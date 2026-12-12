@@ -1,4 +1,3 @@
-
 import React, { useMemo, useState } from 'react';
 import { RoomStatus, Room, Tenant } from '../types';
 import {
@@ -26,7 +25,6 @@ const Rooms: React.FC = () => {
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [segment, setSegment] = useState<'All' | 'Vacancies' | 'Occupied'>('All');
-  const [floor, setFloor] = useState('All');
   const [filterStatus, setFilterStatus] = useState<RoomStatus | 'All'>('All');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; room: Room | null }>({
@@ -117,18 +115,11 @@ const Rooms: React.FC = () => {
 
   const summary = useMemo(() => {
     let totalVacantBeds = 0;
-    let occupied = 0;
-    const floors = new Map<string, number>();
     rooms.forEach((r) => {
-      const key = String(r.floor ?? 'Unassigned');
-      const metrics = getRoomMetrics(r);
-      totalVacantBeds += metrics.vacantBeds;
-      floors.set(key, (floors.get(key) || 0) + metrics.vacantBeds);
-      if (r.status !== RoomStatus.MAINTENANCE) occupied += metrics.effectiveOccupied;
+      totalVacantBeds += getRoomMetrics(r).vacantBeds;
     });
     return {
       totalRooms: rooms.length,
-      floors, occupied,
       totalVacantBeds,
     };
   }, [rooms, tenants]);
@@ -204,14 +195,13 @@ const Rooms: React.FC = () => {
 
   const filteredRooms = useMemo(() => {
     return rooms.filter((room) => {
-      if (floor !== 'All' && String(room.floor ?? 'Unassigned') !== floor) return false;
       if (filterStatus !== 'All' && room.status !== filterStatus) return false;
       const { vacantBeds } = getRoomMetrics(room);
       if (segment === 'Vacancies') return vacantBeds > 0;
       if (segment === 'Occupied') return vacantBeds === 0 && room.status !== RoomStatus.MAINTENANCE;
       return true;
     });
-  }, [rooms, filterStatus, segment, floor, tenants]);
+  }, [rooms, filterStatus, segment, tenants]);
 
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
@@ -222,7 +212,7 @@ const Rooms: React.FC = () => {
             Rooms
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Live availability by floor
+            Occupancy and room management.
           </p>
         </div>
 
@@ -237,22 +227,32 @@ const Rooms: React.FC = () => {
         </button>
       </div>
 
-      <div className="figure sage">
-        <span className="kicker">Vacant beds</span>
-        <strong>{summary.totalVacantBeds}</strong>
-        <small>{summary.totalRooms} rooms · {summary.occupied} beds in use</small>
-        <div className="flex gap-1 w-full mt-2" aria-hidden="true">
-          {Array.from({length: Math.min(80,summary.occupied+summary.totalVacantBeds)}, (_,i) =>
-            <span key={i} className={'h-2 flex-1 rounded-full '+(i < Math.round(summary.occupied * Math.min(1,80/(summary.occupied+summary.totalVacantBeds))) ? 'bg-primary' : 'bg-card')}/>)}
+      {/* Live Occupancy Lavender Hero Card */}
+      <div className="rounded-[28px] bg-[var(--lavender)] p-5 sm:p-6 shadow-xs space-y-3">
+        <p className="text-xs font-semibold text-[var(--lavender-foreground)]/80">
+          LIVE OCCUPANCY
+        </p>
+
+        <div className="grid grid-cols-2 gap-4 items-center">
+          <div>
+            <p className="text-[clamp(2.35rem,11.3vw,3.25rem)] font-semibold tracking-tight leading-none tabular-nums text-foreground">
+              {summary.totalRooms.toLocaleString('en-IN')}
+            </p>
+            <p className="text-xs sm:text-sm font-medium text-muted-foreground mt-2">
+              Total rooms
+            </p>
+          </div>
+
+          <div className="pl-4 sm:pl-6 border-l border-[var(--lavender-foreground)]/15">
+            <p className="text-[clamp(2.35rem,11.3vw,3.25rem)] font-semibold tracking-tight leading-none tabular-nums text-foreground">
+              {summary.totalVacantBeds.toLocaleString('en-IN')}
+            </p>
+            <p className="text-xs sm:text-sm font-medium text-muted-foreground mt-2">
+              Vacant beds
+            </p>
+          </div>
         </div>
       </div>
-      <label className="flex items-center justify-between gap-3 text-sm font-medium">
-        Vacancies by floor
-        <select className="bg-card border border-border rounded-xl px-3 h-11" value={floor} onChange={e => setFloor(e.target.value)}>
-          <option value="All">All floors</option>
-          {[...summary.floors].map(([key, free]) => <option value={key} key={key}>Floor {key} · {free} free</option>)}
-        </select>
-      </label>
 
       {/* Segmented Control */}
       <div
@@ -334,7 +334,7 @@ const Rooms: React.FC = () => {
       </div>
 
       {/* Grouped Room Directory Card */}
-      <div className="grid gap-3 xl:grid-cols-2">
+      <div className="rounded-[28px] bg-card border border-border/70 divide-y divide-border/70 shadow-xs overflow-hidden">
         {loading ? (
           <ListRowsSkeleton rows={7} />
         ) : filteredRooms.length === 0 ? (
@@ -351,8 +351,7 @@ const Rooms: React.FC = () => {
               <div
                 key={room.id}
                 onClick={() => setSelectedRoom(room)}
-                role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' && e.currentTarget === e.target) setSelectedRoom(room); }}
-                className="paper flex items-center justify-between gap-3 cursor-pointer group"
+                className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/40 active:bg-accent/60 transition-colors cursor-pointer group"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div
@@ -377,9 +376,6 @@ const Rooms: React.FC = () => {
                     </p>
                     <p className="text-xs text-muted-foreground truncate mt-0.5">
                       {room.type} · Floor {room.floor}
-                    </p>
-                    <p className="flex gap-1 mt-2" aria-label={effectiveOccupied+' of '+cap+' beds used'}>
-                      {Array.from({length: Math.min(cap,24)}, (_,i) => <span key={i} className={'h-1.5 w-6 rounded-full '+(i<effectiveOccupied?'bg-primary':'bg-secondary border border-border')}/>)}
                     </p>
                   </div>
                 </div>

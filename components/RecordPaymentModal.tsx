@@ -134,13 +134,13 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
 
   return (
     <BottomSheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <BottomSheetContent className="workspace-sheet" desktopMaxWidth="sm:max-w-[460px]">
-        <BottomSheetHeader eyebrow="Money" title="Record payment" />
+      <BottomSheetContent desktopMaxWidth="sm:max-w-[460px]">
+        <BottomSheetHeader title="Record payment" />
 
         <BottomSheetBody>
           <form id="pg-record-payment-form" onSubmit={handleSubmit} className="space-y-3">
             {/* Large Editable Amount Hero Box */}
-            <label className="block rounded-2xl sage p-4 cursor-text">
+            <label className="block rounded-2xl bg-[var(--lavender)] p-4 cursor-text">
               <span className="block text-xs font-semibold text-[var(--lavender-foreground)]/80">
                 AMOUNT
               </span>
@@ -200,7 +200,7 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
             </div>
 
             {/* Payment Date & Rent Month */}
-            <div className="grid grid-cols-1 min-[460px]:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
               <div className="min-w-0 rounded-2xl border border-border bg-card px-3.5 py-2.5">
                 <label className="block text-xs text-muted-foreground" htmlFor="pg-pay-date">
                   Payment date

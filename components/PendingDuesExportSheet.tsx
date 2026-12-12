@@ -77,10 +77,10 @@ const PendingDuesExportSheet: React.FC<Props> = ({ open, onOpenChange, tenants, 
 
   return (
     <BottomSheet open={open} onOpenChange={onOpenChange}>
-      <BottomSheetContent className="workspace-sheet">
+      <BottomSheetContent>
         <BottomSheetHeader
-          eyebrow="Report preview" title="Pending rent PDF"
-          description="Snapshot of unpaid rent on the selected date."
+          title="Pending rent PDF"
+          description="Everyone who still owed rent on the date you pick, with this month and earlier months."
         />
         <BottomSheetBody>
           <div className="space-y-2">
@@ -118,7 +118,6 @@ const PendingDuesExportSheet: React.FC<Props> = ({ open, onOpenChange, tenants, 
               </div>
             </div>
           )}
-          <p className="sand rounded-2xl p-4 text-sm">Contains resident balances. Share only with authorised recipients.</p>
         </BottomSheetBody>
         <BottomSheetFooter>
           <div className="flex gap-2">

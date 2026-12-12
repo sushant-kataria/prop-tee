@@ -55,7 +55,7 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
 
   return (
     <BottomSheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <BottomSheetContent className="workspace-sheet" desktopMaxWidth="sm:max-w-[460px]">
+      <BottomSheetContent desktopMaxWidth="sm:max-w-[460px]">
         <BottomSheetHeader
           eyebrow={`ROOM ${tenant.roomNumber || 'N/A'} · ${tenant.name.toUpperCase()}`}
           title="Balance breakdown"

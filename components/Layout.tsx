@@ -20,7 +20,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   }, [location.pathname]);
 
   return (
-    <div className="owner min-h-screen bg-background flex text-foreground">
+    <div className="min-h-screen bg-background flex text-foreground">
       <Sidebar 
         isOpen={isMobileMenuOpen} 
         onClose={() => setIsMobileMenuOpen(false)} 
@@ -39,8 +39,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           onOpenAi={() => setIsAiOpen(true)} 
           onToggleMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
         />
-        <main className="flex-1 px-4 pt-3 pb-28 md:p-6 md:pb-10 overflow-x-clip">
-          <div key={location.pathname} className="workspace-page max-w-7xl mx-auto space-y-5">
+        <main className="flex-1 px-4 pt-3 pb-28 md:p-6 md:pb-10 overflow-y-auto overflow-x-hidden">
+          <div className="max-w-7xl mx-auto space-y-5">
              {children}
           </div>
         </main>
