@@ -1,5 +1,3 @@
-import { Amount } from '../components/OwnerWorkspace';
-import { Breakdown } from '../components/OwnerInsights';
 import React, { useState } from 'react';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
@@ -26,10 +24,7 @@ const Expenses: React.FC = () => {
     description: ''
   });
 
-  const [period, setPeriod] = useState('');
-  const periods = [...new Set(expenses.map(e => e.date?.slice(0,7)).filter(Boolean))].sort().reverse();
-  const visible = expenses.filter(e => !period || e.date?.startsWith(period));
-  const totalExpenses = visible.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,32 +124,35 @@ const Expenses: React.FC = () => {
 
   return (
     <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-28 md:pb-12">
-      <div className="flex items-center justify-between">
-        <h1>Expenses</h1>
-        <button className="rounded-full bg-primary text-primary-foreground p-3" aria-label="Add expense" onClick={() => setIsModalOpen(true)}><Plus size={20}/></button>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div>
+           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">Expenses</h1>
+           <p className="text-xs sm:text-sm text-muted-foreground">Track property maintenance and operational costs.</p>
+        </div>
+        <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
+            <div className="bg-secondary/60 border border-border text-foreground px-3 py-1.5 rounded-lg flex items-center gap-2">
+                <Receipt className="size-4 text-muted-foreground" />
+                <span className="font-semibold text-base sm:text-lg font-mono">₹{totalExpenses.toLocaleString()}</span>
+                <span className="text-xs text-muted-foreground font-medium">Spent</span>
+            </div>
+            <button 
+                onClick={() => setIsModalOpen(true)}
+                className="bg-primary text-primary-foreground px-3 py-2 rounded-lg text-xs font-semibold hover:bg-primary/90 transition-colors shadow-sm flex items-center gap-1.5"
+            >
+                <Plus className="size-3.5" /> Add Expense
+            </button>
+        </div>
       </div>
-      <div className="figure sage">
-        <span className="kicker">Total spent</span>
-        <strong><Amount value={totalExpenses}/></strong>
-        <small>{visible.length} expenses · {period || 'All months'}</small>
-      </div>
-      <label className="flex justify-between items-center font-medium">
-        Expense period
-        <select className="h-11 px-3 bg-card border border-border rounded-xl" value={period} onChange={e => setPeriod(e.target.value)}>
-          <option value="">All months</option>
-          {periods.map(ym => <option key={ym} value={ym}>{new Date(ym + '-01T12:00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</option>)}
-        </select>
-      </label>
-      <Breakdown label="Spending by category" entries={visible.map(e => [e.category || 'Other', e.amount])}/>
+
       <div className="bg-card rounded-xl border border-border shadow-sm overflow-hidden">
         {/* Mobile View: Cards */}
         <div className="block sm:hidden divide-y divide-border">
-          {visible.length === 0 ? (
+          {expenses.length === 0 ? (
             <div className="p-8 text-center text-xs text-muted-foreground">
               {loading ? 'Loading...' : 'No expenses recorded.'}
             </div>
           ) : (
-            [...visible].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((expense) => (
+            [...expenses].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((expense) => (
               <div key={expense.id} className="p-3 flex items-center justify-between gap-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-xs text-foreground truncate">{expense.title}</p>
@@ -207,7 +205,7 @@ const Expenses: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {[...visible].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((expense) => (
+              {[...expenses].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((expense) => (
                 <tr key={expense.id} className="hover:bg-muted/40 transition-colors">
                   <td className="px-3.5 py-2.5 text-muted-foreground font-mono text-xs">
                     {expense.date}
@@ -242,7 +240,7 @@ const Expenses: React.FC = () => {
                    </td>
                 </tr>
               ))}
-              {visible.length === 0 && (
+              {expenses.length === 0 && (
                 <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-xs text-muted-foreground">
                         {loading ? 'Loading...' : 'No expenses recorded.'}

@@ -1,19 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import Markdown from 'markdown-to-jsx';
 import { X, Send, Sparkles, Loader2, Bot } from 'lucide-react';
 import { trackEvent } from '../lib/analytics';
 import { apiRequest } from '../lib/api';
-
-// Keep model output text-only apart from formatting, including external media.
-const replyOptions = {
-  forceBlock: true,
-  disableParsingRawHTML: true,
-  disableAutoLink: true,
-  overrides: {
-    img: ({ alt }: { alt?: string }) => <span>{alt}</span>,
-    a: ({ children }: React.PropsWithChildren) => <span>{children}</span>,
-  },
-};
 
 interface AiAssistantProps {
   isOpen: boolean;
@@ -99,22 +87,16 @@ const AiAssistant: React.FC<AiAssistantProps> = ({ isOpen, onClose }) => {
               className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
             >
               <div
-                className={`max-w-[85%] min-w-0 [overflow-wrap:anywhere] p-3 rounded-2xl text-sm leading-relaxed ${
+                className={`max-w-[85%] p-3 rounded-2xl text-sm leading-relaxed ${
                   msg.role === 'user'
                     ? 'bg-primary text-primary-foreground rounded-br-sm'
                     : 'bg-card border border-border text-card-foreground rounded-bl-sm shadow-sm'
                 }`}
               >
-                {msg.role === 'model' ? (
-                  <>
-                    <Bot className="w-4 h-4 mb-2 text-primary" />
-                    <Markdown className="assistant-reply" options={replyOptions}>
-                      {msg.text}
-                    </Markdown>
-                  </>
-                ) : (
-                  <div className="whitespace-pre-wrap">{msg.text}</div>
-                )}
+                {msg.role === 'model' && <Bot className="w-4 h-4 mb-2 text-primary" />}
+                <div className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap">
+                  {msg.text}
+                </div>
               </div>
             </div>
           ))}

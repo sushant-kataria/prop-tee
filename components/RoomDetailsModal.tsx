@@ -1,12 +1,9 @@
-import { Choices, rupees } from './OwnerInsights';
-import { Entry } from './OwnerWorkspace';
 import React, { useEffect, useState } from 'react';
 import {
   BottomSheet,
   BottomSheetContent,
   BottomSheetHeader,
   BottomSheetBody,
-  BottomSheetFooter,
 } from '@/components/ui/bottom-sheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -50,8 +47,6 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
   const { isDemo } = useAuth();
   const { data: allPayments } = useSupabase<Payment>('payments');
   const { data: allRoomHistory } = useSupabase<RoomHistoryEntry>('room_history');
-  const [panel, setPanel] = useState('Overview');
-  useEffect(() => { setPanel('Overview'); }, [room?.id,isOpen]);
   const [historyEntries, setHistoryEntries] = useState<RoomHistoryEntry[]>([]);
   const [roomPayments, setRoomPayments] = useState<Payment[]>([]);
   const [roomPastTenants, setRoomPastTenants] = useState<Tenant[]>([]);
@@ -183,10 +178,10 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
 
   return (
     <BottomSheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <BottomSheetContent className="workspace-sheet h-[88dvh]" desktopMaxWidth="sm:max-w-[540px]">
+      <BottomSheetContent desktopMaxWidth="sm:max-w-[540px]">
         <BottomSheetHeader
-          eyebrow={`${room.type || 'Standard Room'} · Floor ${room.floor ?? 1}`}
-          title={`Room ${roomNum}`}
+          eyebrow={`${room.type || 'Standard Room'} · Floor ${room.floor || 1}`}
+          title={`Room #${roomNum}`}
           description={`${effectiveOccupied} of ${capacity} bed${capacity === 1 ? '' : 's'} occupied`}
         />
 
@@ -215,12 +210,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
             </div>
           </div>
 
-          <div aria-hidden="true" className="flex gap-1.5">
-            {Array.from({length: capacity}, (_, i) => (
-              <span key={i} className={'flex-1 h-2 rounded-full ' + (i < effectiveOccupied ? 'bg-emerald-600' : 'bg-secondary border border-border')} />
-            ))}
-          </div>
-          {room.status === 'Maintenance' ? <p className="text-sm">Under maintenance · unavailable for booking</p> : vacantBeds > 0 ? (
+          {vacantBeds > 0 ? (
             <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
               <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>
@@ -234,20 +224,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
             </div>
           )}
 
-          <Choices label="Room details" options={['Overview','History','Payments']} value={panel} onChange={setPanel}/>
-          {panel === 'Overview' && <>
-          <h3 className="list-heading">Bed assignments<span>{effectiveOccupied} occupied</span></h3>
-          {roomTenants.length > 0 && <div className="paper entries">
-            {roomTenants.map(t => <Entry initial key={t.id} title={t.name} detail={t.occupancy === 'whole_room' ? 'Whole room' : 'Monthly rent'}
-              amount={rupees(Number(t.rentAmount || 0))} onClick={onSelectTenant ? () => onSelectTenant(t) : undefined}/>)}
-          </div>}
-          {roomPayments.length > 0 && <>
-            <h3 className="list-heading">Payment activity<button className="text-sm" onClick={() => setPanel('Payments')}>History ›</button></h3>
-            <div className="paper entries">{[...roomPayments].sort((a,b) => b.date.localeCompare(a.date)).slice(0,2).map(pay =>
-              <Entry key={pay.id} title={pay.tenantName} detail={pay.date+' · '+pay.method} amount={'+'+rupees(Number(pay.amount))}/>)}</div>
-          </>}
-          <details className="paper" open={roomTenants.length === 0}>
-            <summary className="font-semibold cursor-pointer">Resident actions</summary>
+          {/* Current Occupants Section */}
           <div className="space-y-2.5">
             <h4 className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
               <Users className="size-3.5" />
@@ -446,10 +423,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
           )}
           </div>
 
-          </details>
-          </>}
-          {panel === 'History' && <>
-
+          {/* Room History & Previous Tenants */}
           <Separator className="my-3" />
           <div className="space-y-2.5">
             <h4 className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
@@ -511,9 +485,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
             )}
           </div>
 
-          </>}
-          {panel === 'Payments' && <>
-          {!roomPayments.length && <p className="paper">{loadingHistory ? 'Loading payments…' : 'No payments recorded.'}</p>}
+          {/* Room Rent Payments History */}
           {roomPayments.length > 0 && (
             <>
               <Separator className="my-3" />
@@ -588,7 +560,6 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
             </>
           )}
 
-          </>}
           {(onToggleMaintenance || onDeleteRoom) && effectiveOccupied === 0 && (
             <>
               <Separator className="my-3" />
@@ -625,9 +596,6 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
             </>
           )}
         </BottomSheetBody>
-        {roomTenants.length > 0 && <BottomSheetFooter className="sheet-actions">
-          <button onClick={() => { setPaymentTarget(roomTenants.length === 1 ? roomTenants[0] : null); setIsRoomPaymentOpen(true); }}>Record payment</button>
-        </BottomSheetFooter>}
       </BottomSheetContent>
 
       <RecordPaymentModal

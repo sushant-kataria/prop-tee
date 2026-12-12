@@ -94,13 +94,14 @@ const Settings: React.FC = () => {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      <div className="figure sage">
-        <span className="kicker">Property and account</span>
-        <h1>Settings</h1>
-        <small>{settings.pgName || 'Ashirwad PG'}</small>
+      <div>
+         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+         <p className="text-sm text-muted-foreground">Manage your PG details and preferences.</p>
       </div>
-        <form onSubmit={handleSave} className="space-y-3">
-          <details className="paper space-y-4"><summary className="text-base font-semibold cursor-pointer">Property details</summary>
+
+      <Card>
+        <CardContent className="pt-6">
+        <form onSubmit={handleSave} className="space-y-6">
           <div className="space-y-2">
             <Label>PG Name</Label>
             <Input
@@ -119,9 +120,7 @@ const Settings: React.FC = () => {
             />
           </div>
 
-          </details>
-          <details className="paper space-y-4"><summary className="text-base font-semibold cursor-pointer">Manager contact</summary>
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
                 <Label>Manager Name</Label>
                 <Input
@@ -140,8 +139,6 @@ const Settings: React.FC = () => {
             </div>
           </div>
 
-          </details>
-          <details className="paper space-y-4"><summary className="text-base font-semibold cursor-pointer">Billing and rent rates</summary>
           <div className="space-y-2">
             <Label>Default Rent Payment Day</Label>
             <Input
@@ -192,18 +189,20 @@ const Settings: React.FC = () => {
             </div>
           </div>
 
-          </details>
-          <div>
-             <Button className="h-12 rounded-2xl w-full" type="submit">
+          <div className="pt-2">
+             <Button type="submit">
                 <Save className="size-4" />
                 Save Changes
              </Button>
           </div>
         </form>
+        </CardContent>
+      </Card>
 
-      <details className="paper space-y-4"><summary className="font-semibold cursor-pointer">Apply rates to tenants</summary>
+      <Card>
+        <CardContent className="pt-6 space-y-3">
           <div>
-
+            <h2 className="text-base font-semibold">Apply rates to tenants</h2>
             <p className="text-xs text-muted-foreground">
               After you change the rates, check which tenants' rent would change. Tenants with a custom rent are left alone.
               This month's dues stay as they are, and the new rents start next month.
@@ -233,7 +232,8 @@ const Settings: React.FC = () => {
               </Button>
             )}
           </div>
-      </details>
+        </CardContent>
+      </Card>
     </div>
   );
 };

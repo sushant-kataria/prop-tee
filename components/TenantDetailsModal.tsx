@@ -1,7 +1,3 @@
-import { createPortal } from 'react-dom';
-import { Amount } from './OwnerWorkspace';
-import { computeTenantBalanceSummary } from '../lib/balances';
-import { Choices } from '../components/OwnerInsights';
 import React, { useEffect, useState } from 'react';
 import {
   X,
@@ -45,7 +41,6 @@ interface TenantDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
   tenant: Tenant | null;
-  ledger?: { month: string; payments: Payment[]; moves: RoomHistoryEntry[] };
   onEdit?: (tenant: Tenant) => void;
   onInvite?: (tenant: Tenant) => void;
 }
@@ -111,7 +106,7 @@ const TIMELINE_ICON: Record<TimelineItem['kind'], React.ElementType> = {
   left: DoorOpen,
 };
 
-const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant, onEdit, onInvite, ledger }) => {
+const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant, onEdit, onInvite }) => {
   const { isDemo } = useAuth();
   const [profile, setProfile] = useState<Tenant | null>(tenant);
   const [history, setHistory] = useState<Payment[]>([]);
@@ -130,13 +125,9 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   const [noteText, setNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<{ url: string; title: string; filename?: string } | null>(null);
-  const requestId = React.useRef(0);
-  const [section, setSection] = useState('Overview');
-  useEffect(() => setSection('Overview'), [tenant?.id, isOpen]);
+
   useEffect(() => {
     setProfile(tenant);
-    setHistory([]);
-    setLoading(false);
     setFollowupDate(tenant?.followup_date || '');
     setFollowupLabel(tenant?.followup_label || '');
     setNoteText(tenant?.notes || '');
@@ -148,11 +139,9 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
     if (isOpen && tenant?.id && !isDemo) {
       fetchDetails(tenant.id);
     }
-    return () => { requestId.current++; };
   }, [isOpen, tenant, isDemo]);
 
   const fetchDetails = async (tenantId: string | number) => {
-    const id = ++requestId.current;
     setLoading(true);
     try {
       const res = await apiRequest<{
@@ -162,7 +151,6 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
         roomEvents?: RoomHistoryEntry[];
         firstRoom?: string | null;
       }>(`/admin/tenants/${tenantId}`);
-      if (id !== requestId.current) return;
       setClaims(res?.claims || []);
       setRoomEvents(res?.roomEvents || []);
       setFirstRoom(res?.firstRoom || null);
@@ -174,23 +162,14 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
       }
       setHistory(res?.payments || []);
     } catch (err) {
-      if (id !== requestId.current) return;
       console.error('Failed to fetch tenant profile & payment history:', err);
       setHistory([]);
     } finally {
-      if (id === requestId.current) setLoading(false);
+      setLoading(false);
     }
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
-  }, [isOpen]);
-  if (!isOpen || !profile || profile.id !== tenant?.id) return null;
-  const balance = ledger && computeTenantBalanceSummary(profile, ledger.month, ledger.payments, ledger.moves);
-  const records = isDemo && ledger ? ledger.payments.filter(p => String(p.tenantId) === String(profile.id)) : history;
+  if (!isOpen || !profile) return null;
 
   const getFormLink = async () => {
     if (profile.application_token) {
@@ -289,9 +268,9 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
     });
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-[49] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] sm:p-4 animate-in fade-in duration-200" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Resident profile" className="resident-sheet h-[89dvh] bg-background w-full sm:max-w-2xl rounded-t-[28px] sm:rounded-2xl shadow-2xl border-t sm:border border-border flex flex-col max-h-[92dvh] sm:max-h-[90dvh] overflow-hidden animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-300 ease-out">
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] sm:p-4 animate-in fade-in duration-200" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-card w-full sm:max-w-2xl rounded-t-[28px] sm:rounded-2xl shadow-2xl border-t sm:border border-border flex flex-col max-h-[92dvh] sm:max-h-[90dvh] overflow-hidden animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-0 sm:zoom-in-95 duration-300 ease-out">
         <div className="pt-2.5 pb-0.5 flex justify-center sm:hidden shrink-0" aria-hidden="true">
           <div className="w-10 h-1 rounded-full bg-border" />
         </div>
@@ -321,7 +300,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               </div>
             )}
             <div className="min-w-0">
-              <h3 className="text-[26px] leading-tight tracking-tight font-bold text-foreground truncate">{profile.name}</h3>
+              <h3 className="text-lg sm:text-xl font-semibold text-foreground truncate">{profile.name}</h3>
               <div className="flex flex-wrap items-center gap-1.5 mt-1">
                 <span
                   className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
@@ -332,7 +311,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                 </span>
                 {profile.application_submitted_at && (
                   <span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                    KYC submitted
+                    KYC Verified
                   </span>
                 )}
               </div>
@@ -344,19 +323,11 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
           </button>
         </div>
 
-        <div className="px-4 py-2 shrink-0">
-          <Choices label="Resident details" value={section} onChange={setSection}
-            options={['Overview','Payments','Personal','Documents']} />
-        </div>
-        <div key={section} className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-border pb-[env(safe-area-inset-bottom)]">
-          {section === 'Overview' && <>
-            {balance && ledger && <button type="button" className="figure sand mx-4 mt-2 w-[calc(100%-2rem)]" onClick={() => setSection('Payments')}>
-              <span className="kicker">Outstanding balance</span>
-              <strong><Amount value={balance.totalPending}/></strong>
-              <small>Through {new Date(ledger.month + '-01T12:00:00').toLocaleDateString('en-IN',{month:'short',year:'numeric'})} · View ledger ›</small>
-            </button>}
-            <h4 className="list-heading px-5">Resident details</h4>
-            <div className="paper mx-4 space-y-3">
+        {/* Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-border pb-[env(safe-area-inset-bottom)]">
+          {/* Core Details Grid */}
+          <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2.5">
               <div className="flex items-center gap-3 text-sm text-muted-foreground">
                 <Home className="w-4 h-4 shrink-0" /> Room {profile.roomNumber || 'Unassigned'}
               </div>
@@ -370,11 +341,60 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                   ? ' (custom)'
                   : `${profile.occupancy === 'whole_room' ? ' · whole room' : ''}${profile.uses_geyser ? ' · with geyser' : ''}`}
               </div>
+              {profile.father_name && (
+                <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                  <User className="w-4 h-4 shrink-0" /> Father: {profile.father_name}
+                </div>
+              )}
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <User className="w-4 h-4 shrink-0" />
+                <span>
+                  Parent / Guardian: {profile.emergency_name || 'Not added'}
+                  {profile.emergency_phone ? (
+                    <>
+                      {' • '}
+                      <a href={`tel:${profile.emergency_phone}`} className="text-primary underline underline-offset-2">
+                        {profile.emergency_phone}
+                      </a>
+                    </>
+                  ) : null}
+                </span>
+              </div>
             </div>
-          <p className="sage mx-4 mt-3 rounded-2xl p-4 text-sm">Contact information and documents stay hidden until you open Personal or Documents.</p>
-          <details className="paper mx-4 mt-3">
-            <summary className="cursor-pointer font-semibold">Resident actions</summary>
-            <div className="flex flex-wrap gap-2 pt-3">
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <Phone className="w-4 h-4 shrink-0" /> {profile.phone || 'No mobile'}
+              </div>
+              <div className="flex items-center gap-3 text-sm text-muted-foreground break-all">
+                <Mail className="w-4 h-4 shrink-0" /> {profile.email || 'No email'}
+              </div>
+              {(profile.home_address || profile.address) && (
+                <div className="flex items-start gap-3 text-sm text-muted-foreground">
+                  <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{profile.home_address || profile.address}</span>
+                </div>
+              )}
+              {profile.office_name && (
+                <div className="flex items-start gap-3 text-sm text-muted-foreground">
+                  <Building2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    {profile.office_name}
+                    {profile.office_address ? ` — ${profile.office_address}` : ''}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Application Link, Payment, Move & PVR Quick Actions */}
+          <div className="px-5 sm:px-6 py-3 bg-secondary/20 flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              className="h-8 text-xs gap-1.5"
+              onClick={() => setIsRecordPaymentOpen(true)}
+            >
+              <Plus className="size-3.5" /> Record Payment
+            </Button>
             {profile.status !== 'Left' && (
               <Button
                 size="sm"
@@ -417,8 +437,86 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               PVR PDF
             </Button>
           </div>
-          </details>
-            <div className="p-5 space-y-5">
+
+          {/* KYC Documents */}
+          {(profile.id_file_1 || profile.id_file_2) && (
+            <div className="p-5 sm:p-6 space-y-3">
+              <h4 className="font-semibold text-xs text-muted-foreground flex items-center gap-1.5">
+                <FileText className="size-3.5" /> Uploaded KYC Documents
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {profile.id_file_1 && (
+                  <div className="p-3 rounded-lg border border-border bg-secondary/20 space-y-2">
+                    <p className="text-xs font-semibold text-foreground truncate">
+                      ID 1: {profile.id_type_1 || 'POI Document'}
+                    </p>
+                    {isPdfDataUrl(profile.id_file_1) ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs w-full"
+                        onClick={() => openDocument(profile.id_file_1!, `ID 1 - ${profile.id_type_1 || 'POI Document'}`)}
+                      >
+                        Open PDF Document
+                      </Button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openDocument(profile.id_file_1!, `ID 1 - ${profile.id_type_1 || 'POI Document'}`)}
+                        className="relative block w-full rounded overflow-hidden border border-border group focus:outline-none focus:ring-2 focus:ring-primary"
+                        title="Tap to view full ID"
+                      >
+                        <img
+                          src={profile.id_file_1}
+                          alt="ID 1"
+                          className="h-28 w-full object-cover group-hover:opacity-90"
+                        />
+                        <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-xs font-medium inline-flex items-center gap-1">
+                          <ZoomIn className="size-3" /> View
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+                {profile.id_file_2 && (
+                  <div className="p-3 rounded-lg border border-border bg-secondary/20 space-y-2">
+                    <p className="text-xs font-semibold text-foreground truncate">
+                      ID 2: {profile.id_type_2 || 'POR Document'}
+                    </p>
+                    {isPdfDataUrl(profile.id_file_2) ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs w-full"
+                        onClick={() => openDocument(profile.id_file_2!, `ID 2 - ${profile.id_type_2 || 'POR Document'}`)}
+                      >
+                        Open PDF Document
+                      </Button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openDocument(profile.id_file_2!, `ID 2 - ${profile.id_type_2 || 'POR Document'}`)}
+                        className="relative block w-full rounded overflow-hidden border border-border group focus:outline-none focus:ring-2 focus:ring-primary"
+                        title="Tap to view full ID"
+                      >
+                        <img
+                          src={profile.id_file_2}
+                          alt="ID 2"
+                          className="h-28 w-full object-cover group-hover:opacity-90"
+                        />
+                        <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-xs font-medium inline-flex items-center gap-1">
+                          <ZoomIn className="size-3" /> View
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Follow-up Date, Notes & Payment History */}
+          <div className="p-5 sm:p-6 space-y-5">
             <div className="p-3.5 rounded-xl bg-secondary/35 border border-border space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -507,6 +605,12 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               )}
             </div>
 
+            <PaymentClaimsPanel
+              claims={claims}
+              title="Payments reported by tenant"
+              onChanged={() => profile.id && fetchDetails(profile.id)}
+            />
+
             {!isDemo && !loading && (
               <div>
                 <h4 className="font-semibold mb-3 text-sm text-muted-foreground">Room Timeline</h4>
@@ -543,152 +647,18 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                 </ol>
               </div>
             )}
-            </div>
-          </>}
-          {section === 'Personal' && <div className="p-5 space-y-4">
-            <div className="space-y-3">
-              {profile.father_name && (
-                <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                  <User className="w-4 h-4 shrink-0" /> Father: {profile.father_name}
-                </div>
-              )}
-              <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                <User className="w-4 h-4 shrink-0" />
-                <span>
-                  Parent / Guardian: {profile.emergency_name || 'Not added'}
-                  {profile.emergency_phone ? (
-                    <>
-                      {' • '}
-                      <a href={`tel:${profile.emergency_phone}`} className="text-primary underline underline-offset-2">
-                        {profile.emergency_phone}
-                      </a>
-                    </>
-                  ) : null}
-                </span>
-              </div>
-            </div>
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                <Phone className="w-4 h-4 shrink-0" /> {profile.phone || 'No mobile'}
-              </div>
-              <div className="flex items-center gap-3 text-sm text-muted-foreground break-all">
-                <Mail className="w-4 h-4 shrink-0" /> {profile.email || 'No email'}
-              </div>
-              {(profile.home_address || profile.address) && (
-                <div className="flex items-start gap-3 text-sm text-muted-foreground">
-                  <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{profile.home_address || profile.address}</span>
-                </div>
-              )}
-              {profile.office_name && (
-                <div className="flex items-start gap-3 text-sm text-muted-foreground">
-                  <Building2 className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>
-                    {profile.office_name}
-                    {profile.office_address ? ` — ${profile.office_address}` : ''}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-}
-          {section === 'Documents' && <>
-            {!profile.id_file_1 && !profile.id_file_2 && <p className="p-5 text-sm">No documents uploaded.</p>}
-          {/* KYC Documents */}
-          {(profile.id_file_1 || profile.id_file_2) && (
-            <div className="p-5 sm:p-6 space-y-3">
-              <h4 className="font-semibold text-xs text-muted-foreground flex items-center gap-1.5">
-                <FileText className="size-3.5" /> Uploaded KYC Documents
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {profile.id_file_1 && (
-                  <div className="p-3 rounded-lg border border-border bg-secondary/20 space-y-2">
-                    <p className="text-xs font-semibold text-foreground truncate">
-                      ID 1: {profile.id_type_1 || 'POI Document'}
-                    </p>
-                    {isPdfDataUrl(profile.id_file_1) ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 text-xs w-full"
-                        onClick={() => openDocument(profile.id_file_1!, `ID 1 - ${profile.id_type_1 || 'POI Document'}`)}
-                      >
-                        Open PDF Document
-                      </Button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => openDocument(profile.id_file_1!, `ID 1 - ${profile.id_type_1 || 'POI Document'}`)}
-                        className="relative block w-full rounded overflow-hidden border border-border group focus:outline-none focus:ring-2 focus:ring-primary"
-                        title="Tap to view full ID"
-                      >
-                        <img
-                          src={profile.id_file_1}
-                          alt="ID 1"
-                          className="h-28 w-full object-cover group-hover:opacity-90"
-                        />
-                        <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-xs font-medium inline-flex items-center gap-1">
-                          <ZoomIn className="size-3" /> View
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                )}
-                {profile.id_file_2 && (
-                  <div className="p-3 rounded-lg border border-border bg-secondary/20 space-y-2">
-                    <p className="text-xs font-semibold text-foreground truncate">
-                      ID 2: {profile.id_type_2 || 'POR Document'}
-                    </p>
-                    {isPdfDataUrl(profile.id_file_2) ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 text-xs w-full"
-                        onClick={() => openDocument(profile.id_file_2!, `ID 2 - ${profile.id_type_2 || 'POR Document'}`)}
-                      >
-                        Open PDF Document
-                      </Button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => openDocument(profile.id_file_2!, `ID 2 - ${profile.id_type_2 || 'POR Document'}`)}
-                        className="relative block w-full rounded overflow-hidden border border-border group focus:outline-none focus:ring-2 focus:ring-primary"
-                        title="Tap to view full ID"
-                      >
-                        <img
-                          src={profile.id_file_2}
-                          alt="ID 2"
-                          className="h-28 w-full object-cover group-hover:opacity-90"
-                        />
-                        <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-xs font-medium inline-flex items-center gap-1">
-                          <ZoomIn className="size-3" /> View
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-          </>}
-          {section === 'Payments' && <div className="p-5 space-y-5">
-            <PaymentClaimsPanel
-              claims={claims}
-              title="Payments reported by tenant"
-              onChanged={() => profile.id && fetchDetails(profile.id)}
-            />
 
             <div>
               <h4 className="font-semibold mb-4 text-sm text-muted-foreground">
-                Payment History ({records.length})
+                Payment History ({history.length})
               </h4>
             {loading ? (
               <div className="text-center py-4 text-sm text-muted-foreground">Loading history...</div>
-            ) : records.length === 0 ? (
+            ) : history.length === 0 ? (
               <div className="text-center py-4 text-muted-foreground text-sm">No payment history found.</div>
             ) : (
               <div className="space-y-2">
-                {records.map((pay) => {
+                {history.map((pay) => {
                   const bm =
                     pay.billing_month && /^\d{4}-\d{2}$/.test(pay.billing_month)
                       ? new Date(
@@ -757,10 +727,6 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
             )}
             </div>
           </div>
-}
-        </div>
-        <div className="p-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-          <Button className="w-full rounded-full h-11" onClick={() => setIsRecordPaymentOpen(true)}>Record payment</Button>
         </div>
       </div>
 
@@ -799,7 +765,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
         filename={previewDoc?.filename}
         onClose={() => setPreviewDoc(null)}
       />
-    </div>, document.body
+    </div>
   );
 };
 
