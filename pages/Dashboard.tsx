@@ -1,7 +1,8 @@
+import BillingMonthPicker from '../components/BillingMonthPicker';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import AddTenantModal from '../components/AddTenantModal';
 import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
-import { ChevronRight, ChevronDown, Download, Calendar, Search, X, Users, BedDouble, IndianRupee, CheckCircle2, MessageCircle, AlertCircle, Sparkles, ArrowRight, Phone, Loader2 } from 'lucide-react';
+import { ChevronRight, Download, Search, X, Users, BedDouble, IndianRupee, CheckCircle2, MessageCircle, AlertCircle, Sparkles, ArrowRight, Phone, Loader2 } from 'lucide-react';
 import { Amount, Trend, OwnerSheet, Entry } from '../components/OwnerWorkspace';
 import { feedback } from '../lib/feedback';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -323,26 +324,8 @@ const Dashboard: React.FC = () => {
         <h1>{monthName} overview</h1>
         <div className="flex items-center gap-2 mt-2 overview-date">
           <span className="mr-auto text-sm text-muted-foreground">{selectedMonth === thisMonth ? 'Month to date' : 'Billing month'}</span>
-          {/* Month Selector Button */}
-          <div className="relative">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 sm:h-9 px-2.5 sm:px-3 text-xs font-semibold gap-1.5 bg-card border-border hover:bg-accent shadow-sm"
-            >
-              <Calendar className="size-3.5 text-muted-foreground" />
-              <span>{monthName.slice(0,3)} {selectedMonth.slice(0,4)}</span>
-              <ChevronDown className="size-3 text-muted-foreground ml-0.5" />
-            </Button>
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
-              max={thisMonth}
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-              title="Select Month"
-            />
+          <div>
+            <BillingMonthPicker value={selectedMonth} max={thisMonth} onChange={setSelectedMonth} />
           </div>
 
           {/* Report Download Button */}
