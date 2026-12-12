@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useAuth as useWorkOSAuth } from '@workos-inc/authkit-react';
 import { Session, User } from '@supabase/supabase-js';
-import { insertPendingTenant, getTenantByEmail } from '../lib/cloudTenants';
 import { acceptInvitationWithSession } from '../lib/invitations';
 import { apiRequest, setAccessTokenGetter } from '../lib/api';
 import { clearSavedTables } from '../lib/tableCache';
@@ -16,11 +15,8 @@ interface AuthContextType {
   loading: boolean;
   isDemo: boolean;
   signIn: (email?: string) => Promise<{ error: any }>;
-  signInWithPassword: (email: string, _password?: string) => Promise<void>;
   startAdminSignIn: (email?: string) => Promise<void>;
-  startTenantSignUp: (email?: string) => Promise<void>;
   workosReady: boolean;
-  verifyOtp: (email: string, token: string) => Promise<void>;
   signOut: () => Promise<void>;
   loginAsDemo: (demoRole: UserRole) => Promise<void>;
 }
@@ -218,20 +214,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn('[AUTH_SYNC] /me check fallback:', meErr);
         }
 
-        // Only a tenant login gets a pending tenant record; never owner or caretaker.
-        if (nextRole === 'tenant' && workos.user?.id && !serverTenant) {
-          await insertPendingTenant({ id: workos.user.id, email });
-          serverTenant = await Promise.race([
-            getTenantByEmail(email),
-            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2000)),
-          ]);
-        }
-
+        // /me links existing KYC records. A login alone must never submit an application.
         sessionStorage.removeItem('pg_auth_intent');
         localStorage.setItem('pg_user_role', nextRole);
         if (serverTenant?.name) {
           localStorage.setItem('pg_tenant_name', serverTenant.name);
-        } else if (nextRole !== 'tenant') {
+        } else {
           localStorage.removeItem('pg_tenant_name');
         }
         if (!cancelled) setRole(nextRole);
@@ -271,14 +259,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signInWithPassword = async (email: string) => {
-    sessionStorage.setItem('pg_auth_intent', 'tenant');
-    await workos.signIn({
-      loginHint: email,
-      state: { intent: 'tenant' },
-    });
-  };
-
   const startAdminSignIn = async (hintEmail?: string) => {
     sessionStorage.setItem('pg_auth_intent', 'admin');
     try {
@@ -298,26 +278,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       state: { intent: 'admin' },
       ...(hintEmail ? { loginHint: hintEmail.trim() } : {}),
     });
-  };
-
-  const startTenantSignUp = async (email?: string) => {
-    sessionStorage.setItem('pg_auth_intent', 'tenant');
-    if (email && ADMIN_EMAILS.has(email.toLowerCase().trim())) {
-      throw new Error('This email is reserved for admin.');
-    }
-    const url = await workos.getSignUpUrl({
-      loginHint: email,
-      state: { intent: 'tenant' },
-    });
-    if (!url) {
-      await workos.signUp({ loginHint: email, state: { intent: 'tenant' } });
-      return;
-    }
-    window.location.assign(url);
-  };
-
-  const verifyOtp = async () => {
-    throw new Error('OTP login was replaced by WorkOS AuthKit.');
   };
 
   const signOut = async () => {
@@ -368,11 +328,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loading: !ready,
     isDemo,
     signIn,
-    signInWithPassword,
     startAdminSignIn,
-    startTenantSignUp,
     workosReady: !workos.isLoading,
-    verifyOtp,
     signOut,
     loginAsDemo,
   };

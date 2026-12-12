@@ -5,7 +5,6 @@ import TenantPaySheet, { OWNER_FIRST_NAME } from '../components/TenantPaySheet';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { insertPendingTenant } from '../lib/cloudTenants';
 import { apiRequest } from '../lib/api';
 import { PageSkeleton } from '@/components/ui/skeleton';
 
@@ -35,26 +34,12 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
         throw new Error('No user session found. Please log in again.');
       }
 
-      let res = await apiRequest<{
+      const res = await apiRequest<{
         tenant: Tenant | null;
         payments: Payment[];
         complaints: Complaint[];
         claims?: PaymentClaim[];
       }>('/my/dashboard');
-
-      if (!profile && !res?.tenant && authUser.email) {
-        try {
-          await insertPendingTenant({ id: authUser.id, email: authUser.email });
-          res = await apiRequest<{
-            tenant: Tenant | null;
-            payments: Payment[];
-            complaints: Complaint[];
-            claims?: PaymentClaim[];
-          }>('/my/dashboard');
-        } catch (saveErr) {
-          console.error('Could not save application:', saveErr);
-        }
-      }
 
       const tenant = res?.tenant;
       if (!tenant) {
@@ -110,6 +95,7 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
   }
 
   if (error || !tenantData) {
+    const missing = error === 'Tenant Not Found';
     const userEmail = authUser?.email || localStorage.getItem('pg_user_email');
     
     return (
@@ -118,10 +104,14 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
           <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="w-8 h-8 text-destructive" />
           </div>
-          <h2 className="text-xl font-semibold mb-2 text-foreground">We couldn't find your account</h2>
+          <h2 className="text-xl font-semibold mb-2 text-foreground">{missing ? 'No matching KYC record' : 'Rent details unavailable'}</h2>
           <p className="text-base text-muted-foreground mb-6">
-            No room is linked to <strong className="break-all text-foreground">{userEmail || 'this email'}</strong> yet.
-            Ask {OWNER_FIRST_NAME} to add this email to your record, then try again.
+            {missing ? <>
+              We couldn’t match <strong className="break-all text-foreground">{userEmail || 'this email'}</strong>.
+              Sign in with your KYC email or contact the PG office to correct your record. You don’t need to submit KYC again.
+            </> : error === 'This application was not approved'
+              ? 'Your application was not approved. Contact the PG office for help.'
+              : 'Please try again. If the problem continues, contact the PG office.'}
           </p>
           <div className="flex flex-col gap-3">
             <button
@@ -130,7 +120,7 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
               }}
               className="bg-primary text-primary-foreground px-6 py-2.5 rounded-lg hover:bg-primary/90 font-medium transition-colors text-sm"
             >
-              Sign out
+              {missing ? 'Sign out and use another email' : 'Sign out'}
             </button>
             <button
               onClick={fetchTenantData}

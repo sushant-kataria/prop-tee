@@ -158,7 +158,7 @@ async function resolveWorkosEmail(
   if (
     typeof jwtPayload.email === "string" &&
     jwtPayload.email.includes("@") &&
-    jwtPayload.email_verified !== false
+    jwtPayload.email_verified === true
   ) {
     return jwtPayload.email.toLowerCase().trim();
   }
@@ -180,7 +180,7 @@ async function resolveWorkosEmail(
     if (!res.ok) return null;
     const data = await res.json();
     const email =
-      typeof data?.email === "string" ? data.email.toLowerCase().trim() : null;
+      data?.email_verified === true && typeof data.email === "string" ? data.email.toLowerCase().trim() : null;
     if (email) {
       workosUserEmailCache.set(sub, {
         email,
@@ -256,6 +256,7 @@ async function authenticateRequest(req: Request): Promise<VerifiedCaller> {
     return { workosUserId: sub, email: verifiedEmail, role: "owner" };
   }
 
+  if (!verifiedEmail) throw new HttpError("Verify your email before signing in.", 403);
   return { workosUserId: sub, email: verifiedEmail, role: "tenant" };
 }
 
@@ -264,6 +265,35 @@ class HttpError extends Error {
   constructor(message: string, status = 400) {
     super(message);
     this.status = status;
+  }
+}
+
+// Prepare a passwordless identity, never a session. Only verified sign-in links it.
+async function prepareResident(email: string) {
+  if (!WORKOS_API_KEY || isReservedEmail(email) || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+  try {
+    const { data: row, error } = await supabaseAdmin.from("tenants")
+      .select("status,application_status,application_submitted_at,workos_user_id")
+      .eq("email", email).maybeSingle();
+    if (error || !row || row.workos_user_id || row.status === "Left" ||
+        row.application_status === "rejected" ||
+        (!row.application_submitted_at && row.application_status !== "approved")) return;
+
+    const url = "https://api.workos.com/user_management/users";
+    const headers = { Authorization: "Bearer " + WORKOS_API_KEY, "Content-Type": "application/json" };
+    const signal = AbortSignal.timeout(4500);
+    const lookup = await fetch(url + "?email=" + encodeURIComponent(email), { headers, signal });
+    if (!lookup.ok) throw new Error();
+    const users = (await lookup.json()).data;
+    if (!Array.isArray(users) || users.length) return;
+    const created = await fetch(url, {
+      method: "POST", headers, signal, body: JSON.stringify({ email, email_verified: false }),
+    });
+    if (!created.ok) console.warn("Resident provisioning failed", created.status);
+    await created.body?.cancel();
+  } catch {
+    // The KYC submission is durable. A later login retries without resubmitting KYC.
+    console.warn("Resident provisioning unavailable");
   }
 }
 
@@ -286,11 +316,15 @@ async function findCallerTenant(caller: VerifiedCaller) {
 
     if (byEmailErr) throw new HttpError(byEmailErr.message, 500);
     if (byEmail) {
+      if (byEmail.workos_user_id && byEmail.workos_user_id !== caller.workosUserId) return null;
       if (!byEmail.workos_user_id) {
-        await supabaseAdmin
+        const { data: linked } = await supabaseAdmin
           .from("tenants")
           .update({ workos_user_id: caller.workosUserId })
-          .eq("id", byEmail.id);
+          .eq("id", byEmail.id).eq("email", caller.email).is("workos_user_id", null)
+          .select("id").maybeSingle();
+        if (!linked) return await supabaseAdmin.from("tenants").select("*")
+          .eq("workos_user_id", caller.workosUserId).maybeSingle().then(r => r.data);
       }
       return byEmail;
     }
@@ -867,6 +901,13 @@ async function handleRequest(req: Request): Promise<Response> {
       throw new HttpError("Provide an application token or both room number and 10-digit phone.", 400);
     }
 
+    // Same response for every address. No code, tenant data or session is returned.
+    if (method === "POST" && path === "/resident-login") {
+      const body = await parseJson(req);
+      await prepareResident(String(body.email || "").trim().toLowerCase());
+      return json({ ok: true });
+    }
+
     // Public: submit the tenant KYC/application form (or a new applicant's form).
     // - With the owner's link (token): may update every field.
     // - Matched by room + phone with no token: only fills details that are still blank, so nobody
@@ -899,7 +940,10 @@ async function handleRequest(req: Request): Promise<Response> {
       if (!/^\d{10}$/.test(input.phone)) {
         throw new HttpError("Mobile number must be exactly 10 digits.", 400);
       }
-      if (input.email && isReservedEmail(input.email)) {
+      if (input.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) {
+        throw new HttpError("Enter a valid email for your sign-in codes.", 400);
+      }
+      if (isReservedEmail(input.email)) {
         throw new HttpError("This email is reserved for admin.", 403);
       }
 
@@ -920,6 +964,11 @@ async function handleRequest(req: Request): Promise<Response> {
       } else if (roomNumber) {
         existing = await findTenantByRoomAndPhone(roomNumber, input.phone);
         if (existing) access = "limited";
+      }
+
+      if (existing && (access === "limited" || existing.workos_user_id) &&
+          String(existing.email || "").trim().toLowerCase() !== input.email) {
+        throw new HttpError("Use your registered email or ask the office for help with your KYC link.", 400);
       }
 
       // Work out the values the record will hold after this submission.
@@ -951,7 +1000,7 @@ async function handleRequest(req: Request): Promise<Response> {
         next.father_name = pick("father_name", existing.father_name);
         next.home_address = pick("home_address", existing.home_address);
         if (blank(existing.address)) next.address = next.home_address;
-        next.email = pick("email", existing.email) || "";
+        next.email = input.email;
         next.office_name = pick("office_name", existing.office_name);
         next.office_address = pick("office_address", existing.office_address);
         next.emergency_name = pick("emergency_name", existing.emergency_name);
@@ -997,6 +1046,7 @@ async function handleRequest(req: Request): Promise<Response> {
           .select("id, name, roomNumber, application_status, application_submitted_at")
           .single();
         if (updErr) throw new HttpError(updErr.message, 500);
+        await prepareResident(input.email);
         return json({ ok: true, mode: "updated", access, tenant: updated });
       }
 
@@ -1017,6 +1067,7 @@ async function handleRequest(req: Request): Promise<Response> {
         .select("id, name, roomNumber, application_status, application_submitted_at")
         .single();
       if (insErr) throw new HttpError(insErr.message, 500);
+      await prepareResident(input.email);
       return json({ ok: true, mode: "created", access, tenant: inserted }, 201);
     }
 

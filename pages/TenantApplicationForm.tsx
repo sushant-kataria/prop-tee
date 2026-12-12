@@ -238,7 +238,8 @@ const TenantApplicationForm: React.FC = () => {
       if (!fatherName.trim() && !matched) return "Please enter your father's name.";
       if (!/^\d{10}$/.test(cleanPhone)) return 'Mobile number must be exactly 10 digits.';
       if (!homeAddress.trim() && !matched) return 'Please enter your permanent address.';
-      if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) return 'Please check your email address.';
+      if (!email.trim()) return 'Enter your email to receive sign-in codes and see your rent.';
+      if (!/^\S+@\S+\.\S+$/.test(email.trim())) return 'Please check your email address.';
       return '';
     }
     if (index === 1) {
@@ -305,7 +306,7 @@ const TenantApplicationForm: React.FC = () => {
           fatherName: fatherName.toUpperCase(),
           roomNumber: roomNumber.trim() || undefined,
           phone: cleanPhone,
-          email: email.trim(),
+          email: email.trim().toLowerCase(),
           homeAddress: homeAddress.trim(),
           officeName: officeName.trim(),
           officeAddress: officeAddress.trim(),
@@ -370,12 +371,15 @@ const TenantApplicationForm: React.FC = () => {
                     : 'Your application has been submitted to Ashirwad PG admin for room review.'}
                 </p>
               </div>
-              <div className="flex justify-center gap-2 pt-2">
+              <p className="text-sm text-muted-foreground">
+                Sign in with your KYC email and the code sent to your inbox. Rent details appear once the office approves your application and assigns a room.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-2">
                 <Button variant="outline" asChild>
                   <Link to="/">Back to Home</Link>
                 </Button>
                 <Button asChild>
-                  <Link to="/login">Tenant Login</Link>
+                  <Link to="/login" state={{ kycEmail: email.trim().toLowerCase() }}>Resident login</Link>
                 </Button>
               </div>
             </CardContent>
@@ -512,16 +516,21 @@ const TenantApplicationForm: React.FC = () => {
                     <div className="space-y-1.5">
                       <Label className="flex items-center gap-1.5">
                         <Mail className="size-3.5 text-muted-foreground" />
-                        5. Email Address
+                        5. Email address (required)
                       </Label>
                       <Input
+                        required
+                        aria-label="KYC email address"
                         type="email"
                         inputMode="email"
                         autoComplete="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder={matched ? KEEP_TEXT : 'you@example.com'}
+                        placeholder="you@example.com"
                       />
+                      <p className="text-xs text-muted-foreground">
+                        Use your own email for sign-in codes and rent details. If you already have an email on file, enter that address or contact the office to change it.
+                      </p>
                     </div>
                   </div>
 
@@ -754,11 +763,11 @@ const TenantApplicationForm: React.FC = () => {
                       </Button>
                     )}
                     {step < STEPS.length - 1 ? (
-                      <Button type="button" className="flex-1 h-11" onClick={handleNext}>
+                      <Button key="next" type="button" className="flex-1 h-11" onClick={handleNext}>
                         Next: {STEPS[step + 1]}
                       </Button>
                     ) : (
-                      <Button type="submit" className="flex-1 h-11" disabled={submitting || compressingField !== null}>
+                      <Button key="submit" type="submit" className="flex-1 h-11" disabled={submitting || compressingField !== null}>
                         {submitting && <Loader2 className="size-4 animate-spin" />}
                         Submit application
                       </Button>
