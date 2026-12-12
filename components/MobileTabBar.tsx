@@ -1,4 +1,3 @@
-import AccountActions from './AccountActions';
 import { feedback } from '../lib/feedback';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -114,8 +113,8 @@ const MobileTabBar: React.FC = () => {
   return (
     <>
       <nav
-        aria-label="Primary navigation"
-        className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-3 z-30 pointer-events-none"
+        aria-label="Primary mobile navigation"
+        className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-3 z-30 md:hidden pointer-events-none"
       >
         <div className="workspace-tabs pointer-events-auto max-w-md mx-auto rounded-[28px] bg-card/85 dark:bg-card/95 backdrop-blur-xl border border-border/80 shadow-[0_10px_28px_rgba(17,18,22,0.10)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.65)] p-1.5 grid grid-cols-5 gap-1">
           {tabs.map((tab) => {
@@ -154,7 +153,7 @@ const MobileTabBar: React.FC = () => {
           if (!open) setPinFor(null);
         }}
       >
-        <BottomSheetContent className="workspace-sheet">
+        <BottomSheetContent>
           <BottomSheetHeader
             title={pinFor ? `Pin ${byKey(pinFor).label}` : 'More'}
             description={pinFor ? 'Choose which tab it replaces.' : 'Press and hold one to pin it to the tab bar.'}
@@ -235,7 +234,6 @@ const MobileTabBar: React.FC = () => {
                 <Pin className="size-3.5" /> Reset tab bar
               </button>
             )}
-            {!pinFor && <AccountActions />}
           </BottomSheetBody>
         </BottomSheetContent>
       </BottomSheet>

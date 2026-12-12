@@ -1,8 +1,9 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Bell, Sparkles, Check, CreditCard, AlertCircle, FileText, MessageSquare, ChevronRight } from 'lucide-react';
+import { Search, Bell, Sparkles, Menu, LogOut, Check, CreditCard, AlertCircle, FileText, MessageSquare, ChevronRight } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSupabase } from '../hooks/useSupabase';
+import ThemeToggle from './ThemeToggle';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -18,11 +19,12 @@ import { type CloudTenant } from '../lib/cloudTenants';
 
 interface HeaderProps {
   onOpenAi: () => void;
+  onToggleMenu: () => void;
 }
 
-const Header: React.FC<HeaderProps> = ({ onOpenAi }) => {
+const Header: React.FC<HeaderProps> = ({ onOpenAi, onToggleMenu }) => {
   const navigate = useNavigate();
-  const { user, role, isDemo } = useAuth();
+  const { signOut, user, role, isDemo } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
   const location = useLocation();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -193,6 +195,14 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi }) => {
     <header className="sticky top-0 z-20 bg-background/90 backdrop-blur-md pt-[env(safe-area-inset-top)] md:border-b md:border-border">
       {/* Mobile iPhone-style Top Bar */}
       <div className="flex md:hidden items-center justify-between px-4 h-14 gap-2">
+        <button
+          type="button"
+          onClick={onToggleMenu}
+          aria-label="Open menu"
+          className="size-10 rounded-full bg-card border border-border/80 shadow-xs flex items-center justify-center text-foreground shrink-0 active:scale-95 transition-transform"
+        >
+          <span className="font-bold text-sm">AP</span>
+        </button>
         <button type="button" className="flex-1 text-left" onClick={() => navigate(role === 'owner' ? '/dashboard' : '/my-dashboard')}>
           <b className="block text-xs uppercase tracking-wide">Ashirwad PG</b>
           <span className="text-xs text-muted-foreground capitalize">{role} workspace</span>
@@ -211,7 +221,9 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi }) => {
             >
               <Search className="size-4" />
             </button>
-          ) : null}
+          ) : (
+            <ThemeToggle size={26} />
+          )}
         </div>
       </div>
 
@@ -276,6 +288,7 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi }) => {
             </Button>
           )}
 
+        <ThemeToggle />
 
         <Popover open={showNotifications} onOpenChange={setShowNotifications}>
           <PopoverTrigger asChild>
@@ -364,6 +377,13 @@ const Header: React.FC<HeaderProps> = ({ onOpenAi }) => {
           </Avatar>
           <div>
             <p className="text-sm font-medium leading-none">{role === 'owner' ? 'Owner' : 'Tenant'}</p>
+            <button
+              onClick={signOut}
+              className="text-xs text-muted-foreground mt-1 leading-none hover:text-foreground flex items-center gap-1"
+            >
+              <LogOut className="size-3" />
+              Sign Out
+            </button>
           </div>
         </div>
       </div>

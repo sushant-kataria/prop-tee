@@ -144,7 +144,7 @@ const PostLoginRedirect: React.FC = () => {
   if ((session || isDemo) && isOwner) {
     // Keep the public homepage (/) reachable while logged in as owner/admin.
     // Only bounce away from auth/login portals and tenant-only pages.
-    const authPages = new Set(['/login', '/auth', '/login/owner', '/admin', '/my-dashboard', '/my-payments', '/my-complaints', '/my-profile']);
+    const authPages = new Set(['/login', '/auth', '/login/owner', '/admin', '/my-dashboard', '/my-payments', '/my-complaints']);
     if (authPages.has(location.pathname)) {
       console.log(`[POST_LOGIN_REDIRECT] Authenticated owner on '${location.pathname}' -> forwarding to /dashboard`);
       return <Navigate to="/dashboard" replace />;
@@ -321,16 +321,6 @@ const AppRoutes: React.FC = () => {
             <ProtectedRoute>
               <RoleRoute allowed="tenant">
                 <TenantLayout><TenantDashboard /></TenantLayout>
-              </RoleRoute>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/my-profile"
-          element={
-            <ProtectedRoute>
-              <RoleRoute allowed="tenant">
-                <TenantLayout><TenantDashboard profile /></TenantLayout>
               </RoleRoute>
             </ProtectedRoute>
           }

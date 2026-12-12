@@ -308,17 +308,17 @@
   .owner *, .owner-drill { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 
-/* Shared workspace pages and the sheets rendered outside the layout by Radix. */
-:root:not(.dark) :is(.owner,.tenant-portal,.workspace-sheet,.resident-sheet) {
+/* Shared owner pages and the sheets rendered outside the layout by Radix. */
+:root:not(.dark) :is(.owner,.workspace-sheet,.resident-sheet) {
   --background:#f6f3ec; --card:#fffdf8; --secondary:#eaeae2; --foreground:#14231b;
   --card-foreground:#14231b; --muted-foreground:#61645b; --border:#e2e0d6;
   --primary:#153e30; --primary-foreground:white;
 }
-:is(.owner,.tenant-portal,.workspace-sheet,.resident-sheet) {
+:is(.owner,.workspace-sheet,.resident-sheet) {
   --sage:#e0ebde; --sand:#f4e9ce; --amber:#85531f; --leaf:#dff0cf;
   font-variant-numeric:tabular-nums;
 }
-.dark :is(.owner,.tenant-portal,.workspace-sheet,.resident-sheet) {
+.dark :is(.owner,.workspace-sheet,.resident-sheet) {
   --sage:#213c31; --sand:#42341d; --amber:#ffda92; --leaf:#284433;
 }
 .owner main h1 { font-size:clamp(1.85rem,8vw,2.6rem); line-height:1.12; letter-spacing:-.042em; font-weight:740; }
