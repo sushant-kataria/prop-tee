@@ -183,7 +183,7 @@ const RegisterPhoneView: React.FC<Props> = ({
         </button>
       </div>
 
-      <div className="flex items-center justify-between h-13 rounded-2xl bg-card border border-border px-1">
+      <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-10 shadow-sm flex items-center justify-between h-13 rounded-2xl bg-card border border-border px-1">
         <button
           type="button"
           aria-label="Previous month"

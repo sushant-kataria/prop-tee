@@ -210,7 +210,12 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
             </div>
           </div>
 
-          {vacantBeds > 0 ? (
+          <div aria-hidden="true" className="flex gap-1.5">
+            {Array.from({length: capacity}, (_, i) => (
+              <span key={i} className={'flex-1 h-2 rounded-full ' + (i < effectiveOccupied ? 'bg-emerald-600' : 'bg-secondary border border-border')} />
+            ))}
+          </div>
+          {room.status === 'Maintenance' ? <p className="text-sm">Under maintenance · unavailable for booking</p> : vacantBeds > 0 ? (
             <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
               <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>

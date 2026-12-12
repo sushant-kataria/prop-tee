@@ -102,6 +102,7 @@ const Settings: React.FC = () => {
       <Card>
         <CardContent className="pt-6">
         <form onSubmit={handleSave} className="space-y-6">
+          <h2 className="text-lg font-semibold border-b border-border pb-2">Property</h2>
           <div className="space-y-2">
             <Label>PG Name</Label>
             <Input
@@ -120,7 +121,8 @@ const Settings: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <h2 className="text-lg font-semibold border-b border-border pb-2">Manager</h2>
+          <div className="grid sm:grid-cols-2 gap-4">
             <div className="space-y-2">
                 <Label>Manager Name</Label>
                 <Input
@@ -139,6 +141,7 @@ const Settings: React.FC = () => {
             </div>
           </div>
 
+          <h2 className="text-lg font-semibold border-b border-border pb-2">Billing</h2>
           <div className="space-y-2">
             <Label>Default Rent Payment Day</Label>
             <Input

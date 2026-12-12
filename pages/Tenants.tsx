@@ -1,3 +1,5 @@
+import RecordPaymentModal from '../components/RecordPaymentModal';
+import { Choices } from '../components/OwnerInsights';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search,
@@ -53,6 +55,7 @@ const Tenants: React.FC = () => {
   const [settingsData, setSettingsData] = useState<any>(null);
 
   const [rentFilter, setRentFilter] = useState<'All' | 'Paid' | 'Pending' | 'Overdue'>('All');
+  const [payFor, setPayFor] = useState<Tenant | null>(null);
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Notice Period' | 'Left'>('All');
   const [selectedMonth, setSelectedMonth] = useState<string>('');
   const [breakdownTarget, setBreakdownTarget] = useState<{
@@ -339,7 +342,7 @@ const Tenants: React.FC = () => {
       {/* Prominent Total Pending Hero Card */}
       <div className="rounded-[28px] bg-[var(--lavender)] p-5 sm:p-6 shadow-xs space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-semibold text-foreground/85">Total pending</span>
+          <span className="text-sm font-semibold text-foreground/85">{statusFilter === 'All' ? 'Due incl. former' : 'Total pending'}</span>
 
           <label className="relative inline-flex items-center gap-1 rounded-full bg-card px-3.5 py-1.5 text-xs font-semibold text-foreground shadow-xs border border-border/60 cursor-pointer hover:bg-card/90 transition-colors">
             <span>{formatMonthLabel(activeMonth)}</span>
@@ -413,23 +416,12 @@ const Tenants: React.FC = () => {
           Tenant directory
         </h2>
 
-        <label className="relative inline-flex items-center gap-1.5 rounded-full bg-card border border-border/80 px-3.5 py-1.5 text-xs font-semibold text-foreground shadow-xs cursor-pointer hover:bg-accent/40 transition-colors">
-          <SlidersHorizontal className="size-3.5 text-muted-foreground" />
-          <span>{statusFilter === 'All' ? 'All statuses' : statusFilter}</span>
-          <select
-            aria-label="Filter by tenant status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-          >
-            <option value="All">All statuses</option>
-            <option value="Active">Active</option>
-            <option value="Notice Period">Notice Period</option>
-            <option value="Left">Left</option>
-          </select>
-        </label>
+        <span className="text-sm text-muted-foreground">{filteredRows.length} shown</span>
       </div>
+      <Choices<typeof statusFilter> label="Tenant status" options={['All','Active','Notice Period','Left'] as const}
+        value={statusFilter} onChange={setStatusFilter} />
 
+      <p className="md:hidden text-xs text-muted-foreground">Swipe left for calls, invitations and payments.</p>
       {/* Grouped Tenant Directory Card */}
       <div className="rounded-[28px] bg-card border border-border/70 divide-y divide-border/70 shadow-xs overflow-hidden">
         {loading ? (
@@ -471,8 +463,15 @@ const Tenants: React.FC = () => {
               : expectedRent;
 
             return (
+              <div key={tenant.id} className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar">
               <div
-                key={tenant.id}
+                role="button" tabIndex={0}
+                onKeyDown={e => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    e.currentTarget.click();
+                  }
+                }}
                 onClick={() => {
                   if (summary.allMonthItems.length > 0 && !isNotInMonth) {
                     setBreakdownTarget({ tenant, summary });
@@ -480,7 +479,7 @@ const Tenants: React.FC = () => {
                     setViewingTenant(tenant);
                   }
                 }}
-                className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/40 active:bg-accent/60 transition-colors cursor-pointer group"
+                className="w-full shrink-0 snap-start px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/40 active:bg-accent/60 transition-colors cursor-pointer group"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   {tenant.photo || tenantPhotos[String(tenant.id)] ? (
@@ -565,11 +564,18 @@ const Tenants: React.FC = () => {
                   <ChevronRight className="size-4 text-muted-foreground/50 shrink-0" />
                 </div>
               </div>
+                <div className="flex shrink-0 snap-end md:hidden text-sm font-medium">
+                  {tenant.phone && <a className="grid place-items-center px-4 bg-secondary" href={'tel:' + tenant.phone}>Call</a>}
+                  <button type="button" className="px-4 bg-accent" onClick={e => handleInvite(tenant, e)}>Invite</button>
+                  <button type="button" className="px-4 bg-primary text-primary-foreground" onClick={() => setPayFor(tenant)}>Record payment</button>
+                </div>
+              </div>
             );
           })
         )}
       </div>
 
+      <RecordPaymentModal isOpen={!!payFor} onClose={() => setPayFor(null)} preselectedTenant={payFor} defaultMonth={activeMonth}/>
       {/* Password Protected Delete Confirmation Modal */}
       <PasswordDeleteModal
         open={deleteConfirm.show}

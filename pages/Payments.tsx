@@ -1,3 +1,4 @@
+import { Breakdown, rupees } from '../components/OwnerInsights';
 import React, { useState, useMemo } from 'react';
 import { useSupabase } from '../hooks/useSupabase';
 import { useAuth } from '../context/AuthContext';
@@ -112,6 +113,11 @@ const Payments: React.FC = () => {
     return groups;
   }, [sortedPayments]);
 
+  const daily = groupedByDate.slice(0, 7).reverse().map(group => ({
+    ...group,
+    amount: group.items.reduce((sum, item) => sum + Number(item.amount || 0), 0),
+  }));
+  const peak = Math.max(1, ...daily.map(day => day.amount));
   const totalCollected = sortedPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
   const openPayment = (payment: Payment, remove = false) => {
@@ -146,16 +152,9 @@ const Payments: React.FC = () => {
         </p>
       </div>
 
-      {/* Dark Hero Card */}
-      <div
-        className="rounded-[28px] p-5 sm:p-6 text-white shadow-md relative overflow-hidden border border-white/10"
-        style={{
-          background:
-            'radial-gradient(circle at 90% 8%, rgba(124, 96, 224, 0.42), transparent 54%), linear-gradient(145deg, #111118 0%, #1C1832 58%, #261D4A 100%)',
-        }}
-      >
+      <div className="money-panel">
         <p className="text-xs font-semibold text-white/70">
-          TOTAL RECORDED
+          {searchTerm.trim() ? 'MATCHING PAYMENTS' : 'TOTAL RECORDED'}
         </p>
 
         <p className="text-[clamp(2.25rem,11.3vw,3.125rem)] font-semibold tracking-tight leading-none tabular-nums text-white mt-2">
@@ -180,6 +179,7 @@ const Payments: React.FC = () => {
         </button>
       </div>
 
+      <Breakdown label="By payment method" entries={sortedPayments.map(p => [p.method || 'Other', p.amount])}/>
       {/* Search Pill */}
       <div className="relative">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
@@ -221,6 +221,26 @@ const Payments: React.FC = () => {
         </label>
       </div>
 
+      {daily.length > 1 && (
+        <section className="rounded-3xl bg-card border border-border p-4">
+          <h3 className="text-sm font-semibold">Recent collection days</h3>
+          <p className="text-xs text-muted-foreground">By receipt date · tap a bar for transactions</p>
+          <div className="flex gap-1 mt-3">
+            {daily.map(day => (
+              <button key={day.dateKey} type="button"
+                aria-label={day.label + ' · ' + rupees(day.amount)}
+                title={rupees(day.amount)}
+                onClick={() => document.getElementById('received-' + day.dateKey)?.focus()}
+                className="flex flex-col justify-end items-center flex-1 gap-1 group">
+                <span className="w-5 rounded-t-md bg-emerald-700 group-hover:bg-emerald-500"
+                  style={{height: Math.max(2, day.amount * 72 / peak)}} />
+                <span className="text-[11px] text-muted-foreground">{day.dateKey === 'unknown' ? 'N/A' : new Date(day.dateKey + 'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Grouped Transactions by Payment Date */}
       {groupedByDate.length === 0 ? (
         <div className="rounded-[28px] bg-card border border-border/70 p-8 text-center text-xs text-muted-foreground shadow-xs">
@@ -230,12 +250,12 @@ const Payments: React.FC = () => {
         <div className="space-y-4">
           {groupedByDate.map((group) => (
             <div
-              key={group.dateKey}
+              key={group.dateKey} id={'received-' + group.dateKey} tabIndex={-1} style={{scrollMarginTop: '6rem'}}
               className="rounded-[28px] bg-card border border-border/70 shadow-xs overflow-hidden"
             >
               <div className="px-4 pt-4 pb-2">
                 <p className="text-xs font-semibold text-muted-foreground">
-                  {group.label}
+                  {group.label} · {rupees(group.items.reduce((sum, p) => sum + Number(p.amount || 0), 0))}
                 </p>
               </div>
 
@@ -278,7 +298,7 @@ const Payments: React.FC = () => {
                             {room ? ` · R-${room}` : ''}
                           </p>
                           <p className="text-xs text-muted-foreground truncate mt-0.5">
-                            {rentScope} · {payment.method || 'UPI'}
+                            {rentScope} · {payment.method || 'Other'}
                           </p>
                           {payment.notes && (
                             <p className="text-xs text-muted-foreground/85 italic truncate mt-0.5">

@@ -5,7 +5,7 @@ import { useSupabase } from '../hooks/useSupabase';
 import { Payment, Expense } from '../types';
 import { Card } from '@/components/ui/card';
 
-const RevenueChart: React.FC = () => {
+const RevenueChart = ({ month: endMonth }: { month: string }) => {
   const { theme } = useTheme();
   const { data: payments } = useSupabase<Payment>('payments');
   const { data: expenses } = useSupabase<Expense>('expenses');
@@ -16,7 +16,7 @@ const RevenueChart: React.FC = () => {
       
       // Init last 6 months
       for (let i = 5; i >= 0; i--) {
-          const d = new Date();
+          const d = new Date(endMonth + "-01T12:00:00");
           d.setMonth(d.getMonth() - i);
           const year = d.getFullYear();
           const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -51,17 +51,17 @@ const RevenueChart: React.FC = () => {
   const textColor = theme === 'dark' ? '#a1a1aa' : '#64748b';
   const tooltipBg = theme === 'dark' ? '#09090b' : '#ffffff';
   const tooltipBorder = theme === 'dark' ? '#27272a' : '#e2e8f0';
-  const barColorPrimary = theme === 'dark' ? '#fafafa' : '#18181b'; // zinc-50 vs zinc-950
-  const barColorSecondary = theme === 'dark' ? '#3f3f46' : '#e4e4e7'; // zinc-700 vs zinc-200
+  const barColorPrimary = theme === 'dark' ? '#fafafa' : '#215842'; // zinc-50 vs zinc-950
+  const barColorSecondary = theme === 'dark' ? '#3f3f46' : '#d5b37d'; // zinc-700 vs zinc-200
 
   return (
     <Card className="p-4 sm:p-6 h-[340px] sm:h-[400px] flex flex-col overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h3 className="text-base sm:text-lg font-semibold text-card-foreground">Financial Overview</h3>
+        <h3 className="text-base sm:text-lg font-semibold text-card-foreground">Six-month overview</h3>
         <div className="flex items-center gap-3 text-xs">
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-sm" style={{ background: barColorPrimary }}></div>
-            <span className="text-muted-foreground font-medium">Revenue</span>
+            <span className="text-muted-foreground font-medium">Collections</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-sm" style={{ background: barColorSecondary }}></div>
@@ -105,10 +105,10 @@ const RevenueChart: React.FC = () => {
                 color: theme === 'dark' ? '#fff' : '#000',
                 fontSize: '12px',
               }}
-              formatter={(value: any) => [`₹${Number(value || 0).toLocaleString()}`, '']}
+              formatter={(value: any) => "₹" + Number(value || 0).toLocaleString("en-IN")}
             />
-            <Bar dataKey="revenue" name="Revenue" fill={barColorPrimary} radius={[4, 4, 0, 0]} maxBarSize={18} />
-            <Bar dataKey="expenses" name="Expenses" fill={barColorSecondary} radius={[4, 4, 0, 0]} maxBarSize={18} />
+            <Bar isAnimationActive={!matchMedia("(prefers-reduced-motion: reduce)").matches} dataKey="revenue" name="Collections" fill={barColorPrimary} radius={[4, 4, 0, 0]} maxBarSize={18} />
+            <Bar isAnimationActive={!matchMedia("(prefers-reduced-motion: reduce)").matches} dataKey="expenses" name="Expenses" fill={barColorSecondary} radius={[4, 4, 0, 0]} maxBarSize={18} />
           </BarChart>
         </ResponsiveContainer>
       </div>

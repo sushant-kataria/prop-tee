@@ -1,3 +1,5 @@
+import RecordPaymentModal from '../components/RecordPaymentModal';
+import AddTenantModal from '../components/AddTenantModal';
 import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { 
   Users, IndianRupee, PieChart, AlertCircle, TrendingUp, ArrowRight, 
@@ -5,7 +7,7 @@ import {
   ExternalLink, Search, Sparkles, X, ChevronRight, ChevronDown, MessageCircle, QrCode
 } from 'lucide-react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
-import StatCard from '../components/StatCard';
+import { Choices, Capacity, rupees } from '../components/OwnerInsights';
 
 // The chart library is large, so it loads after the rest of the home screen.
 const RevenueChart = lazy(() => import('../components/RevenueChart'));
@@ -103,7 +105,7 @@ const Dashboard: React.FC = () => {
   const bedStats = useMemo(() => {
     let totalBeds = 0;
     let occupiedBeds = 0;
-    rooms.forEach(r => {
+    rooms.filter(r => r.status !== 'Maintenance').forEach(r => {
       const cap = Number(r.capacity) || (r.type?.toLowerCase().includes('double') ? 2 : r.type?.toLowerCase().includes('triple') ? 3 : 1);
       totalBeds += cap;
       const roomNum = r.number || (r as any).roomNumber;
@@ -154,17 +156,37 @@ const Dashboard: React.FC = () => {
     return unpaidTenantsList.reduce((sum, t) => sum + t.dueAmount, 0);
   }, [unpaidTenantsList]);
 
-  // Filtered tenants for drilldown modal
+  const [quickAction, setQuickAction] = useState<'pay' | 'add' | null>(null);
+  const [scope, setScope] = useState('Current');
+  const [dueFilter, setDueFilter] = useState('All');
+  const [methodFilter, setMethodFilter] = useState('All');
+  React.useEffect(() => {
+    setScope('Current');
+    setTenantSearchQuery('');
+    setMethodFilter('All');
+    setDueFilter('All');
+  }, [activeModal, selectedMonth]);
+  const paymentTypes = [...new Set(currentMonthPayments.map(p => p.method || 'Other'))];
+  const receipts = currentMonthPayments.filter(p => methodFilter === 'All' || (p.method || 'Other') === methodFilter);
+  const visibleDues = unpaidTenantsList.filter(t => {
+    if (dueFilter === 'Partial') return t.paidThisMonth > 0 && t.summary.currentMonthBalance > 0;
+    if (dueFilter === 'Earlier') return t.summary.previousPendingTotal > 0;
+    if (dueFilter === 'Follow-up') return t.followup_date || t.followup_label;
+    return true;
+  });
+  const previous = unpaidTenantsList.reduce((sum,t) => sum + t.summary.previousPendingTotal, 0);
   const filteredTenants = useMemo(() => {
-    if (!tenantSearchQuery.trim()) return tenants;
-    const q = tenantSearchQuery.toLowerCase();
-    return tenants.filter(t => 
+    const scoped = tenants.filter(t => scope === 'Former' ? t.status === 'Left'
+      : scope === 'Notice' ? t.status === 'Notice Period' : t.status !== 'Left');
+    const q = tenantSearchQuery.toLowerCase().trim();
+    if (!q) return scoped;
+    return scoped.filter(t =>
       t.name?.toLowerCase().includes(q) || 
       String(t.roomNumber || '').toLowerCase().includes(q) ||
       t.phone?.toLowerCase().includes(q) ||
       t.status?.toLowerCase().includes(q)
     );
-  }, [tenants, tenantSearchQuery]);
+  }, [tenants, tenantSearchQuery, scope]);
 
   // Global Search across Tenants and Rooms
   const searchedTenants = useMemo(() => {
@@ -172,7 +194,7 @@ const Dashboard: React.FC = () => {
     const q = globalSearch.toLowerCase().trim();
     return tenants.filter(t => 
       t.name?.toLowerCase().includes(q) ||
-      t.phone?.replace(/\D/g, '').includes(q.replace(/\D/g, '')) ||
+      (/\d/.test(q) && t.phone?.replace(/\D/g, '').includes(q.replace(/\D/g, ''))) ||
       String(t.roomNumber || '').toLowerCase().includes(q) ||
       t.email?.toLowerCase().includes(q)
     ).slice(0, 8);
@@ -190,7 +212,7 @@ const Dashboard: React.FC = () => {
 
   // Categorized Room Occupancy Breakdown (Unoccupied First, then Occupied)
   const roomOccupancyData = useMemo(() => {
-    return rooms.map(room => {
+    return rooms.filter(room => room.status !== 'Maintenance').map(room => {
       const roomNum = room.number || (room as any).roomNumber;
       const roomTenants = tenants.filter(t => String(t.roomNumber) === String(roomNum) && t.status !== 'Left');
       const cap = Number(room.capacity) || (room.type?.toLowerCase().includes('double') ? 2 : room.type?.toLowerCase().includes('triple') ? 3 : 1);
@@ -263,10 +285,10 @@ const Dashboard: React.FC = () => {
       doc.roundedRect(14, 34, 182, 30, 2, 2, 'FD');
       
       doc.setFontSize(10);
-      doc.text(`Expected Rent: Rs. ${expectedRent.toLocaleString()}`, 20, 44);
-      doc.text(`Total Collected: Rs. ${totalColl.toLocaleString()}`, 110, 44);
-      doc.text(`Total Expenses: Rs. ${totalExp.toLocaleString()}`, 20, 54);
-      doc.text(`Net Profit: Rs. ${netProfit.toLocaleString()}`, 110, 54);
+      doc.text(`Expected Rent: Rs. ${expectedRent.toLocaleString('en-IN')}`, 20, 44);
+      doc.text(`Total Collected: Rs. ${totalColl.toLocaleString('en-IN')}`, 110, 44);
+      doc.text(`Total Expenses: Rs. ${totalExp.toLocaleString('en-IN')}`, 20, 54);
+      doc.text(`Net Profit: Rs. ${netProfit.toLocaleString('en-IN')}`, 110, 54);
 
       (doc as any).autoTable({
         startY: 70,
@@ -338,7 +360,33 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Global Search Bar for Tenants & Rooms */}
+      <section aria-label="Property overview" className="grid gap-3 lg:grid-cols-2">
+        <button type="button" className="money-panel text-left flex flex-col justify-center" onClick={() => setActiveModal('collection')}>
+          <span className="flex w-full justify-between text-sm font-medium">Collections · {formattedMonthName}<ArrowRight size={18}/></span>
+          <strong key={selectedMonth}>{rupees(monthlyRevenue)}</strong>
+          <span className="text-sm text-white/80">{currentMonthPayments.length} {currentMonthPayments.length === 1 ? "payment" : "payments"} · by billing month</span>
+        </button>
+        <div className="rounded-3xl border border-border bg-card divide-y divide-border px-4">
+          {([
+            ['dues', 'Outstanding dues', rupees(totalDues), unpaidTenantsList.length + ' current tenants'],
+            ['tenants', 'Current tenants', totalTenants, activeTenantsList.length + ' active'],
+            ['occupancy', 'Room occupancy', totalRooms ? occupancyRate + '%' : '—', bedStats.vacantBeds + ' beds free'],
+          ] as const).map(([id, title, value, hint]) => (
+            <button type="button" key={id} onClick={() => setActiveModal(id)}
+              className="flex items-center justify-between gap-2 text-left w-full py-3">
+              <span className="text-sm font-medium">{title}<span className="block text-xs text-muted-foreground">{hint}</span></span>
+              <span className="flex gap-2 items-center font-semibold text-lg">{value}<ArrowRight size={15}/></span>
+            </button>
+          ))}
+        </div>
+      </section>
+      {role === 'owner' && <div className="flex gap-2">
+        <button type="button" className="rounded-full bg-primary text-primary-foreground h-11 px-4 flex-1 sm:flex-none text-sm font-semibold" onClick={() => setQuickAction('pay')}>Record payment</button>
+        <button type="button" className="rounded-full bg-card border border-border h-11 px-4 flex-1 sm:flex-none text-sm font-semibold" onClick={() => setQuickAction('add')}>Add tenant</button>
+        {quickAction === 'pay' && <RecordPaymentModal isOpen tenantsList={tenants} defaultMonth={selectedMonth} onClose={() => setQuickAction(null)}/>}
+        {quickAction === 'add' && <AddTenantModal isOpen onClose={() => setQuickAction(null)}/>}
+      </div>}
+
       <div className="relative">
         <div className="relative">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
@@ -397,7 +445,7 @@ const Dashboard: React.FC = () => {
                               {t.name}
                             </p>
                             <p className="text-xs text-muted-foreground font-mono">
-                              Room <span className="text-foreground font-semibold">#{t.roomNumber || 'N/A'}</span> • ₹{Number(t.rentAmount || 0).toLocaleString()} • {t.phone}
+                              Room <span className="text-foreground font-semibold">#{t.roomNumber || 'N/A'}</span> • ₹{Number(t.rentAmount || 0).toLocaleString('en-IN')} {t.phone && '• •••• ' + t.phone.slice(-4)}
                             </p>
                           </div>
                         </div>
@@ -407,7 +455,7 @@ const Dashboard: React.FC = () => {
                             const isCleared = sum.totalPending === 0;
                             return (
                               <Badge variant={isCleared ? 'default' : 'outline'} className="text-xs">
-                                {isCleared ? 'Paid' : `₹${sum.totalPending.toLocaleString()} Pending`}
+                                {isCleared ? 'Paid' : `₹${sum.totalPending.toLocaleString('en-IN')} Pending`}
                               </Badge>
                             );
                           })()}
@@ -459,13 +507,13 @@ const Dashboard: React.FC = () => {
                                 Room #{roomNum}
                               </p>
                               <p className="text-xs text-muted-foreground">
-                                {r.type || 'Standard'} • ₹{Number(r.price || 0).toLocaleString()}/mo • {roomTenants.length}/{cap} Beds Occupied
+                                {r.type || 'Standard'} • ₹{Number(r.price || 0).toLocaleString('en-IN')}/mo • {effectiveOccupied}/{cap} Beds Occupied
                               </p>
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             <Badge variant={isFullyOccupied ? 'default' : vacantCount === cap ? 'outline' : 'secondary'} className="text-xs">
-                              {isFullyOccupied ? 'Fully Occupied' : `${vacantCount} Bed${vacantCount > 1 ? 's' : ''} Free`}
+                              {r.status === 'Maintenance' ? 'Maintenance' : isFullyOccupied ? 'Fully Occupied' : `${vacantCount} Bed${vacantCount > 1 ? 's' : ''} Free`}
                             </Badge>
                             <span className="text-xs text-primary font-medium group-hover:underline flex items-center">
                               Details <ChevronRight className="size-3" />
@@ -492,20 +540,9 @@ const Dashboard: React.FC = () => {
       </div>
 
       {/* Status pills: the few things that need a look, one tap each */}
-      <div className="-mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+      <div className="empty:hidden -mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {[
-          {
-            show: totalDues > 0,
-            label: `₹${totalDues.toLocaleString('en-IN')} due · ${unpaidTenantsList.length}`,
-            tone: 'bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/20',
-            onClick: () => setActiveModal('dues'),
-          },
-          {
-            show: totalDues === 0,
-            label: 'All rent collected',
-            tone: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
-            onClick: () => setActiveModal('collection'),
-          },
+
           {
             show: pendingClaims.length > 0,
             label: `${pendingClaims.length} payment${pendingClaims.length > 1 ? 's' : ''} to check`,
@@ -524,12 +561,7 @@ const Dashboard: React.FC = () => {
             tone: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20',
             onClick: () => navigate('/complaints'),
           },
-          {
-            show: true,
-            label: `${bedStats.vacantBeds} bed${bedStats.vacantBeds === 1 ? '' : 's'} free`,
-            tone: 'bg-secondary text-foreground border-border',
-            onClick: () => setActiveModal('occupancy'),
-          },
+
         ]
           .filter((p) => p.show)
           .map((p) => (
@@ -559,42 +591,7 @@ const Dashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Stats Cards — 2 Columns on Mobile, 4 Columns on Desktop */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-        <StatCard 
-          title="Total Tenants" 
-          value={totalTenants} 
-          trend={`${activeTenantsList.length} Active`} 
-          trendUp={true} 
-          icon={Users} 
-          onClick={() => setActiveModal('tenants')}
-        />
-        <StatCard 
-          title="Monthly Collection" 
-          value={`₹${monthlyRevenue.toLocaleString()}`} 
-          trend={`${currentMonthPayments.length} Payments`} 
-          trendUp={true} 
-          icon={IndianRupee} 
-          onClick={() => setActiveModal('collection')}
-        />
-        <StatCard 
-          title="Occupancy" 
-          value={`${occupancyRate}%`} 
-          trend={`${occupiedRooms}/${totalRooms} Rooms (${bedStats.vacantBeds} Vacant Beds)`} 
-          trendUp={occupancyRate > 80} 
-          icon={PieChart} 
-          onClick={() => setActiveModal('occupancy')}
-        />
-        <StatCard 
-          title="Pending Dues" 
-          value={`₹${totalDues.toLocaleString()}`} 
-          trend={totalDues > 0 ? `${unpaidTenantsList.length} Unpaid` : 'All Clear'} 
-          trendUp={totalDues === 0} 
-          icon={AlertCircle} 
-          onClick={() => setActiveModal('dues')}
-          badge={unpaidTenantsList.length > 0 ? `${unpaidTenantsList.length} Due` : undefined}
-        />
-      </div>
+
 
       {role !== 'tenant' && (
         <PromisedPaymentsCard
@@ -609,7 +606,7 @@ const Dashboard: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
           <Suspense fallback={<div className="h-72 rounded-xl border border-border bg-card animate-pulse" />}>
-            <RevenueChart />
+            <RevenueChart month={selectedMonth} />
           </Suspense>
         </div>
         
@@ -626,7 +623,7 @@ const Dashboard: React.FC = () => {
       {/* DRILLDOWN MODAL 1: TOTAL TENANTS */}
       {/* ========================================================================= */}
       <Dialog open={activeModal === 'tenants'} onOpenChange={(open) => !open && setActiveModal(null)}>
-        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
+        <DialogContent className="owner-drill sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
           <DialogHeader className="space-y-1.5 pr-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -634,7 +631,7 @@ const Dashboard: React.FC = () => {
                   <Users className="size-4" />
                 </div>
                 <DialogTitle className="text-base sm:text-lg font-semibold text-foreground">
-                  All Tenants ({tenants.length})
+                  {scope} tenants ({filteredTenants.length})
                 </DialogTitle>
               </div>
               <Button size="sm" variant="outline" className="text-xs h-7 self-start sm:self-auto gap-1 px-2.5" onClick={() => { setActiveModal(null); navigate('/tenants'); }}>
@@ -642,7 +639,7 @@ const Dashboard: React.FC = () => {
               </Button>
             </div>
             <DialogDescription className="text-xs text-muted-foreground">
-              Breakdown of all active, notice period, and registered tenants.
+              Current includes active tenants and those on notice.
             </DialogDescription>
           </DialogHeader>
 
@@ -657,11 +654,7 @@ const Dashboard: React.FC = () => {
                 className="pl-8 h-8 text-xs"
               />
             </div>
-            <div className="flex items-center gap-1.5 shrink-0 text-xs">
-              <Badge variant="secondary" className="text-xs">{activeTenantsList.length} Active</Badge>
-              <Badge variant="outline" className="text-xs">{tenants.filter(t => t.status === 'Notice Period').length} Notice</Badge>
-              <Badge variant="outline" className="text-xs">{tenants.filter(t => t.status === 'Left').length} Left</Badge>
-            </div>
+            <Choices label="Tenant status" options={['Current','Notice','Former']} value={scope} onChange={setScope} />
           </div>
 
           <Separator className="my-1.5" />
@@ -672,7 +665,8 @@ const Dashboard: React.FC = () => {
               <p className="text-center py-8 text-xs text-muted-foreground">No matching tenants found.</p>
             ) : (
               filteredTenants.map(t => (
-                <div key={t.id} className="p-3 rounded-xl border border-border bg-card hover:bg-accent/40 transition-colors flex items-center justify-between gap-2.5">
+                <button type="button" key={t.id} onClick={() => { setActiveModal(null); setViewingTenant(t); }}
+                  className="w-full text-left p-3 rounded-xl border border-border bg-card hover:bg-accent/40 transition-colors flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="size-8 rounded-full bg-secondary flex items-center justify-center font-semibold text-xs shrink-0">
                       {(t.name || 'U').charAt(0).toUpperCase()}
@@ -682,11 +676,11 @@ const Dashboard: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground mt-0.5">
                         <span className="font-medium text-foreground">Room {t.roomNumber || 'N/A'}</span>
                         <span>•</span>
-                        <span>₹{Number(t.rentAmount || 0).toLocaleString()}/mo</span>
+                        <span>₹{Number(t.rentAmount || 0).toLocaleString('en-IN')}/mo</span>
                         {t.phone && (
                           <>
                             <span>•</span>
-                            <span className="font-mono text-xs">{t.phone}</span>
+                            <span className="font-mono text-xs">•••• {t.phone.slice(-4)}</span>
                           </>
                         )}
                       </div>
@@ -697,7 +691,7 @@ const Dashboard: React.FC = () => {
                       {t.status || 'Active'}
                     </Badge>
                   </div>
-                </div>
+                </button>
               ))
             )}
           </div>
@@ -708,7 +702,7 @@ const Dashboard: React.FC = () => {
       {/* DRILLDOWN MODAL 2: MONTHLY COLLECTION */}
       {/* ========================================================================= */}
       <Dialog open={activeModal === 'collection'} onOpenChange={(open) => !open && setActiveModal(null)}>
-        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
+        <DialogContent className="owner-drill sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
           <DialogHeader className="space-y-1.5 pr-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -724,34 +718,34 @@ const Dashboard: React.FC = () => {
               </Button>
             </div>
             <DialogDescription className="text-xs text-muted-foreground">
-              Chronological register of payments received during {formattedMonthName}.
+              Payments allocated to {formattedMonthName}, sorted by receipt date.
             </DialogDescription>
           </DialogHeader>
 
           {/* Collection Header Banner */}
           <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between">
             <div>
-              <p className="text-xs text-muted-foreground font-medium">Total Collected This Month</p>
+              <p className="text-xs text-muted-foreground font-medium">{methodFilter} · billing month</p>
               <p className="text-xl sm:text-2xl font-semibold text-emerald-600 dark:text-emerald-400 font-mono">
-                ₹{monthlyRevenue.toLocaleString()}
+                {rupees(receipts.reduce((sum, p) => sum + Number(p.amount || 0), 0))}
               </p>
             </div>
             <Badge variant="secondary" className="font-mono text-xs px-2 py-0.5">
-              {currentMonthPayments.length} transactions
+              {receipts.length} {receipts.length === 1 ? 'receipt' : 'receipts'}
             </Badge>
           </div>
 
           <Separator className="my-1" />
-
+          {paymentTypes.length > 0 && <Choices label="Payment methods" options={['All', ...paymentTypes]} value={methodFilter} onChange={setMethodFilter}/>}
           {/* Payment Transactions List */}
           <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-            {currentMonthPayments.length === 0 ? (
+            {receipts.length === 0 ? (
               <div className="text-center py-10 text-muted-foreground">
                 <IndianRupee className="size-8 mx-auto mb-2 opacity-40" />
                 <p className="text-xs">No payments recorded yet for {formattedMonthName}.</p>
               </div>
             ) : (
-              currentMonthPayments.map(p => {
+              receipts.map(p => {
                 const tenant = tenants.find(t => t.id === p.tenantId);
                 return (
                   <div key={p.id} className="p-3 rounded-xl border border-border bg-card flex items-center justify-between gap-2.5">
@@ -768,13 +762,13 @@ const Dashboard: React.FC = () => {
                           <span>•</span>
                           <span>{p.date ? new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'No date'}</span>
                           <span>•</span>
-                          <span>{p.method || 'Cash'}</span>
+                          <span>{p.method || 'Other'}</span>
                         </div>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
                       <p className="font-mono font-semibold text-sm sm:text-base text-emerald-600 dark:text-emerald-400">
-                        +₹{Number(p.amount || 0).toLocaleString()}
+                        +₹{Number(p.amount || 0).toLocaleString('en-IN')}
                       </p>
                       <Badge variant="outline" className="text-xs h-4 py-0 px-1 mt-0.5">
                         {p.type || 'Rent'}
@@ -792,7 +786,7 @@ const Dashboard: React.FC = () => {
       {/* DRILLDOWN MODAL 3: OCCUPANCY & VACANT BEDS */}
       {/* ========================================================================= */}
       <Dialog open={activeModal === 'occupancy'} onOpenChange={(open) => !open && setActiveModal(null)}>
-        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
+        <DialogContent className="owner-drill sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
           <DialogHeader className="space-y-1.5 pr-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -808,26 +802,13 @@ const Dashboard: React.FC = () => {
               </Button>
             </div>
             <DialogDescription className="text-xs text-muted-foreground">
-              Detailed view of occupied rooms and unoccupied/vacant beds across the property.
+              Room totals include maintenance rooms. Bed counts exclude them.
             </DialogDescription>
           </DialogHeader>
 
-          {/* Occupancy Summary Box - Fixed Compact Single-Line */}
-          <div className="grid grid-cols-3 gap-1.5 sm:gap-3 p-2.5 sm:p-3 bg-secondary/50 rounded-xl border border-border text-center">
-            <div className="space-y-0.5">
-              <p className="text-xs sm:text-xs text-muted-foreground font-medium">Occupancy</p>
-              <p className="text-sm sm:text-lg font-semibold font-mono text-foreground">{occupancyRate}%</p>
-            </div>
-            <div className="space-y-0.5 border-x border-border/60">
-              <p className="text-xs sm:text-xs text-muted-foreground font-medium">Occupied Beds</p>
-              <p className="text-sm sm:text-lg font-semibold font-mono text-primary">{bedStats.occupiedBeds} / {bedStats.totalBeds}</p>
-            </div>
-            <div className="space-y-0.5">
-              <p className="text-xs sm:text-xs text-muted-foreground font-medium">Vacant Beds</p>
-              <p className="text-sm sm:text-lg font-semibold font-mono text-emerald-600 dark:text-emerald-400">
-                {bedStats.vacantBeds} <span className="text-xs font-sans font-medium text-emerald-600 dark:text-emerald-400">Free</span>
-              </p>
-            </div>
+          <div className="grid gap-4 bg-secondary/50 p-4 rounded-2xl">
+            <Capacity label="Rooms occupied" used={occupiedRooms} total={totalRooms}/>
+            <Capacity label="Beds occupied" used={bedStats.occupiedBeds} total={bedStats.totalBeds}/>
           </div>
 
           <Separator className="my-1" />
@@ -864,7 +845,7 @@ const Dashboard: React.FC = () => {
                                   Room {roomNum}
                                 </p>
                                 <p className="text-xs text-muted-foreground capitalize truncate">
-                                  {room.type || 'Standard'} • ₹{Number(room.price || 0).toLocaleString()}/mo • {cap} beds total
+                                  {room.type || 'Standard'} • ₹{Number(room.price || 0).toLocaleString('en-IN')}/mo • {cap} beds total
                                 </p>
                               </div>
                             </div>
@@ -957,7 +938,7 @@ const Dashboard: React.FC = () => {
       {/* DRILLDOWN MODAL 4: PENDING DUES & WHATSAPP REMINDERS */}
       {/* ========================================================================= */}
       <Dialog open={activeModal === 'dues'} onOpenChange={(open) => !open && setActiveModal(null)}>
-        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
+        <DialogContent className="owner-drill sm:max-w-2xl max-h-[85vh] flex flex-col p-4 sm:p-6 overflow-hidden">
           <DialogHeader className="space-y-1.5 pr-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -970,7 +951,7 @@ const Dashboard: React.FC = () => {
               </div>
               <div className="flex items-center gap-2 self-start sm:self-auto">
                 <Badge variant="destructive" className="font-mono text-xs px-2 py-0.5">
-                  ₹{totalDues.toLocaleString()} Pending
+                  ₹{totalDues.toLocaleString('en-IN')} Pending
                 </Badge>
                 <Button
                   type="button"
@@ -985,30 +966,25 @@ const Dashboard: React.FC = () => {
               </div>
             </div>
             <DialogDescription className="text-xs text-muted-foreground">
-              Tenants who haven't paid their full rent for {formattedMonthName}. Click Remind to send a WhatsApp payment request.
+              Balances through {formattedMonthName}. WhatsApp reminders include a payment link.
             </DialogDescription>
           </DialogHeader>
 
-          {/* QR Code / Payment Info Notice Banner */}
-          <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs flex items-center gap-2.5">
-            <QrCode className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <p className="text-amber-800 dark:text-amber-300 text-xs leading-tight">
-              WhatsApp reminders include a link to the tenant's payments page.
-            </p>
-          </div>
+          <p className="text-sm">This month {rupees(totalDues - previous)} · Earlier {rupees(previous)}</p>
+          <Choices label="Outstanding balances" options={['All','Partial','Earlier','Follow-up']} value={dueFilter} onChange={setDueFilter}/>
 
           <Separator className="my-1" />
 
           {/* Unpaid Tenant List with Action Buttons */}
           <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-            {unpaidTenantsList.length === 0 ? (
+            {visibleDues.length === 0 ? (
               <div className="text-center py-10 text-muted-foreground">
                 <CheckCircle2 className="size-8 mx-auto mb-2 text-emerald-500" />
-                <p className="text-sm font-semibold text-foreground">All Rents Paid!</p>
-                <p className="text-xs text-muted-foreground mt-0.5">There are no pending dues recorded for {formattedMonthName}.</p>
+                <p className="text-sm font-semibold text-foreground">No matching balances</p>
+                <p className="text-xs text-muted-foreground mt-0.5">No dues match this filter for {formattedMonthName}.</p>
               </div>
             ) : (
-              unpaidTenantsList.map(t => (
+              visibleDues.map(t => (
                 <div key={t.id} className="p-3 sm:p-3.5 rounded-xl border border-border bg-card space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -1027,20 +1003,16 @@ const Dashboard: React.FC = () => {
                         <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
                           <span className="font-medium text-foreground">Room {t.roomNumber || 'N/A'}</span>
                           <span>•</span>
-                          <span>Rent: ₹{Number(t.rentAmount || 0).toLocaleString()}</span>
+                          <span>Rent: ₹{Number(t.rentAmount || 0).toLocaleString('en-IN')}</span>
                           <span>•</span>
-                          <span>Paid: <strong className="text-emerald-600">₹{t.paidThisMonth.toLocaleString()}</strong></span>
+                          <span>Paid: <strong className="text-emerald-600">₹{t.paidThisMonth.toLocaleString('en-IN')}</strong></span>
                         </p>
                         {t.notes && (
                           <p className="text-xs text-muted-foreground italic mt-0.5 line-clamp-2">{t.notes}</p>
                         )}
                       </div>
                     </div>
-                    {t.phone && (
-                      <span className="text-xs font-mono text-muted-foreground bg-secondary px-1.5 py-0.5 rounded shrink-0">
-                        {t.phone}
-                      </span>
-                    )}
+                    {t.phone && <a className="text-sm p-2 underline" href={'tel:' + t.phone}>Call</a>}
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-border/60">
@@ -1054,11 +1026,11 @@ const Dashboard: React.FC = () => {
                         Due Amount {t.summary.previousPendingTotal > 0 ? '(Incl. Prev Months)' : ''}
                       </p>
                       <p className="font-mono font-semibold text-sm sm:text-base text-destructive underline decoration-dotted underline-offset-2 group-hover:opacity-80">
-                        ₹{t.dueAmount.toLocaleString()} ▾
+                        ₹{t.dueAmount.toLocaleString('en-IN')} ▾
                       </p>
                       {t.summary.previousPendingTotal > 0 && (
                         <p className="text-xs text-muted-foreground font-mono">
-                          ₹{t.summary.currentMonthBalance.toLocaleString()} cur + ₹{t.summary.previousPendingTotal.toLocaleString()} prev
+                          ₹{t.summary.currentMonthBalance.toLocaleString('en-IN')} cur + ₹{t.summary.previousPendingTotal.toLocaleString('en-IN')} prev
                         </p>
                       )}
                     </button>

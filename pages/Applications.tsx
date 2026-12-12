@@ -201,9 +201,9 @@ const Applications: React.FC = () => {
 
   const tabItems = (
     [
-      { id: 'new' as const, label: 'New', hint: 'New signups waiting for a room' },
-      { id: 'active' as const, label: 'Active', hint: 'In the PG and filled the form' },
-      { id: 'pending' as const, label: 'Pending', hint: 'In the PG, form not filled yet' },
+      { id: 'new' as const, label: 'Applications', hint: 'New signups waiting for a room' },
+      { id: 'active' as const, label: 'KYC submitted', hint: 'In the PG and filled the form' },
+      { id: 'pending' as const, label: 'KYC pending', hint: 'In the PG, form not filled yet' },
       { id: 'past' as const, label: 'Past', hint: 'Tenants who have left' },
       { id: 'denied' as const, label: 'Denied', hint: 'Applications you denied' },
     ]
@@ -320,7 +320,7 @@ const Applications: React.FC = () => {
     <div className="space-y-5 animate-in fade-in duration-300 pb-28 md:pb-12">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">Applications & Resident KYC Links</h1>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">Applications & KYC</h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
             Share prefilled application links with current tenants or review new signups & PVR forms.
           </p>
@@ -351,7 +351,7 @@ const Applications: React.FC = () => {
             <button
               key={item.id}
               type="button"
-              title={item.hint}
+              title={item.hint} aria-pressed={tab === item.id}
               onClick={() => {
                 setTab(item.id);
                 setTabChosen(true);
@@ -431,10 +431,7 @@ const Applications: React.FC = () => {
                           className="min-w-0 text-left"
                         >
                           <p className="font-semibold text-xs text-foreground truncate">{row.name}</p>
-                          <p className="text-xs text-muted-foreground font-mono">{row.phone || 'No mobile'}</p>
-                          {row.father_name && (
-                            <p className="text-xs text-muted-foreground truncate">S/O {row.father_name}</p>
-                          )}
+                          <p className="text-xs text-muted-foreground font-mono">{row.phone ? '•••• ' + row.phone.slice(-4) : 'No mobile'}</p>
                         </button>
                       </div>
                       <div className="text-right shrink-0">
@@ -565,9 +562,7 @@ const Applications: React.FC = () => {
               <thead className="bg-secondary/40 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="px-3.5 py-2.5 font-medium">Resident / Applicant</th>
-                  <th className="px-3.5 py-2.5 font-medium">Father's Name</th>
                   <th className="px-3.5 py-2.5 font-medium">Mobile</th>
-                  <th className="px-3.5 py-2.5 font-medium">Permanent Address</th>
                   <th className="px-3.5 py-2.5 font-medium">Room</th>
                   <th className="px-3.5 py-2.5 font-medium">Prefilled Form Link</th>
                   <th className="px-3.5 py-2.5 font-medium">Decision & PVR</th>
@@ -576,7 +571,7 @@ const Applications: React.FC = () => {
               <tbody className="divide-y divide-border">
                 {filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-3 py-10 text-center text-muted-foreground text-xs">
+                    <td colSpan={5} className="px-3 py-10 text-center text-muted-foreground text-xs">
                       No matching records in this tab.
                     </td>
                   </tr>
@@ -600,7 +595,6 @@ const Applications: React.FC = () => {
                             )}
                             <div>
                               <p className="font-medium text-xs text-foreground group-hover:underline">{row.name}</p>
-                              <p className="text-xs text-muted-foreground">{row.email || 'No email'}</p>
                               <div className="flex items-center gap-1 mt-1">
                                 <Badge variant={row.application_status === 'approved' ? 'secondary' : 'outline'} className="text-xs h-4 py-0">
                                   {row.application_status || 'pending'}
@@ -614,9 +608,7 @@ const Applications: React.FC = () => {
                             </div>
                           </div>
                         </td>
-                        <td className="px-3.5 py-2.5 text-xs">{row.father_name || row.emergency_name || '—'}</td>
-                        <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs">{row.phone || '—'}</td>
-                        <td className="px-3.5 py-2.5 max-w-[200px] text-xs text-muted-foreground">{row.home_address || row.address || '—'}</td>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs">{row.phone ? '•••• ' + row.phone.slice(-4) : '—'}</td>
                         <td className="px-3.5 py-2.5">
                           {room ? <span className="font-mono font-semibold text-xs">#{room}</span> : <span className="text-muted-foreground text-xs">—</span>}
                         </td>

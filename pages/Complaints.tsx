@@ -1,3 +1,4 @@
+import { Choices } from '../components/OwnerInsights';
 import React, { useState } from 'react';
 import { CheckCircle, Clock, Trash2, MessageSquare, MessageCircle, Check } from 'lucide-react';
 import { Tenant } from '../types';
@@ -16,6 +17,13 @@ const Complaints: React.FC = () => {
   const { data: complaints, loading, setData: setComplaints } = useComplaints();
   const { data: tenants } = useSupabase<Tenant>('tenants');
   const { isDemo } = useAuth();
+  const [queue, setQueue] = useState('Open');
+  const visible = complaints.filter(c => {
+    if (queue === 'Resolved') return c.status === 'Resolved';
+    if (queue === 'Urgent') return c.priority === 'High' && c.status !== 'Resolved';
+    if (queue === 'In progress') return c.status === 'In Progress';
+    return c.status !== 'Resolved';
+  });
   const [deleteConfirm, setDeleteConfirm] = useState<{show: boolean, id: number | null}>({show: false, id: null});
   const [resolvedToast, setResolvedToast] = useState<{tenantName: string, phone: string, title: string} | null>(null);
 
@@ -101,6 +109,7 @@ const Complaints: React.FC = () => {
           <p className="text-xs sm:text-sm text-muted-foreground">Track and resolve issues reported by tenants.</p>
         </div>
       </div>
+      <Choices label="Complaint queue" options={['Open','Urgent','In progress','Resolved']} value={queue} onChange={setQueue}/>
 
       {/* Resolved WhatsApp Notification Toast */}
       {resolvedToast && (
@@ -146,14 +155,14 @@ const Complaints: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {complaints.length === 0 ? (
+          {visible.length === 0 ? (
             <div className="col-span-full py-12 text-center text-muted-foreground bg-card border border-dashed rounded-xl p-8">
               <MessageSquare className="size-10 mx-auto mb-2 opacity-40" />
-              <p className="font-semibold text-sm">No complaints active</p>
+              <p className="font-semibold text-sm">No complaints in this queue</p>
               <p className="text-xs mt-1">Tenants can file complaints from their portal.</p>
             </div>
           ) : (
-            complaints.map((c) => {
+            visible.map((c) => {
               const tenant = getTenant(c.tenantId, c.tenantName);
               return (
                 <div 

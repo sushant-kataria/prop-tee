@@ -1,3 +1,4 @@
+import { Capacity } from '../components/OwnerInsights';
 import React, { useMemo, useState } from 'react';
 import { RoomStatus, Room, Tenant } from '../types';
 import {
@@ -25,6 +26,7 @@ const Rooms: React.FC = () => {
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [segment, setSegment] = useState<'All' | 'Vacancies' | 'Occupied'>('All');
+  const [floor, setFloor] = useState('All');
   const [filterStatus, setFilterStatus] = useState<RoomStatus | 'All'>('All');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<{ show: boolean; room: Room | null }>({
@@ -115,11 +117,18 @@ const Rooms: React.FC = () => {
 
   const summary = useMemo(() => {
     let totalVacantBeds = 0;
+    let occupied = 0;
+    const floors = new Map<string, number>();
     rooms.forEach((r) => {
-      totalVacantBeds += getRoomMetrics(r).vacantBeds;
+      const key = String(r.floor ?? 'Unassigned');
+      const metrics = getRoomMetrics(r);
+      totalVacantBeds += metrics.vacantBeds;
+      floors.set(key, (floors.get(key) || 0) + metrics.vacantBeds);
+      if (r.status !== RoomStatus.MAINTENANCE) occupied += metrics.effectiveOccupied;
     });
     return {
       totalRooms: rooms.length,
+      floors, occupied,
       totalVacantBeds,
     };
   }, [rooms, tenants]);
@@ -195,13 +204,14 @@ const Rooms: React.FC = () => {
 
   const filteredRooms = useMemo(() => {
     return rooms.filter((room) => {
+      if (floor !== 'All' && String(room.floor ?? 'Unassigned') !== floor) return false;
       if (filterStatus !== 'All' && room.status !== filterStatus) return false;
       const { vacantBeds } = getRoomMetrics(room);
       if (segment === 'Vacancies') return vacantBeds > 0;
       if (segment === 'Occupied') return vacantBeds === 0 && room.status !== RoomStatus.MAINTENANCE;
       return true;
     });
-  }, [rooms, filterStatus, segment, tenants]);
+  }, [rooms, filterStatus, segment, floor, tenants]);
 
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
@@ -252,7 +262,15 @@ const Rooms: React.FC = () => {
             </p>
           </div>
         </div>
+        <Capacity label="Beds in use" used={summary.occupied} total={summary.occupied + summary.totalVacantBeds}/>
       </div>
+      <label className="flex items-center justify-between gap-3 text-sm font-medium">
+        Vacancies by floor
+        <select className="bg-card border border-border rounded-xl px-3 h-11" value={floor} onChange={e => setFloor(e.target.value)}>
+          <option value="All">All floors</option>
+          {[...summary.floors].map(([key, free]) => <option value={key} key={key}>Floor {key} · {free} free</option>)}
+        </select>
+      </label>
 
       {/* Segmented Control */}
       <div
