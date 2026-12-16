@@ -225,7 +225,7 @@ const EditPaymentSheet: React.FC<EditPaymentSheetProps> = ({
                       onChange={(e) => setType(e.target.value as Payment['type'])}
                       className="w-full appearance-none bg-transparent pr-5 text-sm font-semibold text-foreground outline-none cursor-pointer truncate"
                     >
-                      {PAYMENT_TYPES.map((t) => (
+                      {PAYMENT_TYPES.filter(t => t !== 'Security Deposit' || payment?.type === t).map((t) => (
                         <option key={t} value={t}>
                           {t}
                         </option>

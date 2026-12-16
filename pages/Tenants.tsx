@@ -295,7 +295,7 @@ const Tenants: React.FC = () => {
 
         const matchesStatus =
           statusFilter === 'All'
-            ? t.status !== 'Left' ||
+            ? t.status !== 'Left' || (t.deposit_amount === 2000 && !t.deposit_refunded_at) ||
               roomHistory.some((h) => h.billing_month === activeMonth && String(h.tenant_id) === String(t.id)) ||
               summary.pendingBalance > 0
             : t.status === statusFilter;
@@ -497,6 +497,8 @@ const Tenants: React.FC = () => {
                     <p className="text-xs text-muted-foreground truncate mt-0.5">
                       Room {monthRoomNumber || 'N/A'} · {subLine}
                     </p>
+                    {tenant.deposit_amount === 2000 && !tenant.deposit_refunded_at &&
+                      <p className="text-xs font-medium mt-1">{tenant.status === 'Left' ? '₹2,000 refund due' : '₹2,000 deposit held'}</p>}
                   </div>
                 </div>
 

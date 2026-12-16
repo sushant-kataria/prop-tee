@@ -1,4 +1,5 @@
 import { getDemoTableData } from '../lib/demoData';
+import { DepositMethod } from './SecurityDeposit';
 import React, { useState, useEffect } from 'react';
 import { X, Save, Loader2, User, Phone, Mail, Home, Calendar, IndianRupee } from 'lucide-react';
 import { RoomStatus, Room } from '../types';
@@ -15,6 +16,7 @@ interface AddTenantModalProps {
 
 const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
   const { user, isDemo } = useAuth();
+  const [depositMethod, setDepositMethod] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [availableRooms, setAvailableRooms] = useState<Room[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
@@ -33,6 +35,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
 
   useEffect(() => {
     if (isOpen) {
+      setDepositMethod('');
       fetchRooms();
       if (!isDemo) loadRentRates().then(setRates);
       setRentChoice({ occupancy: 'bed', usesGeyser: false, customRent: '' });
@@ -108,6 +111,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
       await apiRequest('/admin/tenants', {
         method: 'POST',
         body: JSON.stringify({
+          depositMethod,
           name: formData.name.trim(),
           roomNumber: formData.roomNumber || null,
           phone: formData.phone.trim(),
@@ -259,6 +263,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
             </div>
           )}
 
+          <DepositMethod value={depositMethod} onChange={setDepositMethod}/>
           {/* Submit */}
           <button 
             type="submit" 
