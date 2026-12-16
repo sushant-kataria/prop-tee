@@ -70,7 +70,13 @@ const TENANT_HEAVY_COLUMNS = ["photo", "id_file_1", "id_file_2"] as const;
  * Every other tenants column, for list loads. Postgres then never reads the big
  * columns at all. Add a new tenants column here too, or lists won't show it.
  */
+function depositMethod(value: unknown): string {
+  if (value === "Cash" || value === "UPI" || value === "Bank transfer") return value;
+  throw new HttpError("Confirm how the ₹2,000 deposit was paid. Refresh the app if this option is missing.", 400);
+}
+
 const TENANT_LIST_COLUMNS = [
+  "deposit_amount", "deposit_received_at", "deposit_method", "deposit_refunded_at", "deposit_refund_method",
   "id", "owner_id", "name", "roomNumber", "joinDate", "status", "rentStatus",
   "phone", "email", "rentAmount", "created_at", "auth_user_id", "address",
   "application_status", "id_type_1", "id_type_2", "home_address",
@@ -1697,6 +1703,7 @@ async function handleRequest(req: Request): Promise<Response> {
         const { data: newTenant, error: tenErr } = await supabaseAdmin
           .from("tenants")
           .insert({
+            deposit_method: depositMethod(body.depositMethod),
             name,
             email,
             phone,
@@ -1945,6 +1952,20 @@ async function handleRequest(req: Request): Promise<Response> {
         return json({ data });
       }
 
+      const refundMatch = path.match(/^\/admin\/tenants\/(\d+)\/deposit-refund$/);
+      if (method === "POST" && refundMatch) {
+        if (caller.role !== "owner") throw new HttpError("Owner access required.", 403);
+        const body = await parseJson(req);
+        const { data, error } = await supabaseAdmin.from("tenants")
+          .update({ deposit_refund_method: depositMethod(body.method) })
+          .eq("id", Number(refundMatch[1])).eq("status", "Left")
+          .eq("deposit_amount", 2000).is("deposit_refunded_at", null)
+          .select("*").maybeSingle();
+        if (error) throw new HttpError(error.message, 500);
+        if (!data) throw new HttpError("No outstanding deposit for this former resident. Refresh the profile.", 409);
+        return json({ tenant: data });
+      }
+
       const tenantMatch = path.match(/^\/admin\/tenants\/(\d+)$/);
       if (tenantMatch) {
         const id = Number(tenantMatch[1]);
@@ -2152,6 +2173,7 @@ async function handleRequest(req: Request): Promise<Response> {
           if (exErr) throw new HttpError(exErr.message, 500);
           if (!existing) throw new HttpError("Tenant not found.", 404);
 
+          if (existing.deposit_amount) throw new HttpError("Keep the deposit history. Use move out instead of deleting this resident.", 409);
           const { data: deleted, error: delErr } = await supabaseAdmin
             .from("tenants")
             .delete()
@@ -2197,11 +2219,13 @@ async function handleRequest(req: Request): Promise<Response> {
           .maybeSingle();
         if (exErr) throw new HttpError(exErr.message, 500);
         if (!existing) throw new HttpError("Application not found.", 404);
+        const joining = ["pending", "rejected"].includes(existing.application_status) && !existing.approved_at && !existing.deposit_amount;
 
         const { error: updErr } = await supabaseAdmin
           .from("tenants")
           .update({
             application_status: "approved",
+            ...(joining ? { deposit_method: depositMethod(body.depositMethod) } : {}),
             status: "Active",
             roomNumber,
             rentAmount,
@@ -2287,6 +2311,7 @@ async function handleRequest(req: Request): Promise<Response> {
             : date.slice(0, 7);
         const methodVal = String(body.method || "Cash").trim() || "Cash";
         const typeVal = String(body.type || "Rent").trim() || "Rent";
+        if (typeVal === "Security Deposit") throw new HttpError("Record deposits during admission, separately from rent.", 400);
         const notes = body.notes ? String(body.notes).trim() : null;
 
         if (!tenantId || !Number.isFinite(amount) || amount <= 0) {
@@ -2472,6 +2497,7 @@ async function handleRequest(req: Request): Promise<Response> {
         }
         if (body.type !== undefined) {
           const t = String(body.type || "").trim();
+          if (t === "Security Deposit" && existing.type !== t) throw new HttpError("Deposits are recorded during admission.", 400);
           if (!["Rent", "Security Deposit", "Bill", "Other"].includes(t)) {
             throw new HttpError("Unknown payment type.", 400);
           }

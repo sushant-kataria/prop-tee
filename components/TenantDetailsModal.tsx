@@ -1,3 +1,4 @@
+import { SecurityDeposit } from './SecurityDeposit';
 import { RentDates } from './RentDates';
 import { createPortal } from 'react-dom';
 import { Amount } from './OwnerWorkspace';
@@ -113,7 +114,7 @@ const TIMELINE_ICON: Record<TimelineItem['kind'], React.ElementType> = {
 };
 
 const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant, onEdit, onInvite, ledger }) => {
-  const { isDemo } = useAuth();
+  const { isDemo, role } = useAuth();
   const [profile, setProfile] = useState<Tenant | null>(tenant);
   const [history, setHistory] = useState<Payment[]>([]);
   const [claims, setClaims] = useState<PaymentClaim[]>([]);
@@ -357,6 +358,10 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               <small>Through {new Date(ledger.month + '-01T12:00:00').toLocaleDateString('en-IN',{month:'short',year:'numeric'})} · View ledger ›</small>
             </button>}
             {(ledger || !loading) && <div className="mx-4 mt-3"><RentDates tenant={profile} payments={ledger?.payments ?? records}/></div>}
+            <div className="mx-4 mt-3">
+              <SecurityDeposit key={profile.id} tenant={profile} onUpdated={!isDemo && role === 'owner'
+                ? updated => setProfile(current => current?.id === updated.id ? updated : current) : undefined}/>
+            </div>
             <h4 className="list-heading px-5">Resident details</h4>
             <div className="paper mx-4 space-y-3">
               <div className="flex items-center gap-3 text-sm text-muted-foreground">

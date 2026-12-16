@@ -1,3 +1,4 @@
+import { DepositMethod } from '../components/SecurityDeposit';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FileText,
@@ -73,6 +74,9 @@ const Applications: React.FC = () => {
   const [rows, setRows] = useState<CloudTenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [allotFor, setAllotFor] = useState<CloudTenant | null>(null);
+  const [depositMethod, setDepositMethod] = useState('');
+  const needsDeposit = !!allotFor && !allotFor.approved_at &&
+    (allotFor.application_status === 'pending' || allotFor.application_status === 'rejected');
   const [roomNumber, setRoomNumber] = useState('');
   const [rentAmount, setRentAmount] = useState('6500');
   const [rates, setRates] = useState<RentRates>(DEFAULT_RENT_RATES);
@@ -285,7 +289,8 @@ const Applications: React.FC = () => {
         roomNumber,
         allotRent,
         user.id,
-        allotRoomType ? rentPayload(rentChoice) : undefined
+        allotRoomType ? rentPayload(rentChoice) : undefined,
+        needsDeposit ? depositMethod : undefined
       );
       setAllotFor(null);
       setRoomNumber('');
@@ -539,7 +544,7 @@ const Applications: React.FC = () => {
                           disabled={busy}
                           className="h-7 text-xs px-2.5 ml-auto"
                           onClick={() => {
-                            setAllotFor(row);
+                            setDepositMethod(''); setAllotFor(row);
                             setRoomNumber(room || '');
                             setRentAmount(String(row.rentAmount || 6500));
                           }}
@@ -660,7 +665,7 @@ const Applications: React.FC = () => {
                                 disabled={busy}
                                 className="h-7 text-xs"
                                 onClick={() => {
-                                  setAllotFor(row);
+                                  setDepositMethod(''); setAllotFor(row);
                                   setRoomNumber(room || '');
                                   setRentAmount(String(row.rentAmount || 6500));
                                 }}
@@ -713,6 +718,7 @@ const Applications: React.FC = () => {
                   <Label>Room number</Label>
                   <Input value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} placeholder="e.g. 101" />
                 </div>
+                {needsDeposit && <DepositMethod value={depositMethod} onChange={setDepositMethod}/>}
                 {allotRoomType ? (
                   <RentFields roomType={allotRoomType} value={rentChoice} onChange={setRentChoice} rates={rates} />
                 ) : (
@@ -729,7 +735,7 @@ const Applications: React.FC = () => {
                 {error && <p className="text-sm text-destructive">{error}</p>}
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" onClick={() => setAllotFor(null)}>Cancel</Button>
-                  <Button onClick={handleAllot} disabled={busy}>
+                  <Button onClick={handleAllot} disabled={busy || (needsDeposit && !depositMethod)}>
                     {busy && <Loader2 className="size-4 animate-spin" />}
                     Approve & assign room
                   </Button>

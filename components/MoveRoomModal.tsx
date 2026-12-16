@@ -331,6 +331,8 @@ const MoveRoomModal: React.FC<MoveRoomModalProps> = ({ isOpen, onClose, tenant, 
                 {mode === 'out' && (
                   <>
                     <div className="space-y-1.5">
+                      {tenant.deposit_amount === 2000 && !tenant.deposit_refunded_at &&
+                        <p className="rounded-xl bg-secondary p-3 text-sm">₹2,000 deposit to return. After move-out, open this resident’s profile to confirm the refund separately.</p>}
                       <Label>Left on</Label>
                       <Input
                         type="date"

@@ -253,7 +253,7 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
                     className="w-full appearance-none bg-transparent pr-5 text-xs sm:text-sm font-semibold text-foreground outline-none cursor-pointer truncate"
                   >
                     <option value="Rent">Rent</option>
-                    <option value="Security Deposit">Security Deposit</option>
+                    
                     <option value="Bill">Bill</option>
                     <option value="Other">Other</option>
                   </select>

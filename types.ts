@@ -11,6 +11,11 @@ export enum RoomStatus {
 }
 
 export interface Tenant {
+  deposit_amount?: number;
+  deposit_received_at?: string | null;
+  deposit_method?: string | null;
+  deposit_refunded_at?: string | null;
+  deposit_refund_method?: string | null;
   id?: string | number;
   owner_id?: string; // Add this
   name: string;
