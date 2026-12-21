@@ -230,11 +230,11 @@ const Tenants: React.FC = () => {
       monthHist.find((h) => h.event_type === 'Stay' || h.event_type === 'Moved Out')?.room_number ||
       monthHist[0]?.room_number ||
       t.roomNumber;
-    const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' | 'NotInMonth' =
+    const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' | 'NotInMonth' | 'Waived' =
       notPresentInMonth && summary.totalPending === 0
         ? 'NotInMonth'
         : summary.totalPending === 0
-        ? 'Paid'
+        ? (summary.allMonthItems.some(m => m.month === activeMonth && m.waiver) ? 'Waived' : 'Paid')
         : t.rentStatus === 'Overdue'
         ? 'Overdue'
         : 'Pending';
@@ -555,6 +555,7 @@ const Tenants: React.FC = () => {
                         ? effectiveRentStatus
                         : isNotInMonth
                         ? 'No stay'
+                        : effectiveRentStatus === 'Waived' ? 'Waived'
                         : expectedRent === 0 && Number(tenant.rentAmount || 0) === 0
                         ? 'Paid (Shared)'
                         : 'Paid'}
@@ -623,6 +624,7 @@ const Tenants: React.FC = () => {
       />
 
       <PendingBreakdownModal
+        key={breakdownTarget?.tenant.id ?? 'closed'}
         isOpen={!!breakdownTarget}
         onClose={() => setBreakdownTarget(null)}
         tenant={breakdownTarget?.tenant || null}

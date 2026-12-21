@@ -118,6 +118,8 @@ export interface RoomHistoryEntry {
   from_room?: string | null;
   to_room?: string | null;
   monthly_rent?: number | null;
+  waived_rent?: number | null;
+  waiver_reason?: string | null;
   notes?: string | null;
   followup_date?: string | null;
   followup_label?: string | null;
