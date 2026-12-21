@@ -17,6 +17,8 @@ interface RecordPaymentModalProps {
   preselectedTenant?: Tenant | null;
   tenantsList?: Tenant[];
   defaultMonth?: string;
+  /** What is still owed for defaultMonth; the usual rent when left out. */
+  defaultAmount?: number;
   onSaved?: () => void;
 }
 
@@ -35,6 +37,7 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   preselectedTenant,
   tenantsList = [],
   defaultMonth,
+  defaultAmount,
   onSaved,
 }) => {
   const { isDemo } = useAuth();
@@ -67,7 +70,7 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
 
     if (preselectedTenant) {
       setSelectedTenantId(String(preselectedTenant.id || ''));
-      setAmount(preselectedTenant.rentAmount ? String(preselectedTenant.rentAmount) : '');
+      setAmount(String(defaultAmount || preselectedTenant.rentAmount || ''));
     } else if (tenantsList.length > 0) {
       const first = tenantsList.find((t) => t.status !== 'Left') || tenantsList[0];
       setSelectedTenantId(String(first?.id || ''));
@@ -76,7 +79,7 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
       setSelectedTenantId('');
       setAmount('');
     }
-  }, [isOpen, preselectedTenant, defaultMonth]);
+  }, [isOpen, preselectedTenant, defaultMonth, defaultAmount]);
 
   const selectedTenant =
     preselectedTenant ||

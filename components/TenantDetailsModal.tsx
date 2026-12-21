@@ -357,7 +357,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               <strong><Amount value={balance.totalPending}/></strong>
               <small>Through {new Date(ledger.month + '-01T12:00:00').toLocaleDateString('en-IN',{month:'short',year:'numeric'})} · View ledger ›</small>
             </button>}
-            {(ledger || !loading) && <div className="mx-4 mt-3"><RentDates tenant={profile} payments={ledger?.payments ?? records}/></div>}
+            {(ledger || !loading) && <div className="mx-4 mt-3"><RentDates tenant={profile} payments={ledger?.payments ?? records} roomHistory={ledger?.moves}/></div>}
             <div className="mx-4 mt-3">
               <SecurityDeposit key={profile.id} tenant={profile} onUpdated={!isDemo && role === 'owner'
                 ? updated => setProfile(current => current?.id === updated.id ? updated : current) : undefined}/>

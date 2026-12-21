@@ -1,5 +1,9 @@
 import { Amount } from '../components/OwnerWorkspace';
 import RecordPaymentModal from '../components/RecordPaymentModal';
+import { useToday } from '../components/RentDates';
+import { WhatsAppIcon } from '../components/ui/whatsapp-icon';
+import { dueMonthsText, rentReminderLink, rentReminderText } from '../lib/rentReminder';
+import { rentDate, rentSchedule } from '../lib/rentSchedule';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -8,6 +12,8 @@ import {
   Trash2,
   UserPlus,
   Plus,
+  Phone,
+  IndianRupee,
   Edit2,
   ChevronRight,
   ChevronDown,
@@ -43,6 +49,7 @@ const Tenants: React.FC = () => {
   // Lists come without photos; they arrive here once, after the list shows.
   const tenantPhotos = useTenantPhotos();
   const { isDemo } = useAuth();
+  const today = useToday();
   const [searchParams] = useSearchParams();
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -230,17 +237,21 @@ const Tenants: React.FC = () => {
       monthHist.find((h) => h.event_type === 'Stay' || h.event_type === 'Moved Out')?.room_number ||
       monthHist[0]?.room_number ||
       t.roomNumber;
+    // Overdue is always judged as of today, whichever month is being viewed.
+    const cycle = rentSchedule(t, payments, today,
+      computeTenantBalanceSummary(t, today.slice(0, 7), payments, roomHistory).allMonthItems);
     const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' | 'NotInMonth' | 'Waived' =
       notPresentInMonth && summary.totalPending === 0
         ? 'NotInMonth'
         : summary.totalPending === 0
         ? (summary.allMonthItems.some(m => m.month === activeMonth && m.waiver) ? 'Waived' : 'Paid')
-        : t.rentStatus === 'Overdue'
+        : cycle?.overdueMonths.some((m) => m <= activeMonth)
         ? 'Overdue'
         : 'Pending';
 
     return {
       ...summary,
+      cycle,
       paidAmount: summary.currentMonthPaid,
       expectedRent: summary.currentMonthExpected,
       pendingBalance: summary.totalPending,
@@ -255,7 +266,7 @@ const Tenants: React.FC = () => {
       tenant: t,
       summary: getTenantMonthSummary(t),
     }));
-  }, [tenants, activeMonth, payments, roomHistory, activeMonthHasSnapshot]);
+  }, [tenants, activeMonth, payments, roomHistory, activeMonthHasSnapshot, today]);
 
   // Cumulative pending hero summary (honest scope of tenants visible in the selected month's status filter)
   const heroSummary = useMemo(() => {
@@ -436,6 +447,7 @@ const Tenants: React.FC = () => {
               previousPendingTotal,
               effectiveRentStatus,
               monthRoomNumber,
+              cycle,
             } = summary;
 
             const isPending = pendingBalance > 0;
@@ -447,6 +459,8 @@ const Tenants: React.FC = () => {
                   : 'Left resident'
                 : isNotInMonth
                 ? `Not in PG (${formatMonthLabel(activeMonth)})`
+                : isPending && cycle
+                ? `Due ${effectiveRentStatus === 'Overdue' ? 'since ' : ''}${rentDate(cycle.due).replace(/ \d{4}$/, '')}`
                 : previousPendingTotal > 0
                 ? 'Includes prior balance'
                 : expectedRent === 0 && Number(tenant.rentAmount || 0) === 0
@@ -459,8 +473,17 @@ const Tenants: React.FC = () => {
               ? paidAmount
               : expectedRent;
 
+            const reminder = isPending && rentReminderLink(tenant.phone, rentReminderText({
+              name: tenant.name,
+              room: String(monthRoomNumber || ''),
+              amount: pendingBalance,
+              months: dueMonthsText(summary, activeMonth),
+              promisedDate: tenant.followup_date,
+            }));
+            const action = 'flex-1 h-11 rounded-full flex items-center justify-center gap-1.5 active:scale-[0.98] transition';
+
             return (
-              <div key={tenant.id} className="bg-card border border-border rounded-2xl flex overflow-x-auto snap-x snap-mandatory no-scrollbar">
+              <div key={tenant.id} className="bg-card border border-border rounded-2xl overflow-hidden">
               <div
                 role="button" tabIndex={0}
                 onKeyDown={e => {
@@ -476,7 +499,7 @@ const Tenants: React.FC = () => {
                     setViewingTenant(tenant);
                   }
                 }}
-                className="w-full shrink-0 snap-start px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/40 active:bg-accent/60 transition-colors cursor-pointer group"
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/40 active:bg-accent/60 transition-colors cursor-pointer group"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   {tenant.photo || tenantPhotos[String(tenant.id)] ? (
@@ -544,7 +567,9 @@ const Tenants: React.FC = () => {
                     </p>
                     <p
                       className={`text-xs font-semibold mt-0.5 whitespace-nowrap ${
-                        isPending
+                        effectiveRentStatus === 'Overdue'
+                          ? 'text-destructive'
+                          : isPending
                           ? 'text-amber-700 dark:text-amber-400'
                           : isNotInMonth
                           ? 'text-muted-foreground'
@@ -564,10 +589,12 @@ const Tenants: React.FC = () => {
                   <ChevronRight className="size-4 text-muted-foreground/50 shrink-0" />
                 </div>
               </div>
-                <div className="flex shrink-0 snap-end md:hidden text-sm font-medium">
-                  {tenant.phone && <a className="grid place-items-center px-4 bg-secondary" href={'tel:' + tenant.phone}>Call</a>}
-                  <button type="button" className="px-4 bg-accent" onClick={e => handleInvite(tenant, e)}>Invite</button>
-                  <button type="button" className="px-4 bg-primary text-primary-foreground" onClick={() => setPayFor(tenant)}>Record payment</button>
+                <div className="flex gap-2 px-4 pb-3 md:hidden text-xs font-semibold">
+                  {tenant.phone && <a className={action + ' bg-secondary'} href={'tel:' + tenant.phone}><Phone className="size-4"/>Call</a>}
+                  {reminder && <a className={action + ' bg-[var(--lavender)] text-[var(--lavender-foreground)]'} href={reminder}
+                    target="_blank" rel="noopener noreferrer"><WhatsAppIcon className="size-4"/>Remind</a>}
+                  <button type="button" className={action + ' bg-primary text-primary-foreground'} onClick={() => setPayFor(tenant)}>
+                    <IndianRupee className="size-4"/>Record</button>
                 </div>
               </div>
             );
@@ -576,7 +603,6 @@ const Tenants: React.FC = () => {
       </div>
 
       <RecordPaymentModal isOpen={!!payFor} onClose={() => setPayFor(null)} preselectedTenant={payFor} defaultMonth={activeMonth}/>
-      <p className="text-xs text-muted-foreground md:hidden">Swipe left on a resident for quick actions.</p>
       {/* Password Protected Delete Confirmation Modal */}
       <PasswordDeleteModal
         open={deleteConfirm.show}

@@ -1,4 +1,4 @@
-import { RentScheduleCard } from '../components/RentDates';
+import CollectToday from '../components/CollectToday';
 import BillingMonthPicker from '../components/BillingMonthPicker';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import AddTenantModal from '../components/AddTenantModal';
@@ -15,7 +15,6 @@ import TenantDetailsModal from '../components/TenantDetailsModal';
 import PaymentClaimsPanel from '../components/PaymentClaimsPanel';
 import RoomDetailsModal from '../components/RoomDetailsModal';
 import PendingBreakdownModal from '../components/PendingBreakdownModal';
-import PromisedPaymentsCard from '../components/PromisedPaymentsCard';
 import PendingDuesExportSheet from '../components/PendingDuesExportSheet';
 import ActivityFeed from '../components/ActivityFeed';
 import type { CloudTenant } from '../lib/cloudTenants';
@@ -494,6 +493,7 @@ const Dashboard: React.FC = () => {
           </div>
         )}
       </div>}
+      {role !== 'tenant' && <CollectToday tenants={tenants} payments={payments} roomHistory={roomHistory} onOpenTenant={setViewingTenant}/>}
       <section aria-label="Property overview" className="overview">
         <button type="button" aria-label="Collections" className="figure pine" onClick={() => { feedback(); setActiveModal('collection'); }}>
           <span className="kicker">Collected · billing month</span>
@@ -516,17 +516,6 @@ const Dashboard: React.FC = () => {
         </div>
         <Trend key={selectedMonth} month={selectedMonth} payments={payments}/>
       </section>
-      {role !== 'tenant' && <RentScheduleCard tenants={tenants} payments={payments} onSelect={setViewingTenant}/>}
-      {role !== 'tenant' && (
-        <PromisedPaymentsCard
-          tenants={tenants}
-          payments={payments}
-          roomHistory={roomHistory}
-          onOpenTenant={setViewingTenant}
-        />
-      )}
-
-
       {role === 'owner' && <div className="flex gap-2">
         <button type="button" className="rounded-full bg-primary text-primary-foreground h-11 px-4 flex-1 sm:flex-none text-sm font-semibold" onClick={() => setQuickAction('pay')}>Record payment</button>
         <button type="button" className="rounded-full bg-card border border-border h-11 px-4 flex-1 sm:flex-none text-sm font-semibold" onClick={() => setQuickAction('add')}>Add tenant</button>

@@ -38,3 +38,45 @@ test('first rent and excluded residents', () => {
   assert.equal(schedule([rent], { ...resident, status: 'Left' }), null);
   assert.equal(schedule([rent], { ...resident, application_status: 'pending' }), null);
 });
+
+// The dues ledger's months, as lib/balances.ts returns them.
+const owed = (month, expected, paid) => ({ month, expected, paid, remainingDue: Math.max(0, expected - paid) });
+const ruled = (payments, months, tenant = { ...resident, rentAmount: 6500 }, today = '2026-12-22') =>
+  rentSchedule(tenant, payments, today, months);
+const pay = (date, amount, billing_month) => ({ tenantId: 9, type: 'Rent', date, amount, billing_month });
+
+test('a part payment lowers the balance and leaves the due date alone', () => {
+  const october = [owed('2026-10', 6500, 6500)];
+  const before = ruled([pay('2026-11-09', 6500, '2026-10')], [...october, owed('2026-11', 6500, 0), owed('2026-12', 6500, 0)]);
+  const after = ruled([pay('2026-11-09', 6500, '2026-10'), pay('2026-12-19', 5000, '2026-11')],
+    [...october, owed('2026-11', 6500, 5000), owed('2026-12', 6500, 0)]);
+  assert.equal(before.due, '2026-12-09');
+  assert.equal(after.due, '2026-12-09');
+  assert.equal(after.group, 'Overdue');
+  assert.equal(after.overdueAmount, 1500);
+  assert.deepEqual(after.overdueMonths, ['2026-11']);
+});
+
+test('clearing a month in full starts the next cycle from that day', () => {
+  const result = ruled([pay('2026-12-01', 2000, '2026-11'), pay('2026-12-07', 4500, '2026-11')],
+    [owed('2026-11', 6500, 6500), owed('2026-12', 6500, 0)]);
+  assert.equal(result.due, '2027-01-07');
+  assert.equal(result.overdueAmount, 0);
+});
+
+test('nobody is overdue with nothing owed, and rent is never due before its month', () => {
+  const result = ruled([pay('2026-11-20', 6500, '2026-12')], [owed('2026-12', 6500, 6500)]);
+  assert.equal(result.due, '2027-01-01');
+  assert.equal(result.group, 'Later');
+});
+
+test('rent paid ahead moves the next due date past that month', () => {
+  const result = ruled([pay('2026-12-05', 6500, '2026-12'), pay('2026-12-20', 6500, '2027-01')], [owed('2026-12', 6500, 6500)]);
+  assert.equal(result.due, '2027-02-01');
+});
+
+test('fixed tenants stay on the first of the month under the ledger rule', () => {
+  const result = ruled([], [owed('2026-12', 4500, 1000)], { ...resident, id: 83, rentAmount: 4500 });
+  assert.equal(result.due, '2026-12-01');
+  assert.equal(result.overdueAmount, 3500);
+});
