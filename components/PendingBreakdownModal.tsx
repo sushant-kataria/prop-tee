@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { apiRequest, invalidateTables } from '../lib/api';
 import { Calendar, MessageCircle, User } from 'lucide-react';
 import {
   BottomSheet,
@@ -28,7 +30,28 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
   summary,
   onOpenProfile,
 }) => {
+  const { role, isDemo } = useAuth();
+  const [month, setMonth] = useState('');
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   if (!tenant || !summary) return null;
+
+  const waive = async (expected: number) => {
+    if (saving || !reason.trim() || !month || !tenant.id || role !== 'owner' || isDemo) return;
+    setSaving(true);
+    setError('');
+    try {
+      await apiRequest(`/admin/tenants/${tenant.id}/waive-rent`, {
+        method: 'POST', body: JSON.stringify({ month, expected, reason: reason.trim() })
+      });
+      invalidateTables('room_history', 'tenants');
+      toast.success(`₹${expected.toLocaleString('en-IN')} waived for ${formatBillingMonthShort(month)}`);
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not waive rent.');
+    } finally { setSaving(false); }
+  };
 
   const handleWhatsAppReminder = () => {
     const cleanPhone = (tenant.phone || '').replace(/\D/g, '').slice(-10);
@@ -97,9 +120,8 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
                 const hasDue = item.remainingDue > 0;
                 return (
                   <div
-                    key={item.month}
-                    className="px-4 py-3.5 flex items-center justify-between gap-3"
-                  >
+                    key={item.month} className="px-4 py-3.5">
+                    <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="size-10 rounded-xl bg-[var(--lavender-soft)] text-[var(--lavender-foreground)] flex items-center justify-center shrink-0">
                         <Calendar className="size-4" />
@@ -121,10 +143,35 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
                         </span>
                       ) : (
                         <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 whitespace-nowrap">
-                          Cleared
+                          {item.waiver ? "Waived" : "Cleared"}
                         </span>
                       )}
                     </div>
+                    </div>
+                    {item.waiver && <p className="mt-2 break-words text-sm text-muted-foreground">
+                      ₹{Number(item.waiver.waived_rent).toLocaleString('en-IN')} waived · {item.waiver.waiver_reason}
+                    </p>}
+                    {role === 'owner' && !isDemo && hasDue && item.recordedCharge && item.paid === 0 &&
+                      item.remainingDue === item.expected && (month !== item.month ?
+                      <button type="button" disabled={saving} className="mt-1 py-2 text-sm font-semibold text-primary underline"
+                        onClick={() => {setMonth(item.month); setReason(''); setError('');}}>Waive rent</button>
+                      : <div className="mt-3 space-y-3 rounded-xl bg-secondary p-3 text-sm">
+                        <p>Remove ₹{item.expected.toLocaleString('en-IN')} for {tenant.name} ({item.monthLabel})?
+                          This clears the full month without recording a payment. Other months stay unchanged.</p>
+                        <label className="block">Reason for waiver
+                          <textarea maxLength={240} rows={2} className="mt-1 w-full rounded-lg bg-background p-2"
+                            placeholder="e.g. Moved out before rent was due" value={reason} disabled={saving}
+                            onChange={e => setReason(e.target.value)}/>
+                        </label>
+                        {error && <p role="alert" className="text-destructive">{error}</p>}
+                        <div className="flex justify-between gap-2">
+                          <button type="button" disabled={saving} onClick={() => setMonth('')}>Cancel</button>
+                          <button type="button" disabled={!reason.trim() || saving} onClick={() => waive(item.expected)}
+                            className="rounded-xl bg-primary px-3 py-3 text-primary-foreground disabled:opacity-50">
+                            {saving ? 'Saving…' : 'Confirm waiver'}
+                          </button>
+                        </div>
+                      </div>)}
                   </div>
                 );
               })}
@@ -133,7 +180,7 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
         </BottomSheetBody>
 
         <BottomSheetFooter className="space-y-1.5">
-          {summary.totalPending > 0 && (
+          {!month && summary.totalPending > 0 && (
             <button
               type="button"
               onClick={handleWhatsAppReminder}

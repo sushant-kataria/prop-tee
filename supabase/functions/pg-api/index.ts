@@ -1952,6 +1952,23 @@ async function handleRequest(req: Request): Promise<Response> {
         return json({ data });
       }
 
+      const waiverMatch = path.match(/^\/admin\/tenants\/(\d+)\/waive-rent$/);
+      if (method === "POST" && waiverMatch) {
+        if (caller.role !== "owner") throw new HttpError("Owner access required.", 403);
+        const body = await parseJson(req);
+        const reason = String(body.reason || "").trim();
+        const expected = Number(body.expected);
+        if (!reason || reason.length > 240 || !Number.isFinite(expected) || expected <= 0)
+          throw new HttpError("Enter a reason and check the rent amount.", 400);
+        const { data, error } = await supabaseAdmin.rpc("waive_unpaid_month", {
+          p_tenant: Number(waiverMatch[1]), p_month: String(body.month || ""),
+          p_expected: expected, p_reason: reason,
+        });
+        if (error) throw new HttpError("Could not verify the rent charge. Refresh and check the balance.", 500);
+        if (!data) throw new HttpError("Check for a changed charge, credit, payment or pending claim before waiving rent.", 409);
+        return json({ waived: true });
+      }
+
       const refundMatch = path.match(/^\/admin\/tenants\/(\d+)\/deposit-refund$/);
       if (method === "POST" && refundMatch) {
         if (caller.role !== "owner") throw new HttpError("Owner access required.", 403);
