@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { Tenant, Payment, RoomHistoryEntry } from '../types';
 import { computeTenantBalanceSummary } from '../lib/balances';
+import { useSupabase } from '../hooks/useSupabase';
 import { indiaToday, rentDate, rentSchedule } from '../lib/rentSchedule';
 
 export function useToday() {
@@ -33,4 +34,12 @@ export function RentDates({ tenant, payments, roomHistory }: {
     <p className="text-sm text-muted-foreground">Rent start · {rentDate(cycle.start)}</p>
     <p className="text-xs text-muted-foreground">{cycle.fixed ? 'Due on the 1st of each month' : cycle.paid ? (roomHistory ? 'One month after the last rent cleared in full' : 'Based on the last rent payment') : 'Based on joining date · No rent recorded'}</p>
   </section>;
+}
+
+/** For owner screens that open a tenant without the ledger at hand, so the date is the same everywhere. */
+export function OwnerRentDates({ tenant }: { tenant: Tenant }) {
+  const { data: payments, loading: l1 } = useSupabase<Payment>('payments');
+  const { data: roomHistory, loading: l2 } = useSupabase<RoomHistoryEntry>('room_history');
+  if (l1 || l2) return null;
+  return <RentDates tenant={tenant} payments={payments} roomHistory={roomHistory}/>;
 }

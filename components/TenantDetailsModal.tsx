@@ -1,5 +1,5 @@
 import { SecurityDeposit } from './SecurityDeposit';
-import { RentDates } from './RentDates';
+import { OwnerRentDates, RentDates } from './RentDates';
 import { createPortal } from 'react-dom';
 import { Amount } from './OwnerWorkspace';
 import { computeTenantBalanceSummary } from '../lib/balances';
@@ -357,7 +357,9 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
               <strong><Amount value={balance.totalPending}/></strong>
               <small>Through {new Date(ledger.month + '-01T12:00:00').toLocaleDateString('en-IN',{month:'short',year:'numeric'})} · View ledger ›</small>
             </button>}
-            {(ledger || !loading) && <div className="mx-4 mt-3"><RentDates tenant={profile} payments={ledger?.payments ?? records} roomHistory={ledger?.moves}/></div>}
+            <div className="mx-4 mt-3">{ledger
+              ? <RentDates tenant={profile} payments={ledger.payments} roomHistory={ledger.moves}/>
+              : <OwnerRentDates tenant={profile}/>}</div>
             <div className="mx-4 mt-3">
               <SecurityDeposit key={profile.id} tenant={profile} onUpdated={!isDemo && role === 'owner'
                 ? updated => setProfile(current => current?.id === updated.id ? updated : current) : undefined}/>
