@@ -1,5 +1,7 @@
 import { SecurityDeposit } from '../components/SecurityDeposit';
-import { RentDates } from '../components/RentDates';
+import { RentDates, useToday } from '../components/RentDates';
+import { formatBillingMonthShort } from '../lib/balances';
+import { type MyDues, tenantDues } from '../lib/tenantDues';
 import React, { useState, useEffect } from 'react';
 import { AlertCircle, ChevronRight } from 'lucide-react';
 import { Tenant, Payment, Complaint, PaymentClaim } from '../types';
@@ -14,7 +16,9 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
   const navigate = useNavigate();
   const { user: authUser, signOut } = useAuth();
   const [tenantData, setTenantData] = useState<Tenant | null>(null);
-  const [payments, setPayments] = useState<Payment[]>([]);
+  const today = useToday();
+  const [dues, setDues] = useState<MyDues>({ payments: [] });
+  const payments = dues.payments;
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [claims, setClaims] = useState<PaymentClaim[]>([]);
   const [payOpen, setPayOpen] = useState(false);
@@ -39,6 +43,8 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
       const res = await apiRequest<{
         tenant: Tenant | null;
         payments: Payment[];
+        roomHistory?: MyDues['roomHistory'];
+        monthBilled?: boolean;
         complaints: Complaint[];
         claims?: PaymentClaim[];
       }>('/my/dashboard');
@@ -64,7 +70,7 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
       }
 
       setTenantData(tenant);
-      setPayments(res?.payments || []);
+      setDues({ payments: res?.payments || [], roomHistory: res?.roomHistory, monthBilled: res?.monthBilled });
       setComplaints(res?.complaints || []);
       setClaims(res?.claims || []);
     } catch (err: any) {
@@ -136,13 +142,21 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
     );
   }
 
-  const thisMonth = new Date().toISOString().slice(0, 7);
-  const monthName = new Date().toLocaleDateString('en-IN', { month: 'long' });
-  const rent = Number(tenantData.rentAmount) || 0;
-  const paidThisMonth = payments
-    .filter((p) => p.type === 'Rent' && (p.billing_month || p.date?.substring(0, 7)) === thisMonth)
-    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  const stillDue = Math.max(0, rent - paidThisMonth);
+  const { month: thisMonth, ledger, summary, unpaid, total: stillDue } = tenantDues(tenantData, dues, today);
+  const monthName = formatMonth(thisMonth);
+  const rent = summary.currentMonthExpected;
+  const paidThisMonth = summary.currentMonthPaid;
+  const owesEarlier = summary.previousPendingTotal > 0;
+  const unpaidMonths = owesEarlier && (
+    <ul className="space-y-1 text-sm" aria-label="Unpaid months">
+      {unpaid.map((m) => (
+        <li key={m.month} className="flex justify-between gap-3">
+          <span>{formatBillingMonthShort(m.month)}</span>
+          <span className="font-medium">₹{m.remainingDue.toLocaleString('en-IN')}</span>
+        </li>
+      ))}
+    </ul>
+  );
   const paidPct = rent > 0 ? Math.min(100, Math.round((paidThisMonth / rent) * 100)) : 0;
   const waiting = claims.filter((c) => c.status === 'pending');
   const waitingTotal = waiting.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
@@ -168,20 +182,21 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
           </div>
         </div>
         <section className="figure pine">
-          <h2 className="kicker">{monthName} rent · {rent ? 'Remaining' : 'Monthly rate'}</h2>
-          <strong>{rent ? money(stillDue) : 'Not set'}</strong>
+          <h2 className="kicker">{owesEarlier ? 'Total rent due' : `${monthName} rent · Remaining`}</h2>
+          <strong>{money(stillDue)}</strong>
+          {unpaidMonths}
           {rent > 0 && <>
             <div className="h-2 w-full rounded-full bg-white/20 overflow-hidden mt-2">
               <div className="h-full rounded-full bg-[#c4efb2]" style={{ width: paidPct + '%' }} />
             </div>
-            <div className="entry w-full text-sm"><span>{money(paidThisMonth)} paid</span><span>{money(rent)} total</span></div>
+            <div className="entry w-full text-sm"><span>{money(paidThisMonth)} paid{owesEarlier ? ` for ${monthName}` : ''}</span><span>{money(rent)} total</span></div>
           </>}
           {waitingTotal > 0 && <small>{money(waitingTotal)} awaiting confirmation</small>}
           <button className="entry w-full mt-1 border-t border-white/20 pt-2 text-sm font-semibold" onClick={() => navigate('/my-payments')}>
             Payment history &amp; receipts <ChevronRight size={18} />
           </button>
         </section>
-        <RentDates tenant={tenantData} payments={payments}/>
+        <RentDates tenant={tenantData} payments={payments} roomHistory={dues.roomHistory && ledger}/>
         <SecurityDeposit tenant={tenantData}/>
         <section className="paper space-y-2">
           <h2 className="font-semibold">My stay</h2>
@@ -219,7 +234,7 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
 
       <section className="rounded-3xl sage p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-base font-medium">{monthName} rent</p>
+          <p className="text-base font-medium">{owesEarlier ? 'Total rent due' : `${monthName} rent`}</p>
           {stillDue === 0 && rent > 0 ? (
             <span className="text-xs font-medium rounded-full px-2.5 py-1 bg-lavender text-lavender-foreground">Paid</span>
           ) : waitingTotal > 0 ? (
@@ -234,13 +249,14 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
             ₹{stillDue.toLocaleString('en-IN')}
           </p>
         </div>
+        {unpaidMonths}
         {rent > 0 && (
           <>
             <div className="h-2 rounded-full bg-secondary overflow-hidden" aria-hidden="true">
               <div className="h-full bg-[var(--ring)] rounded-full" style={{ width: `${paidPct}%` }} />
             </div>
             <p className="text-sm text-muted-foreground">
-              ₹{paidThisMonth.toLocaleString('en-IN')} of ₹{rent.toLocaleString('en-IN')} paid
+              ₹{paidThisMonth.toLocaleString('en-IN')} of ₹{rent.toLocaleString('en-IN')} paid{owesEarlier ? ` for ${monthName}` : ''}
             </p>
           </>
         )}
@@ -249,7 +265,7 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
         </Button>
       </section>
 
-      <RentDates tenant={tenantData} payments={payments}/>
+      <RentDates tenant={tenantData} payments={payments} roomHistory={dues.roomHistory && ledger}/>
         <SecurityDeposit tenant={tenantData}/>
       {claims.filter((c) => c.status !== 'approved').length > 0 && (
         <section className="space-y-2">
@@ -338,6 +354,7 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
         open={payOpen}
         onOpenChange={setPayOpen}
         defaultAmount={stillDue > 0 ? stillDue : rent}
+        defaultMonth={unpaid[0]?.month}
         onSent={(claim) => setClaims((prev) => [claim, ...prev])}
       />
     </div>

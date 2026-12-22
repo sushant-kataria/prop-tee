@@ -1,4 +1,4 @@
-import { Payment, RoomHistoryEntry, Tenant } from '../types';
+import type { Payment, RoomHistoryEntry, Tenant } from '../types';
 
 export interface MonthlyBalanceItem {
   month: string;

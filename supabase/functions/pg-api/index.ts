@@ -1214,7 +1214,15 @@ async function handleRequest(req: Request): Promise<Response> {
         });
       }
 
-      const [paymentsRes, complaintsRes, claimsRes] = await Promise.all([
+      // Same monthly charges the owner's screens use, so both show the same dues.
+      try {
+        await ensureMonthlySnapshots();
+      } catch (e) {
+        console.error("Monthly snapshot check failed:", e);
+      }
+      const indiaMonth = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
+
+      const [paymentsRes, complaintsRes, claimsRes, historyRes, billedRes] = await Promise.all([
         supabaseAdmin
           .from("payments")
           .select("*")
@@ -1231,10 +1239,24 @@ async function handleRequest(req: Request): Promise<Response> {
           .eq("tenant_id", tenant.id)
           .order("created_at", { ascending: false })
           .limit(20),
+        supabaseAdmin
+          .from("room_history")
+          .select("tenant_id, billing_month, event_type, monthly_rent, waived_rent")
+          .eq("tenant_id", tenant.id),
+        supabaseAdmin
+          .from("room_history")
+          .select("id")
+          .eq("billing_month", indiaMonth)
+          .limit(1),
       ]);
+      // Without these the total would be wrong, so show an error instead of a wrong amount.
+      const duesErr = paymentsRes.error || historyRes.error || billedRes.error;
+      if (duesErr) throw new HttpError(duesErr.message, 500);
 
       return json({
         tenant,
+        roomHistory: historyRes.data || [],
+        monthBilled: (billedRes.data || []).length > 0,
         payments: paymentsRes.data || [],
         complaints: complaintsRes.data || [],
         claims: claimsRes.data || [],
