@@ -1,3 +1,4 @@
+import FlipCard, { BackLine, FlipHint } from '../components/FlipCard';
 import CollectToday from '../components/CollectToday';
 import BillingMonthPicker from '../components/BillingMonthPicker';
 import RecordPaymentModal from '../components/RecordPaymentModal';
@@ -316,6 +317,44 @@ const Dashboard: React.FC = () => {
   }
   const notice = tenants.filter(t => t.status === 'Notice Period').length;
   const monthName = new Date(selectedMonth + '-01T12:00:00').toLocaleString('en-IN',{month:'long'});
+  // The backs of the home cards.
+  const open = (modal: 'collection' | 'tenants' | 'occupancy') => { feedback(); setActiveModal(modal); };
+  const collectedBack = () => {
+    const sum = (list: Payment[]) => list.reduce((total, p) => total + (Number(p.amount) || 0), 0);
+    const upi = sum(currentMonthPayments.filter(p => /upi/i.test(p.method || '')));
+    const cash = sum(currentMonthPayments.filter(p => /cash/i.test(p.method || '')));
+    const other = monthlyRevenue - upi - cash;
+    const toCome = unpaidTenantsList.reduce((total, t) => total + t.summary.currentMonthBalance, 0);
+    const rentIn = sum(currentMonthPayments.filter(p => (p.type || 'Rent') === 'Rent'));
+    const all = monthlyRevenue + toCome || 1;
+    return <>
+      <h3>{rentIn + toCome > 0 ? Math.floor(rentIn / (rentIn + toCome) * 100) + `% of ${monthName} rent is in` : `No ${monthName} rent yet`}</h3>
+      <div className="flip-split" aria-hidden="true"><i style={{ width: upi / all * 100 + '%' }}/><i style={{ width: cash / all * 100 + '%' }}/></div>
+      <div>
+        <BackLine label="UPI" value={rupees(upi)}/>
+        <BackLine label="Cash" value={rupees(cash)}/>
+        {other > 0 && <BackLine label="Other" value={rupees(other)}/>}
+        <BackLine label="Still to come" value={rupees(toCome)}/>
+      </div>
+    </>;
+  };
+  const tenantsBack = () => <>
+    <h3>Rent up to {monthName}</h3>
+    <div>
+      <BackLine label="Fully paid" value={totalTenants - unpaidTenantsList.length}/>
+      <BackLine label="Still owe" value={unpaidTenantsList.length} tone="amber"/>
+    </div>
+  </>;
+  const occupancyBack = () => {
+    const shown = vacantRoomsList.slice(0, vacantRoomsList.length > 4 ? 3 : 4);
+    return <>
+      <h3>{vacantRoomsList.length ? 'Free beds' : 'No free beds'}</h3>
+      <div>
+        {shown.map(r => <BackLine key={String(r.room.id ?? r.roomNum)} label={'Room ' + r.roomNum} value={r.vacantCount}/>)}
+        {vacantRoomsList.length > shown.length && <small>and {vacantRoomsList.length - shown.length} more rooms</small>}
+      </div>
+    </>;
+  };
   if (isLoading) return <PageSkeleton />;
 
   return (
@@ -493,26 +532,33 @@ const Dashboard: React.FC = () => {
           </div>
         )}
       </div>}
+      <FlipHint/>
       {role !== 'tenant' && <CollectToday tenants={tenants} payments={payments} roomHistory={roomHistory} onOpenTenant={setViewingTenant}/>}
       <section aria-label="Property overview" className="overview">
-        <button type="button" aria-label="Collections" className="figure pine" onClick={() => { feedback(); setActiveModal('collection'); }}>
+        <FlipCard name="Collected" back={collectedBack} backClassName="pine" onOpen={() => open('collection')}>
+        <button type="button" aria-label="Collections" className="figure pine" onClick={() => open('collection')}>
           <span className="kicker">Collected · billing month</span>
           <strong><Amount value={monthlyRevenue}/></strong>
           <small>{currentMonthPayments.length} {currentMonthPayments.length === 1 ? 'payment' : 'payments'} · View collection ›</small>
         </button>
+        </FlipCard>
         <button type="button" aria-label="Outstanding dues" className="paper due-line" onClick={() => { feedback(); setActiveModal('dues'); }}>
           <span><b>Outstanding dues</b><small>Current rent + earlier arrears</small></span>
-          <b className="amber">{rupees(totalDues)}</b>
+          <b className="amber"><Amount value={totalDues}/></b>
         </button>
         <div className="overview-pair">
-          <button type="button" className="paper" onClick={() => { feedback(); setActiveModal('tenants'); }}>
+          <FlipCard name="Current tenants" back={tenantsBack} backClassName="sage" onOpen={() => open('tenants')}>
+          <button type="button" className="paper" onClick={() => open('tenants')}>
             Current tenants <ChevronRight/><strong>{totalTenants}</strong>
             <small>{activeTenantsList.length} active · {notice} on notice</small>
           </button>
-          <button type="button" className="paper" onClick={() => { feedback(); setActiveModal('occupancy'); }}>
+          </FlipCard>
+          <FlipCard name="Room occupancy" back={occupancyBack} backClassName="sage" onOpen={() => open('occupancy')}>
+          <button type="button" className="paper" onClick={() => open('occupancy')}>
             Room occupancy <ChevronRight/><strong>{totalRooms ? occupancyRate + '%' : '—'}</strong>
             <small>{occupiedRooms}/{totalRooms} rooms · {bedStats.vacantBeds} beds free</small>
           </button>
+          </FlipCard>
         </div>
         <Trend key={selectedMonth} month={selectedMonth} payments={payments}/>
       </section>

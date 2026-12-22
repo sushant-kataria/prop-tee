@@ -6,7 +6,7 @@ import { collectList, CollectRow } from '../lib/collectToday';
 import { rentReminderLink, rentReminderText } from '../lib/rentReminder';
 import { rentDate } from '../lib/rentSchedule';
 import { rupees } from './OwnerInsights';
-import { Entry, OwnerSheet } from './OwnerWorkspace';
+import { Amount, Entry, OwnerSheet } from './OwnerWorkspace';
 import RecordPaymentModal from './RecordPaymentModal';
 import { useToday } from './RentDates';
 import { WhatsAppIcon } from './ui/whatsapp-icon';
@@ -41,7 +41,7 @@ export default function CollectToday({ tenants, payments, roomHistory, onOpenTen
         <h2 className="font-semibold">Collect today</h2>
         <small>{list.today.length} {list.today.length === 1 ? 'person' : 'people'} · {dayMonth(today)}</small>
       </div>
-      <strong className="text-2xl tracking-tight amber tabular-nums">{rupees(total)}</strong>
+      <strong className="text-2xl tracking-tight amber tabular-nums"><Amount value={total}/></strong>
     </div>
 
     <div className="divide-y divide-border mt-2">

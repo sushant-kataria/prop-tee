@@ -1,6 +1,9 @@
 
 import React, { useMemo, useState } from 'react';
-import { RoomStatus, Room, Tenant } from '../types';
+import FlipCard, { BackLine, FlipHint } from '../components/FlipCard';
+import { useToday } from '../components/RentDates';
+import { computeTenantBalanceSummary } from '../lib/balances';
+import { RoomStatus, Room, Tenant, Payment, RoomHistoryEntry } from '../types';
 import {
   BedDouble,
   Wrench,
@@ -22,6 +25,10 @@ import { ListRowsSkeleton } from '@/components/ui/skeleton';
 const Rooms: React.FC = () => {
   const { data: roomsRaw, loading: loadingRooms, setData: setRoomsRaw } = useSupabase<any>('rooms');
   const { data: tenants, loading: loadingTenants } = useSupabase<Tenant>('tenants');
+  // Already on the phone from Home; only the backs of the cards use them.
+  const { data: payments, loading: loadingPayments } = useSupabase<Payment>('payments');
+  const { data: roomHistory, loading: loadingHistory } = useSupabase<RoomHistoryEntry>('room_history');
+  const today = useToday();
   const { isDemo } = useAuth();
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -254,6 +261,7 @@ const Rooms: React.FC = () => {
         </select>
       </label>
 
+      <FlipHint/>
       {/* Segmented Control */}
       <div
         role="tablist"
@@ -334,7 +342,7 @@ const Rooms: React.FC = () => {
       </div>
 
       {/* Grouped Room Directory Card */}
-      <div className="grid gap-3 xl:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-2 deal">
         {loading ? (
           <ListRowsSkeleton rows={7} />
         ) : filteredRooms.length === 0 ? (
@@ -343,13 +351,28 @@ const Rooms: React.FC = () => {
           </div>
         ) : (
           filteredRooms.map((room) => {
-            const { cap, effectiveOccupied, vacantBeds } = getRoomMetrics(room);
+            const { cap, occupants, effectiveOccupied, vacantBeds } = getRoomMetrics(room);
             const isMaintenance = room.status === RoomStatus.MAINTENANCE;
             const hasVacancy = vacantBeds > 0;
 
+            const back = () => <>
+              <h3>Room {room.number}</h3>
+              <div>
+                {occupants.map(t => {
+                  const owes = loadingPayments || loadingHistory ? null
+                    : computeTenantBalanceSummary(t, today.slice(0, 7), payments, roomHistory).totalPending;
+                  return <BackLine key={t.id} label={t.name} tone={owes ? 'amber' : ''}
+                    value={owes === null ? '…' : owes ? `Owes ₹${owes.toLocaleString('en-IN')}` : 'Paid'}/>;
+                })}
+                {!occupants.length && <BackLine label={isMaintenance ? 'Under maintenance' : 'Nobody staying here'} value=""/>}
+                {hasVacancy && <BackLine label={vacantBeds === 1 ? 'Free bed' : 'Free beds'} value={vacantBeds}/>}
+              </div>
+            </>;
+
             return (
+              <FlipCard key={room.id} name={'Room ' + room.number} className="flip-row" back={back}
+                backClassName="sage" onOpen={() => setSelectedRoom(room)}>
               <div
-                key={room.id}
                 onClick={() => setSelectedRoom(room)}
                 role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' && e.currentTarget === e.target) setSelectedRoom(room); }}
                 className="paper flex items-center justify-between gap-3 cursor-pointer group"
@@ -438,6 +461,7 @@ const Rooms: React.FC = () => {
                   <ChevronRight className="size-4 text-muted-foreground/50 shrink-0" />
                 </div>
               </div>
+              </FlipCard>
             );
           })
         )}

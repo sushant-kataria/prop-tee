@@ -1,3 +1,5 @@
+import FlipCard, { BackLine, FlipHint } from '../components/FlipCard';
+import { openPromise } from '../lib/collectToday';
 import { Amount } from '../components/OwnerWorkspace';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import { useToday } from '../components/RentDates';
@@ -377,6 +379,7 @@ const Tenants: React.FC = () => {
         </p>
       </div>
 
+      <FlipHint/>
       {/* Search Pill */}
       <div className="relative">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
@@ -431,7 +434,7 @@ const Tenants: React.FC = () => {
         </select>
       </div>
       {/* Grouped Tenant Directory Card */}
-      <div className="grid gap-2 xl:grid-cols-2">
+      <div className="grid gap-2 xl:grid-cols-2 deal">
         {loading ? (
           <ListRowsSkeleton rows={7} />
         ) : filteredRows.length === 0 ? (
@@ -482,8 +485,54 @@ const Tenants: React.FC = () => {
             }));
             const action = 'flex-1 h-11 rounded-full flex items-center justify-center gap-1.5 active:scale-[0.98] transition';
 
+            const statusText = isPending
+              ? effectiveRentStatus
+              : isNotInMonth
+              ? 'No stay'
+              : effectiveRentStatus === 'Waived' ? 'Waived'
+              : expectedRent === 0 && Number(tenant.rentAmount || 0) === 0
+              ? 'Paid (Shared)'
+              : 'Paid';
+            const openDetails = () => {
+              if (summary.allMonthItems.length > 0 && !isNotInMonth) {
+                setBreakdownTarget({ tenant, summary });
+              } else {
+                setViewingTenant(tenant);
+              }
+            };
+            const back = () => {
+              const owed = summary.allMonthItems.filter(i => i.remainingDue > 0); // newest first
+              const older = owed.length > 3 ? owed.slice(2) : [];
+              const last = payments
+                .filter(p => String(p.tenantId) === String(tenant.id) && (p.type || 'Rent') === 'Rent' && p.date)
+                .reduce<Payment | null>((a, b) => (!a || b.date > a.date ? b : a), null);
+              const promise = isPending ? openPromise(tenant, payments, today) : '';
+              const short = (iso: string) => rentDate(iso.slice(0, 10)).replace(/ \d{4}$/, '');
+              return <>
+                <h3>{tenant.name} · Room {monthRoomNumber || 'N/A'}</h3>
+                <div>
+                  {older.length > 0 && <BackLine label={`${older.length} earlier months`} tone="amber"
+                    value={`₹${older.reduce((sum, i) => sum + i.remainingDue, 0).toLocaleString('en-IN')}`}/>}
+                  {(older.length ? owed.slice(0, 2) : owed).reverse().map(i => <BackLine key={i.month} tone="amber"
+                    label={i.monthLabel + (i.remainingDue < i.expected ? ', left over' : ' rent')}
+                    value={`₹${i.remainingDue.toLocaleString('en-IN')}`}/>)}
+                  {!isPending && <BackLine label={`${formatMonthLabel(activeMonth)} rent`} value={statusText}/>}
+                  <BackLine label="Last paid" value={last
+                    ? `₹${Number(last.amount).toLocaleString('en-IN')} on ${short(last.date)}` : 'Nothing yet'}/>
+                  {promise && <BackLine label="Promised" value={promise === today ? 'Today' : short(promise)}/>}
+                </div>
+                <div className="flex gap-2 mt-auto text-xs font-semibold">
+                  <button type="button" className={action + ' bg-card'} onClick={openDetails}>Full account</button>
+                  <button type="button" className={action + ' bg-primary text-primary-foreground'} onClick={() => setPayFor(tenant)}>
+                    <IndianRupee className="size-4"/>Record</button>
+                </div>
+              </>;
+            };
+
             return (
-              <div key={tenant.id} className="bg-card border border-border rounded-2xl overflow-hidden">
+              <FlipCard key={tenant.id} name={tenant.name} className="flip-row" back={back}
+                backClassName={isPending ? 'sand' : 'sage'} onOpen={openDetails}>
+              <div className="bg-card border border-border rounded-2xl overflow-hidden">
               <div
                 role="button" tabIndex={0}
                 onKeyDown={e => {
@@ -492,13 +541,7 @@ const Tenants: React.FC = () => {
                     e.currentTarget.click();
                   }
                 }}
-                onClick={() => {
-                  if (summary.allMonthItems.length > 0 && !isNotInMonth) {
-                    setBreakdownTarget({ tenant, summary });
-                  } else {
-                    setViewingTenant(tenant);
-                  }
-                }}
+                onClick={openDetails}
                 className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-accent/40 active:bg-accent/60 transition-colors cursor-pointer group"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -576,14 +619,7 @@ const Tenants: React.FC = () => {
                           : 'text-emerald-700 dark:text-emerald-400'
                       }`}
                     >
-                      {isPending
-                        ? effectiveRentStatus
-                        : isNotInMonth
-                        ? 'No stay'
-                        : effectiveRentStatus === 'Waived' ? 'Waived'
-                        : expectedRent === 0 && Number(tenant.rentAmount || 0) === 0
-                        ? 'Paid (Shared)'
-                        : 'Paid'}
+                      {statusText}
                     </p>
                   </div>
                   <ChevronRight className="size-4 text-muted-foreground/50 shrink-0" />
@@ -597,6 +633,7 @@ const Tenants: React.FC = () => {
                     <IndianRupee className="size-4"/>Record</button>
                 </div>
               </div>
+              </FlipCard>
             );
           })
         )}

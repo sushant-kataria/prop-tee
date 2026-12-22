@@ -4,6 +4,14 @@ import { rentSchedule } from './rentSchedule';
 
 const day = (value?: string | null) => String(value || '').slice(0, 10);
 
+/** The day a tenant promised to pay. A date from an earlier month followed by a payment was a kept promise. */
+export function openPromise(tenant: Tenant, payments: Payment[], today: string) {
+  const promise = day(tenant.followup_date);
+  const kept = promise && promise.slice(0, 7) < today.slice(0, 7) && payments.some(p =>
+    String(p.tenantId) === String(tenant.id) && day(p.date) >= promise);
+  return kept ? '' : promise;
+}
+
 /**
  * Everyone who still owes rent, split by whether to ask today. "Today" means rent past its due
  * day, rent due today, or a promised date that has arrived. Everyone else is "coming".
@@ -14,10 +22,7 @@ export function collectList(tenants: Tenant[], payments: Payment[], history: Roo
     const summary = computeTenantBalanceSummary(tenant, month, payments, history);
     const cycle = rentSchedule(tenant, payments, today, summary.allMonthItems);
     if (!cycle || summary.totalPending <= 0) return [];
-    // A date from an earlier month that was followed by a payment was a kept promise.
-    let promise = day(tenant.followup_date);
-    if (promise && promise.slice(0, 7) < month && payments.some(p =>
-      String(p.tenantId) === String(tenant.id) && day(p.date) >= promise)) promise = '';
+    const promise = openPromise(tenant, payments, today);
 
     const promised = !!promise && promise <= today;
     const waiting = !!promise && promise > today;

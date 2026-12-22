@@ -423,3 +423,52 @@
 .assistant-reply :is(ul, ol) { padding-inline-start: 1.35em; }
 .assistant-reply li + li { margin-top: .35em; }
 .assistant-reply :is(pre, table) { display: block; overflow-x: auto; }
+
+/* Cards with a second side (components/FlipCard). 3D is on only while a card turns or shows its back. */
+.flip { display:grid; position:relative; min-width:0; touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.flip-turn,.flip-front { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); }
+.flip-front { position:relative; }
+.flip[data-live] { perspective:900px; z-index:1; }
+.flip[data-live] .flip-turn { position:relative; transform-style:preserve-3d; -webkit-transform-style:preserve-3d; }
+.flip[data-live] :is(.flip-front,.flip-back) { backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+/* Without a transform of its own the front would show through the back. */
+.flip[data-live] .flip-front { transform:rotateY(0deg); height:100%; }
+.flip-back { position:absolute; inset:0 0 auto; min-height:100%; transform:rotateY(180deg); display:flex; flex-direction:column; gap:8px; cursor:pointer; }
+.flip-back h3 { font-size:14px; font-weight:650; line-height:1.35; padding-right:30px; overflow-wrap:anywhere; }
+.flip-line { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:14px; line-height:1.45; }
+.flip-line > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.flip-line > b { font-weight:650; white-space:nowrap; }
+.flip-cue { position:absolute; z-index:2; right:10px; bottom:10px; width:26px; height:26px; border-radius:50%; display:grid; place-items:center; background:var(--secondary); color:var(--muted-foreground); }
+.flip-cue::after { content:''; position:absolute; inset:-9px; }
+.flip-cue svg { width:13px; height:13px; position:static; display:block; }
+.flip-back > .flip-cue { top:12px; bottom:auto; }
+.flip-row .flip-front > .flip-cue { top:calc(50% - 13px); bottom:auto; }
+.flip-dots { display:none; position:absolute; top:7px; right:13px; gap:3px; pointer-events:none; }
+.flip-dots::before, .flip-dots::after { content:''; width:5px; height:5px; border-radius:50%; background:currentColor; opacity:.25; }
+.flip-front > .flip-dots::before, .flip-back > .flip-dots::after { opacity:.75; }
+.flip:has(> .flip-turn > .flip-front > .pine) > .flip-turn > * > .flip-dots { color:#fffdf8; }
+.flip-touch { display:none; }
+@media (hover:none) and (pointer:coarse) {
+  .flip-touch { display:inline; }
+  .flip-mouse { display:none; }
+  .flip-dots { display:flex; }
+  /* Off the screen for fingers, still there for screen readers and keyboards. */
+  .flip-cue:not(:focus-visible) { width:1px; height:1px; overflow:hidden; clip-path:inset(50%); pointer-events:none; }
+}
+@media not ((hover:none) and (pointer:coarse)) {
+  .flip-row .flip-front > :first-child { padding-right:44px; }
+}
+.flip-split { display:flex; gap:3px; height:8px; border-radius:8px; overflow:hidden; background:#ffffff2b; }
+.flip-split i { background:#a9d8a0; border-radius:8px; }
+.flip-split i + i { background:#f0d78f; }
+.overview-pair > .flip .paper { padding:14px; }
+.overview-pair .flip-front > button { font-weight:600; font-size:14px; position:relative; }
+@media (prefers-reduced-motion:no-preference) {
+  .deal > :nth-child(-n+8) { animation:deal .42s cubic-bezier(.2,.8,.2,1) backwards; }
+  .deal > :nth-child(2) { animation-delay:.04s; } .deal > :nth-child(3) { animation-delay:.08s; }
+  .deal > :nth-child(4) { animation-delay:.12s; } .deal > :nth-child(5) { animation-delay:.16s; }
+  .deal > :nth-child(6) { animation-delay:.2s; } .deal > :nth-child(7) { animation-delay:.24s; }
+  .deal > :nth-child(8) { animation-delay:.28s; }
+  @keyframes deal { from { opacity:0; transform:translateY(20px) scale(.98); } }
+}
+@media(max-width:385px) { .overview-pair > .flip .paper { padding:11px; } }
