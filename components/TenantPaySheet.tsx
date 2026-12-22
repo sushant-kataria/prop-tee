@@ -22,6 +22,8 @@ interface TenantPaySheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultAmount: number;
+  /** The oldest unpaid month; anything paid beyond it counts towards later months. */
+  defaultMonth?: string;
   onSent?: (claim: PaymentClaim) => void;
 }
 
@@ -45,7 +47,7 @@ const Chip: React.FC<{ active: boolean; onClick: () => void; children: React.Rea
 
 const currentMonth = () => new Date().toISOString().slice(0, 7);
 
-const TenantPaySheet: React.FC<TenantPaySheetProps> = ({ open, onOpenChange, defaultAmount, onSent }) => {
+const TenantPaySheet: React.FC<TenantPaySheetProps> = ({ open, onOpenChange, defaultAmount, defaultMonth, onSent }) => {
   const [amount, setAmount] = useState<string>('');
   const [mode, setMode] = useState<Mode>('Cash');
   const [givenTo, setGivenTo] = useState<GivenTo>('owner');
@@ -64,13 +66,13 @@ const TenantPaySheet: React.FC<TenantPaySheetProps> = ({ open, onOpenChange, def
       setMode('Cash');
       setGivenTo('owner');
       setUtr('');
-      setBillingMonth(currentMonth());
+      setBillingMonth(defaultMonth || currentMonth());
       setScreenshot('');
       setScreenshotInfo('');
       setSent(false);
       setError('');
     }
-  }, [open, defaultAmount]);
+  }, [open, defaultAmount, defaultMonth]);
 
   const pickScreenshot = async (file: File | undefined) => {
     if (!file) return;

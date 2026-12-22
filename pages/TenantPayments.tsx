@@ -11,6 +11,9 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { PageSkeleton } from '@/components/ui/skeleton';
+import { useToday } from '../components/RentDates';
+import { formatBillingMonthShort } from '../lib/balances';
+import { type MyDues, tenantDues } from '../lib/tenantDues';
 import TenantPaySheet, { OWNER_FIRST_NAME } from '../components/TenantPaySheet';
 
 const PG_NAME = 'Ashirwad PG';
@@ -58,7 +61,10 @@ const TenantPayments: React.FC = () => {
   const { user } = useAuth();
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [receiptError, setReceiptError] = useState(false);
-  const [payments, setPayments] = useState<Payment[]>([]);
+  const today = useToday();
+  const [dues, setDues] = useState<MyDues>({ payments: [] });
+  const payments = dues.payments;
+  const [loadError, setLoadError] = useState(false);
   const [claims, setClaims] = useState<PaymentClaim[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -76,32 +82,25 @@ const TenantPayments: React.FC = () => {
 
   const fetchTenantAndPayments = async () => {
     try {
-      const res = await apiRequest<{ tenant: Tenant | null; payments: Payment[]; claims?: PaymentClaim[] }>('/my/dashboard');
+      const res = await apiRequest<MyDues & { tenant: Tenant | null; claims?: PaymentClaim[] }>('/my/dashboard');
       if (res?.tenant) {
         setTenant(res.tenant);
         setPayAmount(Number(res.tenant.rentAmount) || 0);
-        setPayments(res.payments || []);
+        setDues({ payments: res.payments || [], roomHistory: res.roomHistory, monthBilled: res.monthBilled });
         setClaims(res.claims || []);
       }
     } catch (error) {
       console.error('Error fetching payments:', error);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   };
 
-  const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
-
-  const totalPaidThisMonth = useMemo(() => {
-    return payments
-      .filter(p => (p.billing_month || p.date?.substring(0, 7)) === currentMonth && p.type === 'Rent')
-      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  }, [payments, currentMonth]);
-
-  const rentDueThisMonth = useMemo(() => {
-    const rent = Number(tenant?.rentAmount) || 0;
-    return Math.max(0, rent - totalPaidThisMonth);
-  }, [tenant, totalPaidThisMonth]);
+  const balance = useMemo(() => tenant && tenantDues(tenant, dues, today), [tenant, dues, today]);
+  const totalPaidThisMonth = balance?.summary.currentMonthPaid ?? 0;
+  const totalDue = balance?.total ?? 0;
+  const oldestUnpaid = balance?.unpaid[0]?.month;
 
   const visibleClaims = claims.filter(c => c.status !== 'approved').slice(0, 6);
 
@@ -109,6 +108,10 @@ const TenantPayments: React.FC = () => {
     return (
       <PageSkeleton cards={2} rows={4} />
     );
+  }
+
+  if (loadError) {
+    return <p role="alert" className="p-6 text-base">Could not load your payments. Please refresh to try again.</p>;
   }
 
   return (
@@ -123,7 +126,7 @@ const TenantPayments: React.FC = () => {
         </div>
         <Button 
           onClick={() => {
-            setPayAmount(rentDueThisMonth > 0 ? rentDueThisMonth : Number(tenant?.rentAmount || 0));
+            setPayAmount(totalDue > 0 ? totalDue : Number(tenant?.rentAmount || 0));
             setIsPayModalOpen(true);
           }}
           className="h-12 px-5 gap-2 text-base shrink-0"
@@ -151,13 +154,14 @@ const TenantPayments: React.FC = () => {
               {totalPaidThisMonth > 0 ? 'Payment verified' : 'No payments this month'}
             </p>
           </div>
-          <div className={`p-4 rounded-xl border ${rentDueThisMonth > 0 ? 'bg-amber-500/10 border-amber-500/30' : 'bg-card border-border'}`}>
+          <div className={`p-4 rounded-xl border ${totalDue > 0 ? 'bg-amber-500/10 border-amber-500/30' : 'bg-card border-border'}`}>
             <p className="text-xs text-muted-foreground font-medium">Current Balance Due</p>
-            <p className={`text-xl sm:text-2xl font-semibold font-mono mt-1 ${rentDueThisMonth > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-600'}`}>
-              ₹{rentDueThisMonth.toLocaleString()}
+            <p className={`text-xl sm:text-2xl font-semibold font-mono mt-1 ${totalDue > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-600'}`}>
+              ₹{totalDue.toLocaleString()}
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {rentDueThisMonth === 0 ? 'All dues clear 🎉' : 'Pending for current month'}
+              {totalDue === 0 ? 'All dues clear 🎉'
+                : balance!.unpaid.map(m => `${formatBillingMonthShort(m.month)} ₹${m.remainingDue.toLocaleString('en-IN')}`).join(' · ')}
             </p>
           </div>
         </div>
@@ -207,7 +211,10 @@ const TenantPayments: React.FC = () => {
             size="sm" 
             variant="outline" 
             className="mt-4 text-xs gap-1.5"
-            onClick={() => setIsPayModalOpen(true)}
+            onClick={() => {
+              setPayAmount(totalDue > 0 ? totalDue : Number(tenant?.rentAmount || 0));
+              setIsPayModalOpen(true);
+            }}
           >
             <Smartphone className="size-3.5" /> I've paid rent
           </Button>
@@ -274,6 +281,7 @@ const TenantPayments: React.FC = () => {
         open={isPayModalOpen}
         onOpenChange={setIsPayModalOpen}
         defaultAmount={payAmount}
+        defaultMonth={oldestUnpaid}
         onSent={(claim) => setClaims((prev) => [claim, ...prev])}
       />
     </div>
