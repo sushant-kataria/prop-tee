@@ -25,6 +25,7 @@ export const getDemoTableData = (tableName: string): any[] => {
       return [
         {
           id: 101,
+          followup_date: '2026-12-22',
           name: 'Keshav Sharma',
           roomNumber: '101',
           rentAmount: 8800,
@@ -66,7 +67,7 @@ export const getDemoTableData = (tableName: string): any[] => {
           status: 'Active',
           phone: '7275106853',
           email: 'ayan@demo.pg',
-          followup_label: '10th Dec',
+          followup_label: '28 Dec', followup_date: '2026-12-28',
           notes: 'At home due to family illness; returning 10th Dec.',
           joinDate: '2026-09-01',
         },

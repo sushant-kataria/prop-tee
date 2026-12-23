@@ -24,6 +24,12 @@ export async function apiRequest<T = any>(
   path: string,
   options: RequestInit & { skipAuth?: boolean } = {}
 ): Promise<T> {
+  if (path === '/my/dashboard') {
+    const { getDemoTableData } = await import('./demoData');
+    const id = Number(new URLSearchParams(location.search).get('t') || 104);
+    return { tenant: getDemoTableData('tenants').find(t => t.id === id), monthBilled: true, complaints: [], claims: [],
+      roomHistory: getDemoTableData('room_history').filter(h => h.tenant_id === id), payments: getDemoTableData('payments').filter(p => p.tenantId === id) } as any;
+  }
   const { skipAuth = false, headers: customHeaders, ...rest } = options;
 
   const headers: Record<string, string> = {
