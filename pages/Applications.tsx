@@ -42,21 +42,9 @@ import { useTenantPhotos } from '../lib/tenantPhotos';
 import { DEFAULT_RENT_RATES, RentChoice, RentRates, finalRent, loadRentRates, rentPayload } from '../lib/rent';
 import RentFields from '../components/RentFields';
 import { confirmDialog } from '../lib/toast';
+import { hasSubmittedKyc } from '../supabase/functions/pg-api/kyc';
 
 type FilterTab = 'new' | 'active' | 'pending' | 'past' | 'denied';
-
-const hasSubmittedFormDetails = (t: CloudTenant) =>
-  Boolean(
-    t.application_submitted_at ||
-      t.photo ||
-      t.has_photo ||
-      t.id_file_1 ||
-      t.id_file_2 ||
-      t.has_id_file_1 ||
-      t.has_id_file_2 ||
-      t.father_name ||
-      t.home_address
-  );
 
 /** New signups waiting for a room. Everyone else is a current tenant, a past tenant or a denied applicant. */
 const isNewApplication = (t: CloudTenant) =>
@@ -66,7 +54,7 @@ const tabOf = (t: CloudTenant): FilterTab => {
   if (t.application_status === 'rejected') return 'denied';
   if (t.status === 'Left') return 'past';
   if (isNewApplication(t)) return 'new';
-  return hasSubmittedFormDetails(t) ? 'active' : 'pending';
+  return hasSubmittedKyc(t) ? 'active' : 'pending';
 };
 
 const Applications: React.FC = () => {
@@ -404,7 +392,7 @@ const Applications: React.FC = () => {
             ) : (
               filteredRows.map((row) => {
                 const room = row.roomNumber?.trim();
-                const formFilled = hasSubmittedFormDetails(row);
+                const formFilled = hasSubmittedKyc(row);
                 return (
                   <div key={row.id} className="p-3.5 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
@@ -581,7 +569,7 @@ const Applications: React.FC = () => {
                 ) : (
                   filteredRows.map((row) => {
                     const room = row.roomNumber?.trim();
-                    const formFilled = hasSubmittedFormDetails(row);
+                    const formFilled = hasSubmittedKyc(row);
                     return (
                       <tr key={row.id} className="hover:bg-muted/30 align-top">
                         <td className="px-3.5 py-2.5">

@@ -11,12 +11,12 @@ import { Payment, Room, RoomHistoryEntry, Tenant } from '../types';
 import { cn } from '@/lib/utils';
 
 /**
- * The caretaker's screen. It only shows things: vacant beds, whose rent is pending and
- * who lives in each room. There is no button here that changes data, and the server
+ * The caretaker's screen. It only shows things: vacant beds, whose rent is pending,
+ * who hasn't filled the KYC form and who lives in each room. There is no button here that changes data, and the server
  * refuses every change from this login anyway.
  */
 
-type Tab = 'pending' | 'vacant' | 'rooms';
+type Tab = 'pending' | 'kyc' | 'vacant' | 'rooms';
 
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
@@ -187,6 +187,21 @@ const CaretakerHome: React.FC = () => {
     [rooms.data, living]
   );
 
+  // The server works this out and sends only yes or no. A copy saved on the phone
+  // before that existed has no answer, so don't show it as "everyone has filled it".
+  const kycKnown = living.length === 0 || living.some((t) => typeof t.kyc_pending === 'boolean');
+  const kycPending = useMemo(
+    () =>
+      living
+        .filter((t) => t.kyc_pending)
+        .sort(
+          (a, b) =>
+            String(a.roomNumber || '').localeCompare(String(b.roomNumber || ''), undefined, { numeric: true }) ||
+            (a.name || '').localeCompare(b.name || '')
+        ),
+    [living]
+  );
+
   const vacant = roomRows.filter((r) => r.free > 0);
   const vacantBeds = vacant.reduce((sum, r) => sum + r.free, 0);
   const pendingTotal = pending.reduce((sum, p) => sum + p.due, 0);
@@ -195,6 +210,8 @@ const CaretakerHome: React.FC = () => {
   const q = query.trim().toLowerCase();
   const matches = (name: string, room: string) =>
     !q || name.toLowerCase().includes(q) || room.toLowerCase().includes(q);
+
+  const kycRows = kycPending.filter((t) => matches(t.name || '', String(t.roomNumber || '')));
 
   const refreshAll = async () => {
     setRefreshing(true);
@@ -215,8 +232,9 @@ const CaretakerHome: React.FC = () => {
     }
   };
 
-  const tabs: Array<{ id: Tab; label: string; count: number }> = [
+  const tabs: Array<{ id: Tab; label: string; count: number | string }> = [
     { id: 'pending', label: 'Pending', count: pending.length },
+    { id: 'kyc', label: 'KYC', count: kycKnown ? kycPending.length : '' },
     { id: 'vacant', label: 'Vacant', count: vacantBeds },
     { id: 'rooms', label: 'Rooms', count: roomRows.length },
   ];
@@ -282,14 +300,14 @@ const CaretakerHome: React.FC = () => {
           </button>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-1 rounded-full bg-muted p-1">
+        <div className="mt-4 grid grid-cols-4 gap-1 rounded-full bg-muted p-1">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
               className={cn(
-                'rounded-full py-2 text-sm font-medium transition-colors',
+                'rounded-full py-2 text-[13px] sm:text-sm font-medium whitespace-nowrap transition-colors',
                 tab === t.id ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground'
               )}
             >
@@ -336,6 +354,41 @@ const CaretakerHome: React.FC = () => {
                   empty={`Everyone else has paid for ${formatBillingMonthShort(month)}.`}
                 />
               </div>
+            )
+          ) : tab === 'kyc' ? (
+            !kycKnown ? (
+              <p className="text-sm text-muted-foreground py-8 text-center">
+                Couldn't load the KYC list. Tap refresh at the top.
+              </p>
+            ) : kycPending.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-8 text-center">Everyone has filled the KYC form.</p>
+            ) : (
+              <section>
+                <div className="flex items-baseline justify-between gap-2 px-1 mb-2">
+                  <h2 className="text-sm font-semibold">KYC form not filled</h2>
+                  <span className="text-xs text-muted-foreground">
+                    {kycPending.length} of {living.length} tenants
+                  </span>
+                </div>
+                {kycRows.length === 0 ? (
+                  <p className="text-sm text-muted-foreground px-1">No match in this list.</p>
+                ) : (
+                  <ul className="divide-y divide-border rounded-2xl bg-card border border-border/80">
+                    {kycRows.map((t) => (
+                      <li key={String(t.id)} className="flex items-center gap-3 px-4 py-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium truncate">{t.name}</div>
+                          <div className="text-xs text-muted-foreground truncate">
+                            Room {t.roomNumber || '–'}
+                            {t.status === 'Notice Period' && ' · leaving soon'}
+                          </div>
+                        </div>
+                        <CallButton phone={t.phone} name={t.name} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             )
           ) : tab === 'vacant' ? (
             vacant.length === 0 ? (

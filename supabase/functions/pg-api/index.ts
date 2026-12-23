@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { buildModelList, generateWithFallback } from "./gemini.ts";
+import { isKycPending } from "./kyc.ts";
 
 const WORKOS_CLIENT_ID =
   Deno.env.get("WORKOS_CLIENT_ID") || "client_01M0BQQ014XD4ZCKA9MCA0AG7N";
@@ -58,9 +59,16 @@ const CARETAKER_HIDDEN_TENANT_FIELDS = [
   "application_submitted_at",
   "rejected_at",
   "approved_at",
+  "has_photo",
+  "has_id_file_1",
+  "has_id_file_2",
 ];
+/**
+ * Whether the KYC form is still to be filled goes out as one yes/no value, worked
+ * out here because the fields it depends on are the ones being removed.
+ */
 function caretakerTenantRow(row: any) {
-  const out: Record<string, unknown> = { ...row };
+  const out: Record<string, unknown> = { ...row, kyc_pending: isKycPending(row) };
   for (const f of CARETAKER_HIDDEN_TENANT_FIELDS) delete out[f];
   return out;
 }
@@ -1489,7 +1497,8 @@ async function handleRequest(req: Request): Promise<Response> {
             .order("id", { ascending: true });
           if (error) throw new HttpError(error.message, 500);
           if (caller.role === "caretaker") {
-            return json({ data: (data || []).map(caretakerTenantRow) });
+            const rows = lite ? await withHeavyFlags(data || []) : data || [];
+            return json({ data: rows.map(caretakerTenantRow) });
           }
           return json({ data: lite ? await withHeavyFlags(data || []) : data || [] });
         }
