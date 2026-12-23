@@ -307,7 +307,7 @@ const CaretakerHome: React.FC = () => {
               type="button"
               onClick={() => setTab(t.id)}
               className={cn(
-                'rounded-full py-2 text-sm font-medium transition-colors',
+                'rounded-full py-2 text-[13px] sm:text-sm font-medium whitespace-nowrap transition-colors',
                 tab === t.id ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground'
               )}
             >
