@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tenant payments mockup</title>
+<meta name="claude:search" content="A phone mockup of a PG app's tenant payments page, comparing the current screen with a redesigned one that uses a single font. Buttons switch between rent owed, waiting for approval, paid up and no payments yet. Also shows the payment list on a tenant's profile. All names and amounts are samples.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--page:light-dark(#e7e4da,#141413);--bg:light-dark(#f6f3ec,#1f1f1e);--card:light-dark(#fffdf8,#2a2a28);--ink:light-dark(#14231b,#ececea);--mute:light-dark(#61645b,#a8a8a3);--line:light-dark(#e2e0d6,#363634);--sec:light-dark(#eaeae2,#2e2e2c);--pri:light-dark(#153e30,#ececea);--prink:light-dark(#fff,#1f1f1e);--sage:light-dark(#e0ebde,#213c31);--sand:light-dark(#f4e9ce,#42341d);--amber:light-dark(#85531f,#ffda92);--leaf:light-dark(#dff0cf,#284433);--red:light-dark(#dc2626,#f87171);--green:light-dark(#009966,#00d492);--orange:light-dark(#bb4d00,#ffb900)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;margin:0}
+body{background:var(--page);color:var(--ink);font:400 15px/22px Inter,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:clip}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+header,.sec{max-width:860px;margin:auto;padding:20px 16px 12px}
+header h1{font-size:26px;line-height:32px;letter-spacing:-.02em;font-weight:700}
+.sec h2{font-size:20px;line-height:26px;letter-spacing:-.01em;font-weight:650}
+header p,.sec p{color:var(--mute);margin-top:6px;max-width:62ch}
+.ctl{position:sticky;top:0;z-index:5;background:var(--page);padding:8px 0}
+.ctl>div{max-width:860px;margin:auto;padding:0 16px;display:grid;gap:8px}
+.seg{display:flex;gap:4px;background:var(--sec);border-radius:99px;padding:4px}
+.seg button{flex:1;min-height:40px;border-radius:99px;font-weight:500;padding:0 4px;font-size:14px;line-height:17px}
+.seg [aria-pressed=true]{background:var(--pri);color:var(--prink)}
+.views{display:flex;justify-content:center;gap:24px;max-width:860px;margin:8px auto 0}
+.v{flex:1;max-width:405px}.v>h3{font-size:15px;font-weight:600;padding:0 0 8px;text-align:center;display:none}
+.ph{background:var(--bg);overflow:hidden}
+@media(max-width:759px){.v{max-width:430px}.v[hidden]{display:none}}
+@media(min-width:760px){.nn{display:none!important}.v[hidden]{display:block!important}.v>h3{display:block}.ph{border-radius:30px;border:1px solid var(--line)}}
+.top{display:flex;align-items:center;gap:8px;padding:0 20px;height:56px;font-weight:600;font-size:17px;letter-spacing:-.02em}
+.top svg{width:26px;height:26px}
+.tag{margin-left:auto;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:var(--leaf);border-radius:24px;padding:4px 10px}
+.pg{padding:16px 20px 24px;display:grid;gap:20px}
+.pg h4{font-size:30px;line-height:37px;letter-spacing:-.025em;font-weight:600}
+.m{color:var(--mute)}.xs{font-size:13px;line-height:18px}.b17{font-size:17px;line-height:24px}.w5{font-weight:500}.w6{font-weight:600}
+.cta{display:block;width:100%;height:52px;border-radius:99px;background:var(--pri);color:var(--prink);font-size:17px;font-weight:500}
+.hero{border-radius:24px;padding:20px;display:grid;gap:16px;background:var(--sand)}.hero.ok{background:var(--sage)}
+.big{font-size:42px;line-height:52px;font-weight:700;letter-spacing:-.025em}
+.am{color:var(--amber);font-weight:500}
+.r{display:flex;justify-content:space-between;gap:12px}.r>:last-child{flex:none}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.box{border:1px solid var(--line);background:var(--card);border-radius:20px;padding:16px}
+.box b{display:block;font-size:26px;line-height:34px;font-weight:600;letter-spacing:-.025em;margin-top:2px}
+.rows{border:1px solid var(--line);background:var(--card);border-radius:20px;padding:0 16px}
+.rows>div{padding:14px 0}.rows>div+div{border-top:1px solid var(--line)}
+.list{display:grid;gap:8px}.err{color:var(--red)}
+.dl{font-size:15px;line-height:22px;font-weight:500;padding:12px 8px;margin:-12px -8px -12px 0}
+.empty{border:1px dashed var(--line);border-radius:20px;padding:32px 16px;text-align:center}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);margin:0 12px 14px;padding:6px;border-radius:28px;background:var(--card);border:1px solid var(--line);font-size:11px;line-height:16px;font-weight:500;color:var(--mute);text-align:center}
+.tabs span{padding:10px 0;border-radius:22px}.tabs .on{background:var(--leaf);color:var(--ink)}
+/* the screen as it is now */
+.old{padding:16px;gap:24px}.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
+.old .cta{height:48px;margin-top:16px}.old .stack{display:grid;gap:12px}
+.old .n{font-size:22px;line-height:30px;font-weight:600;margin-top:4px}
+.gr{color:var(--green)}.or{color:var(--orange)}
+.old .due{background:light-dark(#f6e8d1,#3b3121);border-color:light-dark(#f5cf90,#5c4722)}
+.old .cl{display:flex;justify-content:space-between;align-items:center;gap:12px;border-radius:20px;padding:14px;border:1px solid light-dark(#f5cf90,#5c4722);background:light-dark(#f6ede0,#2d2820)}
+.old .cl.no{border-color:light-dark(#eeb4ae,#60393a);background:light-dark(#f4e8e2,#2a2221)}.old .cl svg{width:20px;height:20px;flex:none}
+.old .pay{display:grid;gap:12px}.old .pay>div:first-child{display:flex;align-items:center;gap:14px}
+.ic{width:40px;height:40px;border-radius:16px;background:var(--sec);display:grid;place-items:center;flex:none;font-size:18px}
+.chip{background:var(--sec);border-radius:99px;padding:0 8px;display:inline-block}
+.old .pay .r{border-top:1px solid var(--line);padding-top:8px;align-items:center}
+.ob{height:44px;padding:0 20px;border-radius:99px;border:1px solid var(--line);background:var(--bg);font-size:17px;font-weight:500}
+/* tenant profile */
+.pr{padding:20px;display:grid;gap:8px}.pr>p{font-weight:600;color:var(--mute);margin-bottom:8px}
+.pi{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:light-dark(#f2f0e8,#232322)}
+.pi .t{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:500}
+.k{font-size:13px;line-height:18px;padding:2px 6px;border-radius:4px;background:var(--sec)}.k.g{background:light-dark(#e0e2da,#343433);font-weight:600}
+footer{max-width:860px;margin:auto;padding:8px 16px 40px;color:var(--mute);font-size:14px}
+</style></head><body>
+<header><h1>Tenant payments: one font</h1><p>Today the rupee amounts use a typewriter-style font and everything else uses Inter. The new screen uses Inter throughout, with the text sizes and cards of the tenant's home screen.</p></header>
+<div class="ctl"><div>
+<div class="seg nn" id="look" role="group" aria-label="Version"><button data-v="new" aria-pressed="true">New</button><button data-v="old" aria-pressed="false">Now</button></div>
+<div class="seg" id="state" role="group" aria-label="Situation"><button data-v="owed" aria-pressed="true">Rent owed</button><button data-v="waiting" aria-pressed="false">Waiting</button><button data-v="paid" aria-pressed="false">Paid up</button><button data-v="none" aria-pressed="false">New tenant</button></div>
+</div></div>
+<div class="views"><div class="v" data-l="old" hidden><h3>Now</h3><div class="ph" id="old"></div></div><div class="v" data-l="new"><h3>New</h3><div class="ph" id="new"></div></div></div>
+<div class="sec"><h2>Your side: payments on a tenant's profile</h2><p>The amount and the room tag had the same typewriter-style font. Only the font changes here.</p></div>
+<div class="views"><div class="v" data-l="old" hidden><h3>Now</h3><div class="ph pr" id="pold"></div></div><div class="v" data-l="new"><h3>New</h3><div class="ph pr" id="pnew"></div></div></div>
+<footer><p style="margin-top:16px">Sample tenant and amounts. The buttons inside the screens don't do anything here.</p></footer>
+<script>
+{
+const $=i=>document.getElementById(i),P=(m,d,how,t)=>({m,d,how,t:t||'Rent'});
+const base=[P('October 2026','4 Oct 2026','UPI'),P('September 2026','3 Sept 2026','Cash'),P('','1 Sept 2026','Cash','Security Deposit')];
+const S={
+owed:{due:'9,000',paid:'0',pays:base,cl:[],line:'<span class="w6">Due since 4 Nov 2026</span> · <span class="am">49 days overdue</span><br><span class="m">Dec 2026 rent due 4 Dec 2026</span>'},
+paid:{due:'0',paid:'4,500',pays:[P('December 2026','3 Dec 2026','UPI'),P('November 2026','5 Nov 2026','Bank Transfer'),...base],cl:[],line:'<span class="w6">Next rent due 3 Jan 2027</span> · <span class="m">11 days left</span>'},
+none:{due:'4,500',paid:'0',pays:[],cl:[],line:'<span class="w6">Due since 1 Dec 2026</span> · <span class="am">22 days overdue</span>'}};
+S.waiting={...S.owed,cl:[{a:'4,500',ym:'2026-11',m:'November 2026',x:'Being checked. It counts once Sushant checks it.'},{a:'2,000',ym:'2026-11',m:'November 2026',no:1,x:'Not accepted: Payment not received. Please contact the PG office.'}]};
+const months=s=>s==='paid'?[]:s==='none'?['Dec 2026']:['Nov 2026','Dec 2026'];
+const top='<div class="top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 11 12 4l9 7M6 10v9h12v-9M10 19v-5h4v5"/></svg>Ashirwad PG<span class="tag">Resident</span></div>';
+const tabs='<div class="tabs"><span>Home</span><span class="on">Pay</span><span>Issues</span><span>Profile</span><span>More</span></div>';
+const none='<p class="w5 b17">No payment history yet</p><p class="m">Once rent is paid through UPI or logged by the owner, your receipts will appear here.</p>';
+const NEW=(k,s=S[k])=>top+`<div class="pg"><div><h4>Payments</h4><p class="m">Your rent and everything you've paid.</p></div>
+<div class="hero ${s.due==='0'?'ok':''}"><div><p class="b17 w5">Balance due</p><p class="big">₹${s.due}</p>${s.due==='0'?'<p class="m">All dues clear 🎉</p>':''}<p>${s.line}</p></div>
+${months(k).length?'<div>'+months(k).map(m=>`<div class="r" style="padding:2px 0"><span>${m}</span><span class="w5">₹4,500</span></div>`).join('')+'</div>':''}<button class="cta">I've paid, tell Sushant</button></div>
+<div class="two"><div class="box"><p class="m">Monthly rent</p><b>₹4,500</b><p class="m xs">Room 204</p></div><div class="box"><p class="m">Paid this month</p><b>₹${s.paid}</b><p class="m xs">${s.paid==='0'?'No payments this month':'Payment verified'}</p></div></div>
+${s.cl.length?'<div class="list"><p class="m w5">Waiting for Sushant</p><div class="rows">'+s.cl.map(c=>`<div><div class="r b17"><span>Rent for ${c.m}</span><span class="w5">₹${c.a}</span></div><p class="xs ${c.no?'err':'m'}">${c.x}</p></div>`).join('')+'</div></div>':''}
+${s.pays.length?`<div class="list"><p class="m w5">All payment receipts (${s.pays.length})</p><div class="rows">`+s.pays.map(p=>`<div><div class="r b17"><span>${p.t}${p.m?' for '+p.m:''}</span><span class="w5">₹4,500</span></div><div class="r" style="align-items:center"><span class="m xs">${p.d} · ${p.how} · Completed</span><button class="dl">Download PDF</button></div></div>`).join('')+'</div></div>':'<div class="empty">'+none+'</div>'}</div>`+tabs;
+const ico=no=>`<svg viewBox="0 0 24 24" fill="none" stroke="${no?'var(--red)':'#e17100'}" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="${no?'m15 9-6 6M9 9l6 6':'M12 6v6l4 2'}"/></svg>`;
+const OLD=(k,s=S[k])=>top+`<div class="pg old"><div><h4>Payments</h4><p class="m b17">Your rent and everything you've paid.</p><button class="cta">I've paid, tell Sushant</button></div>
+<div class="stack"><div class="box"><p class="m xs w5">Monthly Rent</p><p class="n mono">₹4,500</p><p class="m xs">Room 204</p></div>
+<div class="box"><p class="m xs w5">Paid This Month</p><p class="n mono gr">₹${s.paid}</p><p class="m xs">${s.paid==='0'?'No payments this month':'Payment verified'}</p></div>
+<div class="box ${s.due==='0'?'':'due'}"><p class="m xs w5">Current Balance Due</p><p class="n mono ${s.due==='0'?'gr':'or'}">₹${s.due}</p><p class="m xs">${s.due==='0'?'All dues clear 🎉':months(k).map(m=>m+' ₹4,500').join(' · ')}</p><p style="margin-top:8px">${s.line}</p></div></div>
+${s.cl.length?'<div class="list"><p class="w6">Waiting for Sushant</p>'+s.cl.map(c=>`<div class="cl ${c.no?'no':''}"><div><p><span class="w6">₹${c.a}</span> <span class="m">for ${c.ym}</span></p><p class="m xs">${c.x}</p></div>${ico(c.no)}</div>`).join('')+'</div>':''}
+${s.pays.length?`<div class="list" style="gap:12px"><p class="w6">All Payment Receipts (${s.pays.length})</p>`+s.pays.map(p=>`<div class="box pay"><div><span class="ic">₹</span><div><p class="w6">${p.t}</p><p class="m xs">${p.d} • <span class="chip">${p.how}</span></p></div></div><div class="r"><button class="ob">Download PDF</button><div><p class="mono w6 b17 gr">₹4,500</p><p class="m xs w6">Completed</p></div></div></div>`).join('')+'</div>':'<div class="empty">'+none.replace('w5 b17','w6 b17')+'<button class="ob" style="margin-top:16px;font-size:13px;height:40px">I\'ve paid rent</button></div>'}</div>`+tabs;
+const prof=o=>'<p>Payment History (3)</p>'+base.map(p=>`<div class="pi"><div><div class="t"><span>${p.t}</span>${p.m?`<span class="k g">${p.m.slice(0,3)} 2026</span>`:''}<span class="k ${o?'mono':'w6'}">Room 204</span></div><p class="m xs">${p.d.includes('Oct')?'2026-10-04':p.d[0]==='3'?'2026-09-03':'2026-09-01'} • ${p.how}</p></div><span class="${o?'mono w5 b17':'w6'}" style="flex:none">+ ₹4,500</span></div>`).join('');
+$('pold').innerHTML=prof(1);$('pnew').innerHTML=prof(0);
+const draw=k=>{$('new').innerHTML=NEW(k);$('old').innerHTML=OLD(k)};
+const pick=(id,f)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));f(b.dataset.v)});
+pick('state',draw);pick('look',v=>document.querySelectorAll('.v').forEach(x=>x.hidden=x.dataset.l!==v));
+draw('owed');
+}
+</script></body></html>

@@ -1,0 +1,2 @@
+<!doctype html><style>body{margin:0;display:flex;gap:12px;background:#888}iframe{border:0;height:1500px;flex:none}</style><body><script>
+const q=new URLSearchParams(location.search);for(const c of q.get('c').split(',')){const [look,s,w,dark]=c.split('-');const f=document.createElement('iframe');f.style.width=(+w+15)+'px';f.onload=()=>{const d=f.contentDocument;if(dark)d.documentElement.dataset.theme='dark';d.querySelector('#look [data-v='+look+']').click();d.querySelector('#state [data-v='+s+']').click()};f.src='/pay-mockup.html';document.body.append(f)}</script>
