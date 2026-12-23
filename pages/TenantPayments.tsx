@@ -11,6 +11,8 @@ import TenantPaySheet, { OWNER_FIRST_NAME } from '../components/TenantPaySheet';
 
 const PG_NAME = 'Ashirwad PG';
 const rupees = (value: unknown) => '₹' + Number(value || 0).toLocaleString('en-IN');
+const fullMonth = (ym: string) => /^\d{4}-\d{2}$/.test(ym || '')
+  ? new Date(ym + '-01T12:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : ym;
 
 // Render with system fonts so resident names and the rupee symbol survive export.
 async function downloadReceipt(payment: Payment, name: string) {
@@ -167,7 +169,7 @@ const TenantPayments: React.FC = () => {
             {visibleClaims.map((claim) => (
               <div key={claim.id} className="py-3.5">
                 <div className="flex justify-between gap-3 text-base">
-                  <p className="min-w-0">Rent for {formatBillingMonthShort(claim.billing_month)}</p>
+                  <p className="min-w-0">Rent for {fullMonth(claim.billing_month)}</p>
                   <span className="font-medium shrink-0">{rupees(claim.amount)}</span>
                 </div>
                 <p className={`text-xs mt-0.5 ${claim.status === 'rejected' ? 'text-destructive' : 'text-muted-foreground'}`}>
@@ -199,7 +201,7 @@ const TenantPayments: React.FC = () => {
                 <div className="flex justify-between gap-3 text-base">
                   <p className="min-w-0 break-words">
                     {payment.type || 'Rent Payment'}
-                    {payment.type === 'Rent' && payment.billing_month ? ` for ${formatBillingMonthShort(payment.billing_month)}` : ''}
+                    {payment.type === 'Rent' && payment.billing_month ? ` for ${fullMonth(payment.billing_month)}` : ''}
                   </p>
                   <span className="font-medium shrink-0">{rupees(payment.amount)}</span>
                 </div>
