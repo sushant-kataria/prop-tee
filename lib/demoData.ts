@@ -10,7 +10,12 @@ const DEMO_ID_SVG =
     '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400"><rect width="640" height="400" rx="24" fill="#F8FAFC"/><rect x="24" y="24" width="592" height="52" rx="10" fill="#1E293B"/><text x="44" y="57" fill="#FFFFFF" font-family="sans-serif" font-size="22" font-weight="bold">SAMPLE RESIDENT ID PROOF</text><rect x="40" y="108" width="140" height="170" rx="12" fill="#E9E6FA"/><circle cx="110" cy="168" r="32" fill="#2E2468"/><path d="M56 264c10-34 30-52 54-52s44 18 54 52" fill="#2E2468"/><text x="208" y="148" fill="#0F172A" font-family="sans-serif" font-size="26" font-weight="bold">KESHAV SHARMA</text><text x="208" y="188" fill="#475569" font-family="sans-serif" font-size="18">Room 101 · Demo KYC Sample</text><text x="208" y="226" fill="#475569" font-family="sans-serif" font-size="18">ID Ref: XXXX-XXXX-4829</text></svg>'
   );
 
-export const getDemoTableData = (tableName: string): any[] => {
+export const getDemoTableData = (tableName: string): any[] =>
+  tableName === 'tenants'
+    ? sampleRows('tenants').map((t) => ({ ...t, status: t.id === 106 ? 'Notice Period' : t.status, kyc_pending: t.id !== 105 && t.status !== 'Left' }))
+    : sampleRows(tableName);
+
+const sampleRows = (tableName: string): any[] => {
   switch (tableName) {
     case 'rooms':
       return [
