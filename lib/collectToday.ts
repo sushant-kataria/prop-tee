@@ -1,6 +1,6 @@
 import type { Payment, RoomHistoryEntry, Tenant } from '../types';
 import { computeTenantBalanceSummary } from './balances';
-import { rentSchedule } from './rentSchedule';
+import { dueText, rentSchedule, shortRentDate } from './rentSchedule';
 
 const day = (value?: string | null) => String(value || '').slice(0, 10);
 
@@ -10,6 +10,20 @@ export function openPromise(tenant: Tenant, payments: Payment[], today: string) 
   const kept = promise && promise.slice(0, 7) < today.slice(0, 7) && payments.some(p =>
     String(p.tenantId) === String(tenant.id) && day(p.date) >= promise);
   return kept ? '' : promise;
+}
+
+/**
+ * A current tenant's rent dates in one line: the promised day first when there is one, then the
+ * usual due day. A promise never changes the due day. Empty for someone with no rent of their own.
+ */
+export function rentDatesText(tenant: Tenant, payments: Payment[], history: RoomHistoryEntry[], today: string) {
+  const { allMonthItems, totalPending } = computeTenantBalanceSummary(tenant, today.slice(0, 7), payments, history);
+  const cycle = rentSchedule(tenant, payments, today, allMonthItems);
+  if (!cycle || (totalPending <= 0 && !(Number(tenant.rentAmount) > 0))) return '';
+  const promise = openPromise(tenant, payments, today);
+  // Once everything is paid, only a promise for a later day still means something.
+  const show = promise && (totalPending > 0 || promise > today);
+  return (show ? 'Promised ' + shortRentDate(promise) + ' · ' : '') + 'Rent due ' + dueText(cycle);
 }
 
 /**

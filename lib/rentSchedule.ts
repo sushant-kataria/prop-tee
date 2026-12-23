@@ -52,6 +52,8 @@ export function rentSchedule(tenant: Tenant, payments: Payment[], today: string,
   if (joined && fixed && !joined.endsWith('-01')) joined = nextMonth(joined.slice(0, 7) + '-01');
 
   let start = '', due = '', overdueAmount = 0;
+  // With several months unpaid: the newest one and its own due day. `due` stays the oldest.
+  let latest: { month: string; due: string } | null = null;
   const overdueMonths: string[] = [];
   if (months?.length) {
     const ordered = [...months].sort((a, b) => a.month.localeCompare(b.month));
@@ -64,6 +66,7 @@ export function rentSchedule(tenant: Tenant, payments: Payment[], today: string,
       const itemDue = dueFor(item.month);
       if (item.remainingDue > 0) {
         if (!due) { due = itemDue; start = cycle || itemDue; }
+        else latest = { month: item.month, due: itemDue };
         if (itemDue < today) { overdueAmount += item.remainingDue; overdueMonths.push(item.month); }
         cycle = itemDue;
       } else cycle = (!fixed && item.paid > 0 && clearedOn(item, rents)) || itemDue;
@@ -97,8 +100,13 @@ export function rentSchedule(tenant: Tenant, payments: Payment[], today: string,
   const period = Math.abs(days) + (Math.abs(days) === 1 ? ' day' : ' days');
   const label = days < 0 ? period + ' overdue' : days === 0 ? 'Due today' : 'Due in ' + period;
   const group = days < 0 ? 'Overdue' : days === 0 ? 'Due today' : days <= 7 ? 'Next 7 days' : 'Later';
-  return { start, due, label, group, paid, fixed, overdueAmount, overdueMonths };
+  return { start, due, label, group, paid, fixed, overdueAmount, overdueMonths, latest };
 }
 
 const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 export const rentDate = (iso: string) => formatter.format(new Date(iso));
+export const shortRentDate = (iso: string) => rentDate(iso).replace(/ \d{4}$/, '');
+
+/** The rent due day in a few words, e.g. "8 Dec", or "1 Sep, then 3 Jan" when an older month is unpaid too. */
+export const dueText = (cycle: NonNullable<ReturnType<typeof rentSchedule>>) =>
+  shortRentDate(cycle.due) + (cycle.latest && cycle.latest.due !== cycle.due ? ', then ' + shortRentDate(cycle.latest.due) : '');

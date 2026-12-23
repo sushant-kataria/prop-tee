@@ -1,5 +1,7 @@
 import FlipCard, { BackLine, FlipHint } from '../components/FlipCard';
 import CollectToday from '../components/CollectToday';
+import { useToday } from '../components/RentDates';
+import { rentDatesText } from '../lib/collectToday';
 import BillingMonthPicker from '../components/BillingMonthPicker';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import AddTenantModal from '../components/AddTenantModal';
@@ -79,6 +81,11 @@ const Dashboard: React.FC = () => {
       navigate('/my-dashboard', { replace: true });
     }
   }, [role, navigate]);
+
+  // Everyone's promised day and usual rent day, for the lists opened from the home cards.
+  const rentDay = useToday();
+  const rentDates = useMemo(() => new Map(tenants.filter(t => t.status !== 'Left')
+    .map(t => [t.id, rentDatesText(t, payments, roomHistory, rentDay)])), [tenants, payments, roomHistory, rentDay]);
 
   const isLoading = l1 || l2 || l3 || l4 || l5;
 
@@ -649,7 +656,7 @@ const Dashboard: React.FC = () => {
         <h3 className="list-heading">{scope} residents <span>{filteredTenants.length} shown</span></h3>
         <div className="paper entries">
           {filteredTenants.map(t => <Entry key={t.id} initial title={t.name || 'Resident'} amount={t.status}
-            detail={'Room ' + (t.roomNumber || '—') + ' · ' + rupees(Number(t.rentAmount || 0)) + '/month'}
+            detail={'Room ' + (t.roomNumber || '—') + ' · ' + rupees(Number(t.rentAmount || 0)) + '/month'} dates={rentDates.get(t.id)}
             onClick={() => { close(); setViewingTenant(t); }}/>)}
           {!filteredTenants.length && <p>No matching residents.</p>}
         </div>
@@ -716,8 +723,8 @@ const Dashboard: React.FC = () => {
         {review && <p className="text-sm">Review each message in WhatsApp before sending. It includes a payment link.</p>}
         <div className="paper entries">
           {visibleDues.map(t => <div key={t.id}>
-            <Entry initial title={t.name} detail={'Room '+t.roomNumber+' · '+(t.followup_label || (t.paidThisMonth ? 'Paid '+rupees(t.paidThisMonth) : 'No payment yet'))}
-              amount={rupees(t.dueAmount)} note={t.summary.previousPendingTotal > 0 ? 'Includes arrears' : monthName+' rent'}
+            <Entry initial title={t.name} detail={'Room '+t.roomNumber+' · '+((!t.followup_date && t.followup_label) || (t.paidThisMonth ? 'Paid '+rupees(t.paidThisMonth) : 'No payment yet'))}
+              dates={selectedMonth === thisMonth ? rentDates.get(t.id) : undefined} amount={rupees(t.dueAmount)} note={t.summary.previousPendingTotal > 0 ? 'Includes arrears' : monthName+' rent'}
               onClick={() => setBreakdownTarget({tenant:t,summary:t.summary})}/>
             {review && <div className="pb-3 text-sm">
               {t.notes && <p className="mb-2">{t.notes}</p>}

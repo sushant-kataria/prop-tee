@@ -69,12 +69,12 @@ export function OwnerSheet({ tag, title, description, footer, children, open, cl
   </BottomSheet>;
 }
 
-export function Entry({ title, detail, amount, note, initial, onClick }: {
-  title: string; detail: string; amount: string; note?: string; initial?: boolean; onClick?: () => void;
+export function Entry({ title, detail, dates, amount, note, initial, onClick }: {
+  title: string; detail: string; dates?: string; amount: string; note?: string; initial?: boolean; onClick?: () => void;
 }) {
   const row = <>
     {initial && <span className="monogram">{title.charAt(0)}</span>}
-    <span className="min-w-0 flex-1"><b className="block truncate">{title}</b><small>{detail}</small></span>
+    <span className="min-w-0 flex-1"><b className="block truncate">{title}</b><small>{detail}</small>{dates && <small className="block">{dates}</small>}</span>
     <span className="text-right"><b>{amount}</b>{note && <small>{note}</small>}</span>
   </>;
   return onClick ? <button type="button" className="entry w-full text-left" onClick={onClick}>{row}</button> : <div className="entry">{row}</div>;

@@ -4,7 +4,7 @@ import type { Payment, RoomHistoryEntry, Tenant } from '../types';
 import { formatBillingMonthShort } from '../lib/balances';
 import { collectList, CollectRow } from '../lib/collectToday';
 import { rentReminderLink, rentReminderText } from '../lib/rentReminder';
-import { rentDate } from '../lib/rentSchedule';
+import { dueText, shortRentDate as dayMonth } from '../lib/rentSchedule';
 import { rupees } from './OwnerInsights';
 import { Amount, Entry, OwnerSheet } from './OwnerWorkspace';
 import RecordPaymentModal from './RecordPaymentModal';
@@ -12,7 +12,6 @@ import { useToday } from './RentDates';
 import { WhatsAppIcon } from './ui/whatsapp-icon';
 
 const SHORT = 5;
-const dayMonth = (iso: string) => rentDate(iso).replace(/ \d{4}$/, '');
 
 /** Why this person is on the list, in one line. */
 function reason(row: CollectRow, today: string) {
@@ -63,6 +62,7 @@ export default function CollectToday({ tenants, payments, roomHistory, onOpenTen
             <small className="truncate">
               Room {tenant.roomNumber || '—'} · <span className="amber font-medium">{reason(row, today)}</span>
             </small>
+            <small>Rent due {dueText(row.cycle)}</small>
             {row.owed > row.amount && <small>{rupees(row.owed - row.amount)} more, not due yet</small>}
           </button>
           {link && <a href={link} target="_blank" rel="noopener noreferrer"
@@ -93,7 +93,7 @@ export default function CollectToday({ tenants, payments, roomHistory, onOpenTen
       footer={<button onClick={() => setComingOpen(false)}>Done</button>}>
       <div className="paper entries">
         {list.coming.map(row => <Entry key={row.tenant.id} title={row.tenant.name}
-          detail={'Room ' + (row.tenant.roomNumber || '—') + ' · ' + (row.promise ? 'Promised ' + dayMonth(row.promise) : 'Due ' + dayMonth(row.cycle.due))}
+          detail={'Room ' + (row.tenant.roomNumber || '—') + ' · ' + (row.promise ? 'Promised ' + dayMonth(row.promise) + ' · ' : '') + 'Rent due ' + dueText(row.cycle)}
           amount={rupees(row.amount)} onClick={() => { setComingOpen(false); onOpenTenant(row.tenant); }}/>)}
       </div>
     </OwnerSheet>

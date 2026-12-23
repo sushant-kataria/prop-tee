@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { PageSkeleton } from '@/components/ui/skeleton';
-import { useToday } from '../components/RentDates';
+import { RentDueLine, useToday } from '../components/RentDates';
 import { formatBillingMonthShort } from '../lib/balances';
 import { type MyDues, tenantDues } from '../lib/tenantDues';
 import TenantPaySheet, { OWNER_FIRST_NAME } from '../components/TenantPaySheet';
@@ -163,6 +163,7 @@ const TenantPayments: React.FC = () => {
               {totalDue === 0 ? 'All dues clear 🎉'
                 : balance!.unpaid.map(m => `${formatBillingMonthShort(m.month)} ₹${m.remainingDue.toLocaleString('en-IN')}`).join(' · ')}
             </p>
+            <div className="mt-2"><RentDueLine owed={totalDue} tenant={tenant} payments={payments} roomHistory={dues.roomHistory && balance?.ledger}/></div>
           </div>
         </div>
       )}

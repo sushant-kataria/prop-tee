@@ -1,5 +1,5 @@
 import { SecurityDeposit } from '../components/SecurityDeposit';
-import { RentDates, useToday } from '../components/RentDates';
+import { RentDates, RentDueLine, useToday } from '../components/RentDates';
 import { formatBillingMonthShort } from '../lib/balances';
 import { type MyDues, tenantDues } from '../lib/tenantDues';
 import React, { useState, useEffect } from 'react';
@@ -248,6 +248,7 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
           <p className="text-[42px] tracking-tight leading-tight font-bold">
             ₹{stillDue.toLocaleString('en-IN')}
           </p>
+          <RentDueLine owed={stillDue} tenant={tenantData} payments={payments} roomHistory={dues.roomHistory && ledger}/>
         </div>
         {unpaidMonths}
         {rent > 0 && (
@@ -265,8 +266,7 @@ const TenantDashboard: React.FC<{ profile?: boolean }> = ({ profile }) => {
         </Button>
       </section>
 
-      <RentDates tenant={tenantData} payments={payments} roomHistory={dues.roomHistory && ledger}/>
-        <SecurityDeposit tenant={tenantData}/>
+      <SecurityDeposit tenant={tenantData}/>
       {claims.filter((c) => c.status !== 'approved').length > 0 && (
         <section className="space-y-2">
           <p className="text-sm font-medium text-muted-foreground">Waiting for {OWNER_FIRST_NAME}</p>
