@@ -29,7 +29,7 @@ const Applications = lazy(() => import('./pages/Applications'));
 const MonthRegister = lazy(() => import('./pages/MonthRegister'));
 const TenantApplicationForm = lazy(() => import('./pages/TenantApplicationForm'));
 const CaretakerHome = lazy(() => import('./pages/CaretakerHome'));
-const TenantPayments = lazy(() => import('./pages/TenantPayments'));
+const TenantPayments = lazy(() => new URLSearchParams(location.search).get('look') === 'old' ? import('./pages/TenantPaymentsOld') : import('./pages/TenantPayments'));
 const TenantComplaints = lazy(() => import('./pages/TenantComplaints'));
 
 const ScreenLoading: React.FC = () => (

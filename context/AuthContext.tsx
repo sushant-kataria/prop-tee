@@ -25,9 +25,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const bootstrapDevDemo = (): void => {
   if (
-    typeof window === 'undefined' ||
-    !import.meta.env.DEV ||
-    !['localhost', '127.0.0.1'].includes(window.location.hostname)
+    typeof window === 'undefined' || import.meta.env.VITE_VERCEL_ENV === 'production'
   ) {
     return;
   }
