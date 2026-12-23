@@ -1,2 +1,2 @@
-<!doctype html><style>body{margin:0;display:flex;gap:12px;background:#888}iframe{border:0;width:390px;height:980px;flex:none}</style><body><script>
-const q=new URLSearchParams(location.search);for(const l of ['old','new']){const f=document.createElement('iframe');f.src='/?demo=tenant&look='+l+'&s='+(q.get('s')||'owed')+'#/my-payments';document.body.append(f)}</script>
+<!doctype html><style>body{margin:0;display:flex;gap:12px;background:#888}iframe{border:0;height:1400px;flex:none}</style><body><script>
+const q=new URLSearchParams(location.search);if(q.get('dark'))localStorage.setItem('theme','dark');for(const s of q.get('s').split(',')){const f=document.createElement('iframe');f.style.width=(q.get('w')||405)+'px';f.src='/?demo=tenant&look='+(q.get('look')||'new')+'&s='+s+'#/my-payments';document.body.append(f)}</script>
