@@ -12,7 +12,7 @@ const DEMO_ID_SVG =
 
 export const getDemoTableData = (tableName: string): any[] =>
   tableName === 'tenants'
-    ? sampleRows('tenants').map((t) => ({ ...t, status: t.id === 106 ? 'Notice Period' : t.status, kyc_pending: t.id !== 105 && t.status !== 'Left' }))
+    ? [...sampleRows('tenants'), ...Array.from({ length: 30 }, (_, i) => ({ ...sampleRows('tenants')[0], id: 300 + i, name: `Sample Tenant ${i + 1}`, roomNumber: String(105 + i) }))].map((t) => ({ ...t, status: t.id === 106 ? 'Notice Period' : t.status, kyc_pending: t.id !== 105 && t.status !== 'Left' }))
     : sampleRows(tableName);
 
 const sampleRows = (tableName: string): any[] => {
