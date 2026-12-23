@@ -720,7 +720,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                             </span>
                           )}
                           {pay.room_number && (
-                            <span className="px-1.5 py-0.5 rounded bg-secondary text-foreground text-xs font-mono">
+                            <span className="px-1.5 py-0.5 rounded bg-secondary text-foreground text-xs font-semibold">
                               Room {pay.room_number}
                             </span>
                           )}
@@ -733,8 +733,8 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
                         )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
-                        <span className="font-mono font-medium mr-1">
-                          + ₹{Number(pay.amount || 0).toLocaleString()}
+                        <span className="text-sm font-semibold mr-1">
+                          + ₹{Number(pay.amount || 0).toLocaleString('en-IN')}
                         </span>
                         {!isDemo && pay.id && (
                           <>
