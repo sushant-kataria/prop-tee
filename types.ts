@@ -56,6 +56,8 @@ export interface Tenant {
   application_status?: 'pending' | 'approved' | 'rejected' | null;
   application_token?: string | null;
   application_submitted_at?: string | null;
+  /** Only sent to the caretaker login: living here, KYC form not filled. */
+  kyc_pending?: boolean;
   created_at?: string; // Add this
 }
 
