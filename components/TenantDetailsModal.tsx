@@ -114,6 +114,8 @@ const TIMELINE_ICON: Record<TimelineItem['kind'], React.ElementType> = {
 };
 
 const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose, tenant, onEdit, onInvite, ledger }) => {
+  const [editingMobile, setEditingMobile] = useState(false);
+  const [savingMobile, setSavingMobile] = useState(false);
   const { isDemo, role } = useAuth();
   const [profile, setProfile] = useState<Tenant | null>(tenant);
   const [history, setHistory] = useState<Payment[]>([]);
@@ -136,6 +138,7 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
   const [section, setSection] = useState('Overview');
   useEffect(() => setSection('Overview'), [tenant?.id, isOpen]);
   useEffect(() => {
+    setEditingMobile(false);
     setProfile(tenant);
     setHistory([]);
     setLoading(false);
@@ -579,7 +582,34 @@ const TenantDetailsModal: React.FC<TenantDetailsModalProps> = ({ isOpen, onClose
             <div className="space-y-2.5">
               <div className="flex items-center gap-3 text-sm text-muted-foreground">
                 <Phone className="w-4 h-4 shrink-0" /> {profile.phone || 'No mobile'}
+                {role === 'owner' && !isDemo && !editingMobile && (
+                  <Button size="sm" variant="outline" className="ml-auto" onClick={() => setEditingMobile(true)}>Edit phone</Button>
+                )}
               </div>
+              {editingMobile && role === 'owner' && !isDemo && (
+                <form className="space-y-2" onSubmit={async e => {
+                  e.preventDefault();
+                  const phone = String(new FormData(e.currentTarget).get('mobile') || '');
+                  setSavingMobile(true);
+                  try {
+                    const res = await apiRequest<{tenant: Tenant}>(`/admin/tenants/${profile.id}`, {
+                      method: 'PATCH', body: JSON.stringify({ phone }),
+                    });
+                    setProfile(current => current?.id === profile.id ? res.tenant : current);
+                    setEditingMobile(false);
+                    invalidateTables('tenants', 'applications');
+                    toast('Mobile updated for KYC matching.');
+                  } catch (err: any) { toast(err.message || 'Could not update mobile.'); }
+                  finally { setSavingMobile(false); }
+                }}>
+                  <input className="w-full rounded-xl border bg-background px-3 py-2 text-base" aria-label="Mobile number" type="tel" name="mobile" required defaultValue={profile.phone || ''} />
+                  <p className="text-xs text-muted-foreground">Future KYC submissions will use the new number.</p>
+                  <div className="flex gap-2">
+                    <Button type="submit" disabled={savingMobile}>{savingMobile ? 'Saving…' : 'Save phone'}</Button>
+                    <Button type="button" variant="outline" disabled={savingMobile} onClick={() => setEditingMobile(false)}>Cancel</Button>
+                  </div>
+                </form>
+              )}
               <div className="flex items-center gap-3 text-sm text-muted-foreground break-all">
                 <Mail className="w-4 h-4 shrink-0" /> {profile.email || 'No email'}
               </div>

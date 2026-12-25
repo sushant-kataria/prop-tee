@@ -37,3 +37,17 @@ export function hasSubmittedKyc(t: KycRow): boolean {
 export function isKycPending(t: KycRow): boolean {
   return t.application_status === "approved" && t.status !== "Left" && !hasSubmittedKyc(t);
 }
+
+// Accept national numbers, including a trunk zero, and Indian international format.
+// Never truncate arbitrary numbers into another resident's mobile.
+export function mobileKey(value: unknown): string {
+  const raw = String(value ?? '').replace(/[\s().-]/g, '');
+  return /^(?:\+?91|0)?(\d{10})$/.exec(raw)?.[1] ?? '';
+}
+
+export function phoneMatches<T extends { phone?: string | null; status?: string | null }>(
+  rows: T[], phone: string
+): T[] {
+  const key = mobileKey(phone);
+  return key ? rows.filter(r => r.status !== 'Left' && mobileKey(r.phone) === key) : [];
+}

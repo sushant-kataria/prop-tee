@@ -1,3 +1,5 @@
+import { mobileKey } from '../supabase/functions/pg-api/kyc';
+import { toast } from '../lib/toast';
 import { getDemoTableData } from '../lib/demoData';
 import { DepositMethod } from './SecurityDeposit';
 import React, { useState, useEffect } from 'react';
@@ -10,11 +12,12 @@ import { DEFAULT_RENT_RATES, RentChoice, RentRates, finalRent, loadRentRates, re
 import RentFields from './RentFields';
 
 interface AddTenantModalProps {
+  initialRoom?: string;
   isOpen: boolean;
   onClose: () => void;
 }
 
-const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
+const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose, initialRoom }) => {
   const { user, isDemo } = useAuth();
   const [depositMethod, setDepositMethod] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -30,7 +33,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
     phone: '',
     email: '',
     rentAmount: '',
-    joinDate: new Date().toISOString().split('T')[0],
+    joinDate: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }),
   });
 
   useEffect(() => {
@@ -41,15 +44,15 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
       setRentChoice({ occupancy: 'bed', usesGeyser: false, customRent: '' });
       setFormData({
         name: '',
-        roomNumber: '',
+        roomNumber: initialRoom || '',
         phone: '',
         email: '',
         rentAmount: '',
-        joinDate: new Date().toISOString().split('T')[0],
+        joinDate: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }),
       });
       setError('');
     }
-  }, [isOpen, isDemo]);
+  }, [isOpen, isDemo, initialRoom]);
 
   const fetchRooms = async () => {
     setLoadingRooms(true);
@@ -104,17 +107,20 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
     setError('');
 
     try {
-      if (!formData.name || !formData.email || !formData.phone) {
+      if (!formData.name.trim() || !formData.phone) {
         throw new Error('Please fill in all required fields');
       }
 
+      const phone = mobileKey(formData.phone);
+      if (!phone) throw new Error('Enter a 10-digit Indian mobile number, optionally with +91.');
+      if (formData.roomNumber && !selectedRoomType) throw new Error('This room is no longer available. Reopen Rooms.');
       await apiRequest('/admin/tenants', {
         method: 'POST',
         body: JSON.stringify({
           depositMethod,
           name: formData.name.trim(),
           roomNumber: formData.roomNumber || null,
-          phone: formData.phone.trim(),
+          phone,
           email: formData.email.toLowerCase().trim(),
           rentAmount: finalRent(selectedRoomType, rentChoice, rates) ?? (Number(rentChoice.customRent) || 0),
           ...(formData.roomNumber ? rentPayload(rentChoice) : {}),
@@ -123,7 +129,8 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
       });
 
       trackEvent('tenant_added');
-      invalidateTables('tenants', 'rooms', 'applications');
+      invalidateTables('tenants', 'rooms', 'applications', 'room_history');
+      toast.success(formData.email.trim() ? 'Tenant added. KYC will match this mobile and email.' : 'Tenant added. Share the personal KYC link from Resident actions.');
       onClose();
     } catch (err: any) {
       console.error('❌ Failed to add tenant:', err);
@@ -141,7 +148,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
         </div>
         {/* Header */}
         <div className="flex justify-between items-center gap-3 px-5 pt-2 pb-3 sm:pt-5 sm:pb-4 border-b border-border/70 shrink-0">
-          <h3 className="text-xl sm:text-lg font-semibold tracking-tight text-foreground">Add tenant</h3>
+          <h3 className="text-xl sm:text-lg font-semibold tracking-tight text-foreground">Add tenant{initialRoom ? ' · Room ' + initialRoom : ''}</h3>
           <button 
             onClick={onClose} 
             className="size-9 rounded-full bg-secondary text-foreground hover:bg-secondary/80 flex items-center justify-center shrink-0 transition-colors" aria-label="Close"
@@ -173,10 +180,9 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
           <div className="space-y-2">
             <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
               <Mail className="w-3 h-3" />
-              Email Address *
+              Email address (optional)
             </label>
             <input 
-              required
               type="email"
               value={formData.email}
               onChange={e => setFormData({...formData, email: e.target.value})}
@@ -198,8 +204,11 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
               onChange={e => setFormData({...formData, phone: e.target.value})}
               className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
               placeholder="9876543210"
-              maxLength={15}
+              maxLength={20}
             />
+            <p className="text-xs text-muted-foreground">
+              {formData.email.trim() ? 'Use this mobile and email on the KYC form to match this tenant automatically.' : 'Without email, share the private KYC link from Resident actions so the tenant can set their login email securely.'}
+            </p>
           </div>
 
           {/* Room and Rent */}
@@ -210,6 +219,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
                 Room
               </label>
               <select 
+                disabled={!!initialRoom || loadingRooms}
                 value={formData.roomNumber}
                 onChange={e => {
                   const selectedRoom = availableRooms.find(r => String(r.number) === e.target.value);
@@ -220,7 +230,7 @@ const AddTenantModal: React.FC<AddTenantModalProps> = ({ isOpen, onClose }) => {
                 }}
                 className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none cursor-pointer"
               >
-                <option value="">No Room</option>
+                {initialRoom && !selectedRoomType ? <option value={initialRoom}>#{initialRoom} {loadingRooms ? '' : '· unavailable'}</option> : <option value="">No Room</option>}
                 {loadingRooms ? (
                   <option disabled>Loading...</option>
                 ) : availableRooms.length === 0 ? (

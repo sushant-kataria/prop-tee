@@ -1,3 +1,4 @@
+import { mobileKey } from '../supabase/functions/pg-api/kyc';
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
@@ -65,6 +66,7 @@ const TenantApplicationForm: React.FC = () => {
   const [name, setName] = useState('');
   const [fatherName, setFatherName] = useState('');
   const [roomNumber, setRoomNumber] = useState('');
+  const [registeredMobile, setRegisteredMobile] = useState(false);
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [homeAddress, setHomeAddress] = useState('');
@@ -94,6 +96,7 @@ const TenantApplicationForm: React.FC = () => {
   } | null>(null);
 
   const applyTenantPrefill = (t: PrefillTenant) => {
+    setRegisteredMobile(Boolean(mobileKey(t.phone)));
     setName((t.name || '').toUpperCase());
     setFatherName((t.father_name || '').toUpperCase());
     setGuardianName((t.emergency_name || t.father_name || '').toUpperCase());
@@ -170,7 +173,7 @@ const TenantApplicationForm: React.FC = () => {
 
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanPhone = lookupPhone.replace(/\D/g, '').slice(-10);
+    const cleanPhone = mobileKey(lookupPhone);
     if (!lookupRoom.trim() || cleanPhone.length !== 10) {
       setError('Enter both your Room No. and 10-digit registered Mobile No. to prefill.');
       return;
@@ -232,7 +235,7 @@ const TenantApplicationForm: React.FC = () => {
 
   /** Returns the first problem on a step, or '' when the step is complete. */
   const stepError = (index: number): string => {
-    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    const cleanPhone = mobileKey(phone);
     if (index === 0) {
       if (!name.trim()) return 'Please enter your full name.';
       if (!fatherName.trim() && !matched) return "Please enter your father's name.";
@@ -287,7 +290,7 @@ const TenantApplicationForm: React.FC = () => {
         return;
       }
     }
-    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    const cleanPhone = mobileKey(phone);
     const cleanGuardianName = guardianName.trim();
     const cleanGuardianPhone = guardianPhone.replace(/\D/g, '').slice(-10);
 
@@ -391,7 +394,7 @@ const TenantApplicationForm: React.FC = () => {
                 <CardContent className="pt-4 pb-4 space-y-2.5">
                   <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                     <UserCheck className="size-4 text-primary" />
-                    Already staying at Ashirwad PG? Find & prefill your details:
+                    Already a resident? Prefill with your room and mobile, or submit below using your registered mobile and email.
                   </div>
                   <form onSubmit={handleLookup} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <Input
@@ -404,9 +407,9 @@ const TenantApplicationForm: React.FC = () => {
                       placeholder="10-digit Mobile"
                       type="tel"
                       inputMode="numeric"
-                      maxLength={10}
+                      maxLength={20}
                       value={lookupPhone}
-                      onChange={(e) => setLookupPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      onChange={(e) => setLookupPhone(mobileKey(e.target.value) || e.target.value.replace(/[^0-9+]/g, ""))}
                       className="h-9 text-xs bg-background"
                     />
                     <Button type="submit" size="sm" variant="secondary" disabled={lookupBusy} className="h-9 text-xs gap-1.5">
@@ -461,7 +464,7 @@ const TenantApplicationForm: React.FC = () => {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>Room No.</Label>
+                      <Label>Room No. (optional)</Label>
                       <Input
                         value={roomNumber}
                         onChange={(e) => setRoomNumber(e.target.value)}
@@ -504,10 +507,10 @@ const TenantApplicationForm: React.FC = () => {
                         required
                         inputMode="numeric"
                         pattern="[0-9]{10}"
-                        maxLength={10}
+                        maxLength={20}
                         value={phone}
-                        readOnly={matched}
-                        onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        readOnly={matched || registeredMobile}
+                        onChange={(e) => setPhone(mobileKey(e.target.value) || e.target.value.replace(/[^0-9+]/g, ""))}
                         placeholder="98XXXXXXXX"
                         type="tel"
                         autoComplete="tel-national"

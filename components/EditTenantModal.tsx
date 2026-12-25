@@ -38,8 +38,8 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
       setFormData({
         name: tenant.name,
         roomNumber: tenant.roomNumber || '',
-        phone: tenant.phone,
-        email: tenant.email,
+        phone: tenant.phone || '',
+        email: tenant.email || '',
         rentAmount: String(tenant.rentAmount ?? 0),
         joinDate: (tenant.joinDate || tenant.moveInDate || '').slice(0, 10)
       });
@@ -99,7 +99,7 @@ const EditTenantModal: React.FC<EditTenantModalProps> = ({ isOpen, onClose, tena
       // A date correction must not trigger a room transfer or rent recalculation.
       const updates: Record<string, unknown> = {};
       for (const key of ['name', 'phone', 'email'] as const) {
-        if (formData[key] !== tenant[key]) updates[key] = formData[key];
+        if (formData[key] !== (tenant[key] || '')) updates[key] = formData[key];
       }
       if (roomChanged) updates.roomNumber = formData.roomNumber || null;
       if (rentEdited) Object.assign(updates, rentPayload(rentChoice), { applyThisMonth: rentChanges && applyThisMonth });
