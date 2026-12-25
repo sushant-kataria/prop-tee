@@ -28,6 +28,8 @@ const formatBillingMonth = (ym?: string | null) => {
   return new Date(Number(y), Number(m) - 1, 1).toLocaleString('en-US', { month: 'short', year: 'numeric' });
 };
 
+import AddTenantModal from './AddTenantModal';
+
 interface RoomDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -47,7 +49,8 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
   onToggleMaintenance,
   onDeleteRoom,
 }) => {
-  const { isDemo } = useAuth();
+  const { isDemo, role } = useAuth();
+  const [addingTo, setAddingTo] = useState<string | null>(null);
   const { data: allPayments } = useSupabase<Payment>('payments');
   const { data: allRoomHistory } = useSupabase<RoomHistoryEntry>('room_history');
   const [panel, setPanel] = useState('Overview');
@@ -124,6 +127,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
     };
   }, [isOpen, roomNum, refreshTick, isDemo]);
 
+  if (addingTo) return <AddTenantModal isOpen initialRoom={addingTo} onClose={() => setAddingTo(null)} />;
   if (!room) return null;
 
   const roomTenants = tenants.filter(
@@ -232,6 +236,12 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
               <AlertCircle className="size-4 shrink-0" />
               <span>Room is at full capacity ({capacity} beds).</span>
             </div>
+          )}
+          {role === 'owner' && !isDemo && room.status !== 'Maintenance' && vacantBeds > 0 && (
+            <Button className="w-full min-h-11 rounded-xl" onClick={() => {
+              setAddingTo(String(room.number));
+              onClose();
+            }}>Add tenant to Room {room.number}</Button>
           )}
 
           <Choices label="Room details" options={['Overview','History','Payments']} value={panel} onChange={setPanel}/>

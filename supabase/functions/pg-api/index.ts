@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { buildModelList, generateWithFallback } from "./gemini.ts";
-import { isKycPending } from "./kyc.ts";
+import { isKycPending, mobileKey, phoneMatches } from "./kyc.ts";
 
 const WORKOS_CLIENT_ID =
   Deno.env.get("WORKOS_CLIENT_ID") || "client_01M0BQQ014XD4ZCKA9MCA0AG7N";
@@ -673,18 +673,43 @@ function generateInviteToken(): string {
   return Array.from(randomBytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function findTenantByRoomAndPhone(room: string, phoneDigits: string) {
-  const { data, error } = await supabaseAdmin
-    .from("tenants")
-    .select("*")
-    .eq("roomNumber", room)
-    .neq("status", "Left");
-  if (error) throw new HttpError(error.message, 500);
-  return (
-    (data || []).find(
-      (t: any) => String(t.phone || "").replace(/\D/g, "").slice(-10) === phoneDigits
-    ) || null
-  );
+// Read only identifiers for candidate selection. Never prefill by mobile alone.
+async function currentMobileMatches(phone: string) {
+  const { data, error } = await supabaseAdmin.from("tenants")
+    .select("id,phone,roomNumber,status").neq("status", "Left")
+    .like("phone", "%" + phone.split("").join("%") + "%");
+  if (error) throw new HttpError("Could not check the mobile number. Try again.", 503);
+  return phoneMatches(data || [], phone);
+}
+
+async function checkNewLoginEmail(email: string, exclude?: number) {
+  if (!email) return;
+  const { data, error } = await supabaseAdmin.from("tenants").select("id").eq("email", email);
+  if (error) throw new HttpError("Could not verify email. Try again.", 503);
+  if (data?.some(row => Number(row.id) !== exclude)) {
+    throw new HttpError("Check the registered mobile and email with the PG office before continuing.", 409);
+  }
+}
+
+async function ownerMobile(value: unknown, exclude?: number) {
+  const phone = mobileKey(value);
+  if (!phone) throw new HttpError("Enter a 10-digit mobile number, optionally with +91.", 400);
+  if ((await currentMobileMatches(phone)).some(row => Number(row.id) !== exclude)) {
+    throw new HttpError("Mobile already in use. Check Tenants and Applications before adding another record.", 409);
+  }
+  return phone;
+}
+
+async function findTenantByRoomAndPhone(room: string, phone: string) {
+  const matches = await currentMobileMatches(phone);
+  if (!matches.length) return null;
+  if (matches.length !== 1 || (room && String(matches[0].roomNumber || "") !== room)) {
+    throw new HttpError("Check the room and mobile or ask the office for your personal KYC link.", 409);
+  }
+  const { data, error } = await supabaseAdmin.from("tenants").select("*")
+    .eq("id", matches[0].id).eq("phone", matches[0].phone).neq("status", "Left").single();
+  if (error || !data) throw new HttpError("Resident details changed. Please try again.", 409);
+  return data;
 }
 
 function maskEmail(email: string): string {
@@ -882,7 +907,7 @@ async function handleRequest(req: Request): Promise<Response> {
     if (method === "GET" && path === "/application-form") {
       const token = url.searchParams.get("token")?.trim();
       const room = url.searchParams.get("room")?.trim();
-      const phoneDigits = (url.searchParams.get("phone") || "").replace(/\D/g, "").slice(-10);
+      const phoneDigits = mobileKey(url.searchParams.get("phone"));
 
       if (token) {
         const { data, error } = await supabaseAdmin
@@ -934,7 +959,7 @@ async function handleRequest(req: Request): Promise<Response> {
         name: String(body.name || "").trim().toUpperCase(),
         father_name: String(body.fatherName || "").trim().toUpperCase(),
         home_address: String(body.homeAddress || "").trim(),
-        phone: String(body.phone || "").replace(/\D/g, "").slice(-10),
+        phone: mobileKey(body.phone),
         email: typeof body.email === "string" ? body.email.toLowerCase().trim() : "",
         office_name: String(body.officeName || "").trim(),
         office_address: String(body.officeAddress || "").trim(),
@@ -975,9 +1000,18 @@ async function handleRequest(req: Request): Promise<Response> {
         }
         existing = data;
         access = "full";
-      } else if (roomNumber) {
+        if (mobileKey(existing.phone) && mobileKey(existing.phone) !== input.phone) {
+          throw new HttpError("Ask the office to update your mobile number before submitting.", 409);
+        }
+        if (!mobileKey(existing.phone) && (await currentMobileMatches(input.phone)).some(row => row.id !== existing.id)) {
+          throw new HttpError("Please confirm your registered mobile with the office.", 409);
+        }
+      } else {
         existing = await findTenantByRoomAndPhone(roomNumber, input.phone);
         if (existing) access = "limited";
+        if (existing && !existing.email) {
+          throw new HttpError("Ask the office for your personal KYC link to register your email.", 409);
+        }
       }
 
       if (existing && (access === "limited" || existing.workos_user_id) &&
@@ -985,6 +1019,9 @@ async function handleRequest(req: Request): Promise<Response> {
         throw new HttpError("Use your registered email or ask the office for help with your KYC link.", 400);
       }
 
+      if (!existing || existing.email !== input.email) {
+        await checkNewLoginEmail(input.email, existing ? Number(existing.id) : undefined);
+      }
       // Work out the values the record will hold after this submission.
       const blank = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
       const pick = (field: keyof typeof input, current: unknown) => {
@@ -1053,13 +1090,16 @@ async function handleRequest(req: Request): Promise<Response> {
       next.application_submitted_at = nowIso;
 
       if (existing) {
-        const { data: updated, error: updErr } = await supabaseAdmin
-          .from("tenants")
-          .update(next)
-          .eq("id", existing.id)
+        let update = supabaseAdmin.from("tenants").update(next)
+          .eq("id", existing.id).neq("status", "Left");
+        for (const field of ["phone", "email", "roomNumber", "application_submitted_at"]) {
+          update = existing[field] == null ? update.is(field, null) : update.eq(field, existing[field]);
+        }
+        if (token) update = update.eq("application_token", token);
+        const { data: updated, error: updErr } = await update
           .select("id, name, roomNumber, application_status, application_submitted_at")
-          .single();
-        if (updErr) throw new HttpError(updErr.message, 500);
+          .maybeSingle();
+        if (updErr || !updated) throw new HttpError("Could not save KYC. Refresh and confirm your details.", 409);
         await prepareResident(input.email);
         return json({ ok: true, mode: "updated", access, tenant: updated });
       }
@@ -1703,7 +1743,7 @@ async function handleRequest(req: Request): Promise<Response> {
         const body = await parseJson(req);
         const name = String(body.name || "").trim();
         const email = String(body.email || "").toLowerCase().trim();
-        const phone = String(body.phone || "").trim();
+        const phone = await ownerMobile(body.phone);
         const roomNumber = body.roomNumber ? String(body.roomNumber).trim() : null;
         const createRoom = await getRoomByNumber(roomNumber);
         const occupancy: Occupancy =
@@ -1727,8 +1767,22 @@ async function handleRequest(req: Request): Promise<Response> {
           String(body.joinDate || "").trim() ||
           new Date().toISOString().split("T")[0];
 
-        if (!name || !email || !phone) {
-          throw new HttpError("Name, email, and phone are required.", 400);
+        if (!name) throw new HttpError("Name is required.", 400);
+        if (email && (isReservedEmail(email) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+          throw new HttpError("Enter a valid resident email.", 400);
+        }
+        await checkNewLoginEmail(email);
+        if (roomNumber && (!createRoom || createRoom.status !== "Available" ||
+            Number(createRoom.current_occupancy) >= Number(createRoom.capacity))) {
+          throw new HttpError("Room unavailable. Refresh the room list.", 409);
+        }
+        if (roomNumber) {
+          const { count, error } = await supabaseAdmin.from("tenants")
+            .select("id", { count: "exact", head: true }).eq("roomNumber", roomNumber)
+            .neq("status", "Left").eq("application_status", "approved");
+          if (error || count == null || count >= Number(createRoom.capacity)) {
+            throw new HttpError("No confirmed vacancy. Refresh the room list.", 409);
+          }
         }
 
         const { data: newTenant, error: tenErr } = await supabaseAdmin
@@ -1736,7 +1790,7 @@ async function handleRequest(req: Request): Promise<Response> {
           .insert({
             deposit_method: depositMethod(body.depositMethod),
             name,
-            email,
+            email: email || null,
             phone,
             roomNumber,
             rentAmount,
@@ -2069,9 +2123,15 @@ async function handleRequest(req: Request): Promise<Response> {
 
           const updates: Record<string, unknown> = {};
           if (body.name !== undefined) updates.name = String(body.name).trim();
-          if (body.phone !== undefined) updates.phone = String(body.phone).trim();
+          if (body.phone !== undefined) {
+            updates.phone = await ownerMobile(body.phone, Number(id));
+            if (updates.phone !== mobileKey(existing.phone)) updates.application_token = null;
+          }
           if (body.email !== undefined) {
-            updates.email = String(body.email).toLowerCase().trim();
+            const email = String(body.email || "").toLowerCase().trim();
+            if (isReservedEmail(email)) throw new HttpError("Enter a resident email.", 400);
+            await checkNewLoginEmail(email, Number(id));
+            updates.email = email || null;
           }
           if (body.rentAmount !== undefined) {
             updates.rentAmount = Number(body.rentAmount) || 0;
