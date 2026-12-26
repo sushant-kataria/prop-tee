@@ -181,14 +181,14 @@ const MonthRegister: React.FC = () => {
           const matchedTenant =
             tenants.find((t) => h.tenant_id && String(t.id) === String(h.tenant_id)) || null;
 
-          // If a tenant has a Transferred entry from this room AND did not pay under this room (e.g. Pawan 139 -> 117),
+          // If a tenant has a Transferred entry from this room AND did not pay under this room (e.g. moved 206 -> 205),
           // still show them as a struck/transferred line if this room became vacant, or skip duplicate active
           const paidInThisRoom = matchedTenant
             ? roomPays.some((p) => String(p.tenantId) === String(matchedTenant.id))
             : false;
 
           if (h.event_type === 'Transferred' && !paidInThisRoom) {
-            // Show subtle transfer reference on empty room (e.g. Room 139: Pawan -> 117)
+            // Show subtle transfer reference on empty room (e.g. Room 206: Name -> 205)
             seeds.push({
               tenant: matchedTenant,
               name: h.tenant_name,
