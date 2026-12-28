@@ -498,7 +498,7 @@ async function setCurrentMonthRentSnapshot(tenantRow: any, rent: number) {
     .limit(1)
     .maybeSingle();
   if (stay?.id) {
-    await supabaseAdmin.from("room_history").update({ monthly_rent: rent }).eq("id", stay.id);
+    await supabaseAdmin.from("room_history").update({ monthly_rent: rent }).eq("id", stay.id).is("custom_rent_reason", null);
   } else if (tenantRow.roomNumber) {
     await supabaseAdmin.from("room_history").insert({
       room_number: tenantRow.roomNumber,
@@ -556,7 +556,7 @@ async function relocateTenant(
   // The chosen month's rent snapshot follows the tenant to the new room; earlier months stay as they were.
   const { data: existingStay } = await supabaseAdmin
     .from("room_history")
-    .select("id")
+    .select("id,custom_rent_reason")
     .eq("tenant_id", existing.id)
     .eq("billing_month", opts.effectiveMonth)
     .eq("event_type", "Stay")
@@ -565,7 +565,7 @@ async function relocateTenant(
   if (existingStay?.id) {
     await supabaseAdmin
       .from("room_history")
-      .update({ room_number: toRoomNumber, monthly_rent: nextRent, notes: opts.note })
+      .update({ room_number: toRoomNumber, ...(existingStay.custom_rent_reason ? {} : { monthly_rent: nextRent, notes: opts.note }) })
       .eq("id", existingStay.id);
   } else {
     await supabaseAdmin.from("room_history").insert({
@@ -804,6 +804,8 @@ async function insertPaymentForTenant(
       await supabaseAdmin.from("tenants").update({ rentStatus: "Paid" }).eq("id", tenantRow.id);
     }
   }
+  if (opts.type === "Rent" && opts.billingMonth === new Date(Date.now()+19800000).toISOString().slice(0,7))
+    await refreshTenantRentStatus(tenantRow.id);
   return payment;
 }
 
@@ -828,7 +830,7 @@ async function refreshTenantRentStatus(tenantId: unknown) {
       .eq("id", id)
       .maybeSingle();
     if (!t || t.status === "Left") return;
-    const month = new Date().toISOString().slice(0, 7);
+    const month = new Date(Date.now()+19800000).toISOString().slice(0, 7);
     const { data: pays } = await supabaseAdmin
       .from("payments")
       .select("amount, type")
@@ -837,7 +839,11 @@ async function refreshTenantRentStatus(tenantId: unknown) {
     const paid = (pays || [])
       .filter((p: any) => (p.type || "Rent") === "Rent")
       .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
-    const rent = Number(t.rentAmount || 0);
+    const { data: custom, error: rentError } = await supabaseAdmin.from("room_history")
+      .select("monthly_rent").eq("tenant_id",id).eq("billing_month",month)
+      .not("custom_rent_reason","is",null).limit(1).maybeSingle();
+    if (rentError) return;
+    const rent = Number(custom?.monthly_rent ?? t.rentAmount ?? 0);
     const next = rent > 0 && paid >= rent ? "Paid" : "Pending";
     if (t.rentStatus !== next && !(next === "Pending" && t.rentStatus === "Overdue")) {
       await supabaseAdmin.from("tenants").update({ rentStatus: next }).eq("id", id);
@@ -1289,7 +1295,7 @@ async function handleRequest(req: Request): Promise<Response> {
           .limit(20),
         supabaseAdmin
           .from("room_history")
-          .select("tenant_id, billing_month, event_type, monthly_rent, waived_rent")
+          .select("tenant_id, billing_month, event_type, monthly_rent, waived_rent, next_cycle_start")
           .eq("tenant_id", tenant.id),
         supabaseAdmin
           .from("room_history")
@@ -2035,6 +2041,28 @@ async function handleRequest(req: Request): Promise<Response> {
         if (error) throw new HttpError(error.message, 500);
         if (!data) throw new HttpError("Tenant not found.", 404);
         return json({ data });
+      }
+
+      const customMatch = path.match(/^\/admin\/tenants\/(\d+)\/custom-rent$/);
+      if (method === "POST" && customMatch) {
+        if (caller.role !== "owner") throw new HttpError("Owner access required.", 403);
+        const body = await parseJson(req);
+        const { amount, month, expected, start } = body;
+        const reason = String(body.reason || "").trim();
+        if (!Number.isSafeInteger(amount) || amount < 1 || amount > 999999 ||
+            !Number.isFinite(expected) || expected <= 0 || !reason || reason.length > 240 ||
+            !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+            (start && (!isRealIsoDate(start) || start.slice(0,7) !== month)))
+          throw new HttpError("Check the amount, month, cycle date and reason.", 400);
+        const id = Number(customMatch[1]);
+        const { data, error } = await supabaseAdmin.rpc("set_custom_month_rent", {
+          p_tenant: id, p_month: month, p_expected: expected, p_amount: amount,
+          p_reason: reason, p_start: start || null,
+        });
+        if (error) throw new HttpError("Could not update this month's rent.", 500);
+        if (!data) throw new HttpError("Refresh and check for a changed charge or pending payment claim.", 409);
+        if (month === new Date(Date.now()+19800000).toISOString().slice(0,7)) await refreshTenantRentStatus(id);
+        return json({ updated: true });
       }
 
       const waiverMatch = path.match(/^\/admin\/tenants\/(\d+)\/waive-rent$/);

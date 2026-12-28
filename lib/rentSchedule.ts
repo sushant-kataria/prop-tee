@@ -58,7 +58,11 @@ export function rentSchedule(tenant: Tenant, payments: Payment[], today: string,
   if (months?.length) {
     const ordered = [...months].sort((a, b) => a.month.localeCompare(b.month));
     let cycle = '', next = joined;
+    // A short first stay can end before the calendar month does. Its explicit
+    // handoff date starts the next billed month, even for an advance receipt.
+    let handoff = '', shifted = false;
     const dueFor = (month: string) => {
+      if (!fixed && shifted && next) return next;
       const first = month + '-01';
       return fixed || !next || next < first ? first : next;
     };
@@ -69,8 +73,10 @@ export function rentSchedule(tenant: Tenant, payments: Payment[], today: string,
         else latest = { month: item.month, due: itemDue };
         if (itemDue < today) { overdueAmount += item.remainingDue; overdueMonths.push(item.month); }
         cycle = itemDue;
-      } else cycle = (!fixed && item.paid > 0 && clearedOn(item, rents)) || itemDue;
-      next = nextMonth(cycle);
+      } else cycle = handoff || (!fixed && item.paid > 0 && clearedOn(item, rents)) || itemDue;
+      handoff = fixed ? '' : day(item.nextCycleStart);
+      if (handoff) shifted = true;
+      next = handoff || nextMonth(cycle);
     }
     if (!due) {
       // Nothing owed: the next bill is for the first month that isn't already paid ahead.
@@ -79,7 +85,8 @@ export function rentSchedule(tenant: Tenant, payments: Payment[], today: string,
         const ahead = rents.filter(p => p.billing_month === month);
         const rent = Number(tenant.rentAmount);
         if (!(rent > 0) || ahead.reduce((sum, p) => sum + Number(p.amount), 0) < rent) break;
-        cycle = fixed ? month + '-01' : ahead.map(p => day(p.date)).sort().at(-1)!;
+        cycle = handoff || (fixed ? month + '-01' : ahead.map(p => day(p.date)).sort().at(-1)!);
+        handoff = '';
         next = nextMonth(cycle);
         month = nextMonth(month + '-01').slice(0, 7);
       }

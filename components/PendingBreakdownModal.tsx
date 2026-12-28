@@ -32,24 +32,28 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
 }) => {
   const { role, isDemo } = useAuth();
   const [month, setMonth] = useState('');
+  const [custom, setCustom] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [start, setStart] = useState('');
+  const valid = /^[1-9]\d{0,5}$/.test(amount) && (!start || start.slice(0,7) === month);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   if (!tenant || !summary) return null;
 
-  const waive = async (expected: number) => {
-    if (saving || !reason.trim() || !month || !tenant.id || role !== 'owner' || isDemo) return;
+  const saveCharge = async (expected: number) => {
+    if ((custom && !valid) || saving || !reason.trim() || !month || !tenant.id || role !== 'owner' || isDemo) return;
     setSaving(true);
     setError('');
     try {
-      await apiRequest(`/admin/tenants/${tenant.id}/waive-rent`, {
-        method: 'POST', body: JSON.stringify({ month, expected, reason: reason.trim() })
+      await apiRequest(`/admin/tenants/${tenant.id}/${custom ? 'custom-rent' : 'waive-rent'}`, {
+        method: 'POST', body: JSON.stringify({ month, expected, ...(custom && { amount: Number(amount), start }), reason: reason.trim() })
       });
       invalidateTables('room_history', 'tenants');
-      toast.success(`₹${expected.toLocaleString('en-IN')} waived for ${formatBillingMonthShort(month)}`);
+      toast.success(custom ? `Rent updated for ${formatBillingMonthShort(month)}` : `₹${expected.toLocaleString('en-IN')} waived for ${formatBillingMonthShort(month)}`);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not waive rent.');
+      setError(e instanceof Error ? e.message : 'Could not update rent.');
     } finally { setSaving(false); }
   };
 
@@ -151,24 +155,48 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
                     {item.waiver && <p className="mt-2 break-words text-sm text-muted-foreground">
                       ₹{Number(item.waiver.waived_rent).toLocaleString('en-IN')} waived · {item.waiver.waiver_reason}
                     </p>}
-                    {role === 'owner' && !isDemo && hasDue && item.recordedCharge && item.paid === 0 &&
-                      item.remainingDue === item.expected && (month !== item.month ?
-                      <button type="button" disabled={saving} className="mt-1 py-2 text-sm font-semibold text-primary underline"
-                        onClick={() => {setMonth(item.month); setReason(''); setError('');}}>Waive rent</button>
+                    {item.customReason && <p className="mt-2 break-words text-sm text-muted-foreground">
+                      Custom rent · {item.customReason}{item.nextCycleStart && ' · Next cycle starts ' + item.nextCycleStart}
+                    </p>}
+                    {role === 'owner' && !isDemo && item.recordedCharge && item.expected > 0 && (month !== item.month ?
+                      <div className="flex flex-wrap gap-4 mt-1 text-sm font-semibold text-primary">
+                        <button type="button" disabled={saving} className="py-2 underline" onClick={() => {
+                          setCustom(true); setMonth(item.month); setReason(item.customReason || ''); setError('');
+                          setAmount(String(item.expected)); setStart(item.nextCycleStart || '');
+                        }}>Custom rent for this month</button>
+                        {hasDue && item.paid === 0 && item.remainingDue === item.expected &&
+                          <button type="button" disabled={saving} className="py-2 underline"
+                            onClick={() => {setCustom(false); setMonth(item.month); setReason(''); setError('');}}>Waive rent</button>}
+                      </div>
                       : <div className="mt-3 space-y-3 rounded-xl bg-secondary p-3 text-sm">
-                        <p>Remove ₹{item.expected.toLocaleString('en-IN')} for {tenant.name} ({item.monthLabel})?
-                          This clears the full month without recording a payment. Other months stay unchanged.</p>
-                        <label className="block">Reason for waiver
+                        {custom ? <>
+                          <p>Change {item.monthLabel} only. Regular rent and receipts stay unchanged.</p>
+                          <label className="block font-medium">Total rent for {item.monthLabel} (₹)
+                            <input className="mt-1 w-full rounded-lg bg-background p-2 text-base" inputMode="numeric"
+                              maxLength={6} value={amount} disabled={saving} onChange={e => setAmount(e.target.value)} />
+                          </label>
+                          {valid ? <p>Paid ₹{item.paid} · {Number(amount) >= item.paid ?
+                            'Balance before credits ₹' + (Number(amount)-item.paid) : 'Credit ₹' + (item.paid-Number(amount))}</p>
+                            : <p role="alert">Enter ₹1–999,999 in whole rupees and check the date.</p>}
+                          {!['83','84'].includes(String(tenant.id)) && <label className="block">Next cycle starts early (optional)
+                            <input type="date" min={month+'-01'} max={new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).toISOString().slice(0,10)}
+                              className="mt-1 block w-full min-w-0 rounded-lg bg-background p-2 text-base"
+                              value={start} disabled={saving} onChange={e => setStart(e.target.value)} />
+                            <span className="text-xs text-muted-foreground">For a short stay, choose the first day of regular rent within {item.monthLabel}.</span>
+                          </label>}
+                        </> : <p>Remove ₹{item.expected.toLocaleString('en-IN')} for {tenant.name} ({item.monthLabel})?
+                          This clears the full month without recording a payment. Other months stay unchanged.</p>}
+                        <label className="block">{custom ? 'Reason for adjustment' : 'Reason for waiver'}
                           <textarea maxLength={240} rows={2} className="mt-1 w-full rounded-lg bg-background p-2"
-                            placeholder="e.g. Moved out before rent was due" value={reason} disabled={saving}
+                            placeholder={custom ? 'e.g. Three-day stay before regular rent' : 'e.g. Moved out before rent was due'} value={reason} disabled={saving}
                             onChange={e => setReason(e.target.value)}/>
                         </label>
                         {error && <p role="alert" className="text-destructive">{error}</p>}
                         <div className="flex justify-between gap-2">
                           <button type="button" disabled={saving} onClick={() => setMonth('')}>Cancel</button>
-                          <button type="button" disabled={!reason.trim() || saving} onClick={() => waive(item.expected)}
+                          <button type="button" disabled={!reason.trim() || saving || (custom && !valid)} onClick={() => saveCharge(item.expected)}
                             className="rounded-xl bg-primary px-3 py-3 text-primary-foreground disabled:opacity-50">
-                            {saving ? 'Saving…' : 'Confirm waiver'}
+                            {saving ? 'Saving…' : custom ? 'Save monthly charge' : 'Confirm waiver'}
                           </button>
                         </div>
                       </div>)}

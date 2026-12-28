@@ -8,6 +8,8 @@ export interface MonthlyBalanceItem {
   rawBalance: number;
   remainingDue: number;
   waiver?: RoomHistoryEntry;
+  customReason?: string;
+  nextCycleStart?: string;
   recordedCharge?: boolean;
 }
 
@@ -95,6 +97,8 @@ export function computeTenantBalanceSummary(
 
     const rawBalance = expected - paid;
     return {
+      customReason: histForMonth.find(h => h.custom_rent_reason)?.custom_rent_reason || undefined,
+      nextCycleStart: histForMonth.find(h => h.next_cycle_start)?.next_cycle_start || undefined,
       recordedCharge: hasHist,
       waiver: expected === 0 ? histForMonth.filter(h => Number(h.waived_rent) > 0)
         .sort((a,b) => Number(b.waived_rent) - Number(a.waived_rent))[0] : undefined,
