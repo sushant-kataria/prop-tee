@@ -34,6 +34,7 @@ import { createInvitation, generateInvitationLink } from '../lib/invitations';
 import PasswordDeleteModal from '../components/PasswordDeleteModal';
 import PendingBreakdownModal from '../components/PendingBreakdownModal';
 import {
+  canCarryStay,
   computeTenantBalanceSummary,
   formatBillingMonthShort,
   getPaymentBillingMonth,
@@ -65,7 +66,7 @@ const Tenants: React.FC = () => {
   });
   const [settingsData, setSettingsData] = useState<any>(null);
 
-  const [rentFilter, setRentFilter] = useState<'All' | 'Paid' | 'Pending' | 'Overdue'>('All');
+  const [rentFilter, setRentFilter] = useState<'All' | 'Paid' | 'Pending' | 'Overdue' | 'Upcoming'>('All');
   const [payFor, setPayFor] = useState<Tenant | null>(null);
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Notice Period' | 'Left'>('All');
   const [selectedMonth, setSelectedMonth] = useState<string>('');
@@ -84,27 +85,11 @@ const Tenants: React.FC = () => {
     roomHistory.forEach((h) => {
       if (h.billing_month) set.add(h.billing_month);
     });
-    set.add(new Date().toISOString().slice(0, 7));
+    set.add(today.slice(0, 7));
     return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [payments, roomHistory]);
+  }, [payments, roomHistory, today]);
 
-  const latestPaidMonth = useMemo(() => {
-    const paidMonths = new Set<string>();
-    payments.forEach((p) => {
-      const bm = getPaymentBillingMonth(p);
-      if (bm) paidMonths.add(bm);
-    });
-    const sorted = Array.from(paidMonths).sort((a, b) => b.localeCompare(a));
-    return sorted[0] || new Date().toISOString().slice(0, 7);
-  }, [payments]);
-
-  useEffect(() => {
-    if (!selectedMonth && latestPaidMonth) {
-      setSelectedMonth(latestPaidMonth);
-    }
-  }, [latestPaidMonth, selectedMonth]);
-
-  const activeMonth = selectedMonth || latestPaidMonth || new Date().toISOString().slice(0, 7);
+  const activeMonth = selectedMonth || today.slice(0, 7);
 
   useEffect(() => {
     if (isDemo) return;
@@ -231,7 +216,7 @@ const Tenants: React.FC = () => {
       (h) => h.billing_month === activeMonth && String(h.tenant_id) === String(t.id)
     );
     const notPresentInMonth =
-      activeMonthHasSnapshot &&
+      !canCarryStay(t, activeMonth, today.slice(0, 7), activeMonthHasSnapshot) &&
       monthHist.length === 0 &&
       summary.currentMonthPaid === 0 &&
       summary.currentMonthExpected === 0;
@@ -242,21 +227,24 @@ const Tenants: React.FC = () => {
     // Overdue is always judged as of today, whichever month is being viewed.
     const cycle = rentSchedule(t, payments, today,
       computeTenantBalanceSummary(t, today.slice(0, 7), payments, roomHistory).allMonthItems);
-    const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' | 'NotInMonth' | 'Waived' =
+    const future = activeMonth > today.slice(0, 7);
+    const upcoming = summary.previousPendingTotal === 0 && summary.currentMonthBalance > 0 &&
+      !!cycle && cycle.due > today && activeMonth >= today.slice(0, 7);
+    const effectiveRentStatus: 'Paid' | 'Pending' | 'Overdue' | 'NotInMonth' | 'Waived' | 'Upcoming' =
       notPresentInMonth && summary.totalPending === 0
         ? 'NotInMonth'
         : summary.totalPending === 0
         ? (summary.allMonthItems.some(m => m.month === activeMonth && m.waiver) ? 'Waived' : 'Paid')
         : cycle?.overdueMonths.some((m) => m <= activeMonth)
         ? 'Overdue'
-        : 'Pending';
+        : upcoming ? 'Upcoming' : 'Pending';
 
     return {
       ...summary,
       cycle,
       paidAmount: summary.currentMonthPaid,
       expectedRent: summary.currentMonthExpected,
-      pendingBalance: summary.totalPending,
+      pendingBalance: future && summary.previousPendingTotal > 0 ? summary.previousPendingTotal : summary.totalPending,
       effectiveRentStatus,
       monthRoomNumber,
       notPresentInMonth,
@@ -283,7 +271,7 @@ const Tenants: React.FC = () => {
       return tenant.status === statusFilter;
     });
 
-    const unpaidRows = statusScoped.filter(({ summary }) => summary.pendingBalance > 0);
+    const unpaidRows = statusScoped.filter(({ summary }) => summary.pendingBalance > 0 && summary.effectiveRentStatus !== 'Upcoming');
     const totalRupees = unpaidRows.reduce((acc, { summary }) => acc + summary.pendingBalance, 0);
     const hasPriorDues = unpaidRows.some(({ summary }) => summary.previousPendingTotal > 0);
     const monthShort = formatMonthLabel(activeMonth);
@@ -396,9 +384,9 @@ const Tenants: React.FC = () => {
       <div
         role="tablist"
         aria-label="Filter by rent status"
-        className="grid grid-cols-4 p-1 rounded-full bg-secondary/70 dark:bg-card border border-border/60"
+        className="grid grid-cols-[.6fr_.8fr_1.3fr_1fr_1fr] p-1 rounded-full bg-secondary/70 dark:bg-card border border-border/60"
       >
-        {(['All', 'Paid', 'Pending', 'Overdue'] as const).map((filter) => {
+        {(['All', 'Paid', 'Upcoming', 'Pending', 'Overdue'] as const).map((filter) => {
           const active = rentFilter === filter;
           return (
             <button
@@ -407,7 +395,7 @@ const Tenants: React.FC = () => {
               role="tab"
               aria-selected={active}
               onClick={() => setRentFilter(filter)}
-              className={`h-9 px-1 truncate rounded-full text-xs sm:text-sm font-medium transition-all ${
+              className={`h-9 px-0 truncate rounded-full text-[11px] sm:text-sm font-medium transition-all ${
                 active
                   ? 'bg-card dark:bg-secondary text-foreground font-semibold shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -462,6 +450,10 @@ const Tenants: React.FC = () => {
                   : 'Left resident'
                 : isNotInMonth
                 ? `Not in PG (${formatMonthLabel(activeMonth)})`
+                : activeMonth > today.slice(0, 7) && previousPendingTotal > 0
+                ? summary.currentMonthPaid > 0 && !summary.currentMonthBalance
+                  ? formatMonthLabel(activeMonth) + ' paid · prior dues'
+                  : 'Prior balance'
                 : isPending && cycle
                 ? `Due ${effectiveRentStatus === 'Overdue' ? 'since ' : ''}${rentDate(cycle.due).replace(/ \d{4}$/, '')}`
                 : previousPendingTotal > 0
@@ -476,7 +468,7 @@ const Tenants: React.FC = () => {
               ? paidAmount
               : expectedRent;
 
-            const reminder = isPending && rentReminderLink(tenant.phone, rentReminderText({
+            const reminder = activeMonth <= today.slice(0, 7) && isPending && effectiveRentStatus !== 'Upcoming' && rentReminderLink(tenant.phone, rentReminderText({
               name: tenant.name,
               room: String(monthRoomNumber || ''),
               amount: pendingBalance,
@@ -610,7 +602,9 @@ const Tenants: React.FC = () => {
                     </p>
                     <p
                       className={`text-xs font-semibold mt-0.5 whitespace-nowrap ${
-                        effectiveRentStatus === 'Overdue'
+                        effectiveRentStatus === 'Upcoming'
+                          ? 'text-muted-foreground'
+                          : effectiveRentStatus === 'Overdue'
                           ? 'text-destructive'
                           : isPending
                           ? 'text-amber-700 dark:text-amber-400'

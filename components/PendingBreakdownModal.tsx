@@ -1,3 +1,4 @@
+import { useToday } from './RentDates';
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, invalidateTables } from '../lib/api';
@@ -39,6 +40,7 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const today = useToday();
   if (!tenant || !summary) return null;
 
   const saveCharge = async (expected: number) => {
@@ -208,7 +210,7 @@ const PendingBreakdownModal: React.FC<PendingBreakdownModalProps> = ({
         </BottomSheetBody>
 
         <BottomSheetFooter className="space-y-1.5">
-          {!month && summary.totalPending > 0 && (
+          {!month && selectedMonth <= today.slice(0, 7) && summary.totalPending > 0 && (
             <button
               type="button"
               onClick={handleWhatsAppReminder}

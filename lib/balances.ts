@@ -36,11 +36,22 @@ export function formatBillingMonthShort(ym: string): string {
   });
 }
 
+// A single future booking is not a complete occupancy register.
+// Keep past snapshots authoritative and never infer a stay before joining.
+export function canCarryStay(tenant: Tenant, month: string, currentMonth: string, hasSnapshot: boolean) {
+  if (tenant.status === 'Left' || ['pending', 'rejected'].includes(tenant.application_status ?? '')) return false;
+  const joined = (tenant.joinDate || tenant.moveInDate)?.slice(0, 7);
+  if (joined && month < joined) return false;
+  if (tenant.left_date && month > tenant.left_date.slice(0, 7)) return false;
+  return !hasSnapshot || (month >= currentMonth && (!!joined || month > currentMonth));
+}
+
 export function computeTenantBalanceSummary(
   tenant: Tenant,
   targetMonth: string,
   payments: Payment[],
-  roomHistory: RoomHistoryEntry[]
+  roomHistory: RoomHistoryEntry[],
+  currentMonth = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7)
 ): TenantBalanceSummary {
   const tid = String(tenant.id);
   const tenantPayments = payments.filter(
@@ -87,7 +98,7 @@ export function computeTenantBalanceSummary(
 
     const expected = hasHist
       ? histExpected
-      : ym === targetMonth && tenant.status !== 'Left' && !snapshotExistsForMonth
+      : ym === targetMonth && canCarryStay(tenant, ym, currentMonth, snapshotExistsForMonth)
       ? Number(tenant.rentAmount || 0)
       : 0;
 
@@ -113,12 +124,14 @@ export function computeTenantBalanceSummary(
 
   // Allocate any later surplus payments FIFO against oldest prior unpaid balances
   let creditPool = 0;
-  items.forEach((item) => {
+  for (const item of items) {
+    // A projected future charge must not silently reallocate advance money to old bills.
+    if (!item.recordedCharge && item.month > currentMonth) continue;
     if (item.expected > 0 && item.rawBalance < 0) {
       creditPool += Math.abs(item.rawBalance);
       item.remainingDue = 0;
     }
-  });
+  }
 
   for (const item of items) {
     if (item.remainingDue > 0 && creditPool > 0) {

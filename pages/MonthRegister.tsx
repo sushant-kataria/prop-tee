@@ -1,4 +1,5 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import { useToday } from '../components/RentDates';
+import React, { useMemo, useState } from 'react';
 import {
   BookOpen, Calendar, Search, IndianRupee, CheckCircle2, AlertCircle,
   Loader2, BedDouble, Phone, Filter, Plus
@@ -13,6 +14,7 @@ import { RoomDetailsModal } from '../components/RoomDetailsModal';
 import PendingBreakdownModal from '../components/PendingBreakdownModal';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import {
+  canCarryStay,
   computeTenantBalanceSummary,
   formatBillingMonthShort,
   getPaymentBillingMonth,
@@ -78,6 +80,7 @@ const MonthRegister: React.FC = () => {
   const { data: roomHistory, loading: l4 } = useSupabase<RoomHistoryEntry>('room_history');
   const [breakdownTarget, setBreakdownTarget] = useState<{ tenant: Tenant; summary: TenantBalanceSummary } | null>(null);
 
+  const today = useToday();
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
     payments.forEach((p) => {
@@ -87,19 +90,9 @@ const MonthRegister: React.FC = () => {
     roomHistory.forEach((h) => {
       if (h.billing_month) set.add(h.billing_month);
     });
-    set.add(new Date().toISOString().slice(0, 7));
+    set.add(today.slice(0, 7));
     return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [payments, roomHistory]);
-
-  const latestPaidMonth = useMemo(() => {
-    const paidMonths = new Set<string>();
-    payments.forEach((p) => {
-      const bm = getPaymentBillingMonth(p);
-      if (bm) paidMonths.add(bm);
-    });
-    const sorted = Array.from(paidMonths).sort((a, b) => b.localeCompare(a));
-    return sorted[0] || new Date().toISOString().slice(0, 7);
-  }, [payments]);
+  }, [payments, roomHistory, today]);
 
   const [selectedMonth, setSelectedMonth] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -109,13 +102,7 @@ const MonthRegister: React.FC = () => {
   const [isRecordPaymentOpen, setIsRecordPaymentOpen] = useState(false);
   const [recordFor, setRecordFor] = useState<Tenant | null>(null);
 
-  useEffect(() => {
-    if (!selectedMonth && latestPaidMonth) {
-      setSelectedMonth(latestPaidMonth);
-    }
-  }, [latestPaidMonth, selectedMonth]);
-
-  const activeMonth = selectedMonth || latestPaidMonth || new Date().toISOString().slice(0, 7);
+  const activeMonth = selectedMonth || today.slice(0, 7);
   const loading = l1 || l2 || l3 || l4;
 
   const monthPayments = useMemo(
@@ -218,9 +205,12 @@ const MonthRegister: React.FC = () => {
             histNotes: h.notes || undefined,
           });
         });
-      } else {
+      }
+      {
         const roomActiveTenants = tenants.filter(
-          (t) => String(t.roomNumber || '').trim() === roomNum && t.status !== 'Left'
+          (t) => String(t.roomNumber || '').trim() === roomNum &&
+            canCarryStay(t, activeMonth, today.slice(0, 7), hasSnapshotForMonth) &&
+            !monthHist.some(h => String(h.tenant_id) === String(t.id))
         );
         roomActiveTenants.forEach((t) => {
           seenTenantIds.add(String(t.id));
@@ -228,7 +218,7 @@ const MonthRegister: React.FC = () => {
             tenant: t,
             name: t.name,
             phone: t.phone || '',
-            expectedRent: Number(t.rentAmount || room.price || 0),
+            expectedRent: Number(t.rentAmount ?? room.price ?? 0),
             isLeft: false,
             isTransferred: false,
           });
@@ -387,7 +377,7 @@ const MonthRegister: React.FC = () => {
     });
 
     return rows;
-  }, [rooms, tenants, monthPayments, roomHistory, activeMonth]);
+  }, [rooms, tenants, monthPayments, roomHistory, activeMonth, payments, today]);
 
   const unpaidSharedRooms = useMemo(() => {
     const set = new Set<string>();
@@ -472,7 +462,7 @@ const MonthRegister: React.FC = () => {
           monthTitle={formatMonthLong(activeMonth)}
           onPrevMonth={() => setSelectedMonth(shiftMonth(activeMonth, -1))}
           onNextMonth={() => setSelectedMonth(shiftMonth(activeMonth, 1))}
-          canGoNext={activeMonth < new Date().toISOString().slice(0, 7)}
+          canGoNext={activeMonth < availableMonths[0]}
           stats={monthStats}
           rows={filteredRows}
           unpaidSharedRooms={unpaidSharedRooms}
